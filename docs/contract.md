@@ -22,6 +22,7 @@
 
 - 두 포트 모두 1024 이상입니다.
 - 실행 사용자를 숫자 UID로 지정해, Kubernetes `runAsNonRoot: true` 검사를 통과할 수 있게 했습니다.
+- 이미지는 `linux/arm64`로 빌드합니다(노드가 ARM, AWS Graviton). 새 라이브러리를 추가할 때 ARM(aarch64) 지원 여부를 확인해 주세요.
 
 ## 3. 경로
 
@@ -36,6 +37,15 @@
 
 - 프론트는 백엔드를 **상대 경로 `/api`**로만 호출합니다. 도메인이나 포트를 코드에 쓰지 않습니다.
 - 개발 중에는 Vite 프록시가, 배포 후에는 Ingress가 `/api`를 백엔드로 보냅니다.
+- **업로드 최대 크기** (업로드 API 구현 때 다시 확인)
+
+  | 항목 | 값 |
+  |---|---|
+  | 앱 제한 | 5MB(초과 시 413), 5,000행 |
+  | Ingress 요청 본문 크기 제한 | 10MB |
+  | backend 메모리 한도 | 5MB xlsx 파일을 읽을 때 사용량을 측정한 뒤 정함 |
+
+  Ingress 제한을 앱 제한보다 크게 두는 이유: Ingress 제한이 더 작으면 앱의 413 응답 대신 Ingress의 오류 페이지가 나가고, 그 요청은 `/metrics`에도 잡히지 않습니다.
 
 ## 4. 환경 변수 (backend)
 
@@ -49,16 +59,17 @@
 | `ANTHROPIC_API_KEY` | 🔒 | | Claude API 키 |
 | `GEMINI_API_KEY` | 🔒 | | Gemini API 키 |
 | `GROQ_API_KEY` | 🔒 | | Groq API 키 |
-| `SMTP_USER`, `SMTP_PASSWORD` | 🔒 | | Gmail SMTP 대체 시에만 |
+| `SMTP_USER`, `SMTP_PASSWORD` | 🔒 | | Gmail 계정과 앱 비밀번호 (Gmail SMTP) |
 | `LLM_PROVIDER_ORDER` | | `claude,gemini,groq` | LLM 실패 전환 순서 |
 | `CLAUDE_MODEL`, `GEMINI_MODEL`, `GROQ_MODEL` | | (Q-5 결정) | 업체별 모델 이름 |
 | `LLM_TIMEOUT` | | `60` | LLM 호출 시간 제한(초) |
-| `MAIL_PROVIDER` | | `ses` | `ses` 또는 `smtp` |
-| `MAIL_FROM` | | | SES 인증 발신 주소 |
+| `MAIL_PROVIDER` | | `smtp` | `smtp`(Gmail SMTP, 11/26 결정) 또는 `ses` |
+| `MAIL_FROM` | | | 발신 주소. Gmail SMTP는 `SMTP_USER`와 같은 Gmail 주소 |
 | `AWS_REGION` | | `ap-northeast-2` | SES·RDS 리전 |
 | `APP_BASE_URL` | | (Ingress 주소) | 메일 맨 아래 서비스 링크 |
 
-- SES 호출 권한은 **IAM 역할**로 부여합니다. `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`는 쓰지 않습니다.
+- 메일은 Gmail SMTP로 보냅니다. 인프라는 `SMTP_USER`·`SMTP_PASSWORD`를 Secret으로 넣고, SES용 IAM 권한은 만들지 않습니다.
+- 나중에 SES로 바꾸면 권한은 **IAM 역할**로 부여합니다. `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`는 쓰지 않습니다.
 - frontend 컨테이너는 환경 변수가 없습니다 (빌드 결과 정적 파일만).
 
 ## 5. `/metrics` 지표
@@ -91,7 +102,9 @@
 
 - **backend:** uvicorn이 SIGTERM을 받으면 새 요청을 받지 않고, 처리 중인 요청을 마친 뒤 종료합니다. 최대 20초를 기다립니다(`--timeout-graceful-shutdown 20`).
   → Kubernetes `terminationGracePeriodSeconds`는 30초 이상으로 둡니다.
-- **생성 중이던 보고서:** 백그라운드 작업이 종료로 끊기면, 재시작 때 `GENERATION_FAILED`로 바뀝니다(AD-2). 작성자가 다시 생성합니다.
+- **생성 중이던 보고서:** 백그라운드 작업이 종료로 끊기면 `GENERATION_FAILED`로 바뀝니다(AD-2, 판정 방법은 9절). 작성자가 다시 생성합니다.
+  - 보고서 생성은 최대 약 180초(`LLM_TIMEOUT` 60초 × 업체 3곳)가 걸릴 수 있고 종료 대기는 20초라, **배포 순간 생성 중이던 보고서는 대부분 실패로 바뀝니다.**
+  - 배포·롤백을 빠르게 하려고 이 손실을 받아들입니다. 화면에서 실패 표시와 다시 생성을 쉽게 할 수 있게 합니다.
 - **frontend:** nginx 이미지의 기본 정상 종료 신호로 처리 중 연결을 마칩니다.
 
 ## 8. DB 마이그레이션
@@ -105,9 +118,30 @@
 | 개발 중 | 로컬 `backend/` 폴더에서 같은 명령으로 개발 Supabase에 적용 |
 | 새 마이그레이션 만들기 (유시웅) | `alembic revision --autogenerate -m "설명"` |
 
-## 9. 변경 기록
+## 9. 배포 방식 (인프라)
+
+| 항목 | 값 |
+|---|---|
+| 외부 노출 | **Ingress** (Q-9). Ingress Controller가 고정 IP로 요청을 받아 `/api`는 backend, `/`는 frontend로 보냅니다. kubeadm 클러스터에 클라우드 컨트롤러 매니저(`LoadBalancer` 타입 Service를 AWS 로드밸런서로 만들어 주는 구성 요소)를 설치하지 않으므로 `LoadBalancer` 타입은 쓰지 않습니다 |
+| Pod 수 | backend 2개, frontend 2개 (시작 값) |
+| 배포 전략 | 롤링 업데이트(rolling update). 새 Pod가 Ready가 된 뒤 옛 Pod를 하나씩 종료 |
+| 상태 확인 | liveness `/health`, readiness `/health/ready` (3절 분리안 그대로) |
+
+**backend 프로세스는 항상 여러 개가 동시에 떠 있다고 보고 만듭니다.**
+replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 함께 떠 있습니다. Pod 수를 늘리거나 Pod가 재시작될 때도 마찬가지입니다.
+
+**AD-2 (끊긴 보고서 정리) 판정 방법** (방향 합의, 다음 팀 회의에서 확정)
+- "시작할 때 `GENERATING`을 전부 실패 처리"하면, 다른 Pod가 정상적으로 생성 중인 보고서까지 `GENERATION_FAILED`가 됩니다. 그 Pod는 생성을 계속하고, 끝나면 `PENDING_APPROVAL`로 덮어써 상태가 거꾸로 바뀝니다.
+- 그래서 아래처럼 판정합니다. 구체적인 구현은 백엔드에서 정합니다.
+  1. 생성 시작 시각을 저장하고, **최대 생성 시간을 넘긴 `GENERATING`만** 실패 처리 (예: 5분)
+  2. 시작할 때 한 번만이 아니라 **주기적으로** 실행 (Pod가 죽으면 대신할 Pod가 바로 떠서, 그 순간에는 아직 기준 시간이 지나지 않음)
+  3. 생성 완료를 기록할 때 **`status = 'GENERATING'`인 경우에만** 갱신 (이미 실패 처리된 보고서를 덮어쓰지 않음)
+
+## 10. 변경 기록
 
 | 날짜 | 변경 | 작성 |
 |---|---|---|
 | 2026-11-25 | 최초 작성 (박준우 요청 반영: health 분리, 비밀값 표시, 지표, 상대 경로, 로그·비루트·포트, SIGTERM, 마이그레이션) | 김선 |
 | 2026-11-25 | 박준우 리뷰 반영: Node 24, nginx 1.30, DB 연결 시간 제한 3초, JWT_SECRET 검사, Pod당 프로세스 1개, SES는 IAM 역할 | 김선 |
+| 2026-11-30 | 이미지 플랫폼 `linux/arm64` 명시. 인프라 배포 방식(9절) 추가: Ingress, Pod 2개, 롤링 업데이트, AD-2 판정 방법. 메일 Gmail SMTP 반영, 생성 시간과 종료 대기 차이 명시, 업로드 최대 크기 자리 추가 | 박준우 |
+| 2026-11-30 | 김선 리뷰 반영: 업로드 최대 크기(앱 5MB·5,000행, Ingress 10MB), `MAIL_FROM`은 `SMTP_USER`와 같은 주소, 종료 대기 20초 유지 확정, AD-2는 팀 회의에서 확정 | 박준우 |
