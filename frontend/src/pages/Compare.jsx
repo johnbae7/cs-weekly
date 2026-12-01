@@ -1,10 +1,11 @@
-// 참고용 비교(조회 전용): 주 비교(/compare/weeks), 월 비교(/compare/months).
+// 기간 분석(조회 전용): 주간 비교 분석(/compare/weeks), 월간 비교 분석(/compare/months).
 // 숫자와 그래프만 보여 준다. 보고서가 아니어서 AI 요약·판정·이슈 등록·승인·메일이 없다.
-// 이 기능을 없애려면 이 파일과 App.jsx의 경로 2줄, Layout.jsx의 메뉴 2줄을 지운다.
+// 이 기능을 없애려면 이 파일과 App.jsx의 경로 2줄, Layout.jsx의 '기간 분석' 메뉴 묶음을 지운다.
 import { useEffect, useState } from "react";
 import { api } from "../api/client.js";
 import { CompareChart } from "../components/ChartPanel.jsx";
 import Empty from "../components/Empty.jsx";
+import { COMPARE_GROUP } from "../components/Layout.jsx";
 
 const shortDate = (iso) => iso.slice(5).replace("-", "/");
 const signed = (n, unit = "") => (n == null ? "–" : `${n > 0 ? "+" : ""}${n.toLocaleString()}${unit}`);
@@ -12,14 +13,14 @@ const value = (n, unit = "") => (n == null ? "–" : `${n.toLocaleString()}${uni
 
 const MODES = {
   weeks: {
-    title: "주 비교",
+    title: "주간 비교 분석",
     intro: "올린 자료 가운데 아무 주나 두 개를 골라 비교합니다. 예: 1주차와 48주차.",
     key: "week_key",
     optionLabel: (w) => `${w.week_key.slice(5)} (${shortDate(w.period_start)}~${shortDate(w.period_end)}) · ${w.row_count.toLocaleString()}건`,
     name: (p) => `${p.week_key.slice(5)} (${shortDate(p.period_start)}~${shortDate(p.period_end)})`,
   },
   months: {
-    title: "월 비교",
+    title: "월간 비교 분석",
     intro: "달을 두 개 골라 비교합니다. 접수일 기준으로 그 달에 들어온 상담만 셉니다.",
     key: "month",
     optionLabel: (m) => `${m.label}${m.days < m.days_total ? ` · ${m.days_total}일 중 ${m.days}일 치` : ""}`,
@@ -89,7 +90,7 @@ export default function Compare({ mode }) {
     <section>
       <div className="page-head">
         <div>
-          <h1>{config.title} <span className="tag">참고용 비교</span></h1>
+          <h1>{config.title} <span className="tag">{COMPARE_GROUP} · 조회 전용</span></h1>
           <p>{config.intro} 숫자와 그래프만 보여 주며, 보고서·판정·이슈·메일과는 무관합니다.</p>
         </div>
       </div>

@@ -55,7 +55,7 @@ export default function ReportDetail() {
     return (
       <section>
         <p className="alert alert-error" role="alert">{error}</p>
-        <Link className="btn" to="/">게시판으로</Link>
+        <Link className="btn" to="/">CS보고게시판으로</Link>
       </section>
     );
   }
@@ -66,7 +66,7 @@ export default function ReportDetail() {
     <section>
       <div className="page-head">
         <div>
-          <Link to="/" className="muted small">← 게시판</Link>
+          <Link to="/" className="muted small">← CS보고게시판</Link>
           <h1 style={{ marginTop: 6 }}>CS 주간 보고서 {report.period_start} ~ {report.period_end}</h1>
           <p className="meta">
             <StatusBadge status={report.status} track={report.track} />

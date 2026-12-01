@@ -73,7 +73,7 @@ export default function ReviewPanel({ report, onChanged }) {
 
       {rejecting && (
         <Dialog title="보고서 반려" confirmLabel="반려" danger busy={busy} onConfirm={reject} onClose={() => setRejecting(false)}>
-          <p>반려하면 이 보고서는 게시되지 않습니다. 사유는 작성자의 게시판에 표시됩니다.</p>
+          <p>반려하면 이 보고서는 게시되지 않습니다. 사유는 작성자의 CS보고게시판에 표시됩니다.</p>
           <label className="field">
             <span>반려 사유</span>
             <textarea rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} required autoFocus />

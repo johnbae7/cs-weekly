@@ -1,4 +1,4 @@
-// 열람 승인 전·거절·비활성 계정에 보여 주는 안내. 이 계정이 쓸 수 있는 기능은 탈퇴(상단 메뉴)뿐이다.
+// 열람 승인 전·거절·비활성 계정에 보여 주는 안내. 이 계정이 쓸 수 있는 기능은 탈퇴(사이드바)뿐이다.
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore.js";
 

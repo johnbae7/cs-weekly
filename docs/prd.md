@@ -36,7 +36,7 @@
 | 계정 상태 | 6개 |
 | 보고서 상태 | 8개 |
 | 이슈 상태 | 3개 |
-| 화면 | 7개 + 추가 화면 4종(9장: 승인 대기 안내, 비밀번호 찾기·재설정, 주·월 비교, 사용 방법), PC·휴대폰 겸용, 공통 메뉴 |
+| 화면 | 7개 + 추가 화면 4종(9장: 승인 대기 안내, 비밀번호 찾기·재설정, 주간·월간 비교 분석, 사용 방법), PC·휴대폰 겸용, 공통 사이드바 |
 | API | 28개 + 시트 밖 추가 14개(8.7) |
 | 테이블 | 9개 |
 
@@ -58,7 +58,7 @@ backend/app/
   core/        config.py, database.py, security.py, permissions.py, metrics.py, errors.py,
                password_policy.py(비밀번호 규칙), rate_limit.py(요청 횟수 제한)
   routers/     auth, admin_users, uploads, reports, deliveries(전달·열람·재알림), recipients, issues, trends,
-               period_compare(주 비교·월 비교), health
+               period_compare(주간·월간 비교 분석), health
   services/    upload_parser, uploads, aggregator, compare, guardrails, prompting, llm_client, generation,
                review_rules, risk_score(위험도 수식, 7.3.1), review, report_builder, reports, delivery, mailer, reads, recipients, issues, trends,
                period_compare, accounts, mfa(검토자 2단계 인증), google_oauth, security_log
@@ -71,7 +71,7 @@ backend/scripts/      seed.py, generate_consults.py, load_samples.py, backfill_r
 backend/tests/
 frontend/src/
   pages/       Login, Signup, Pending, PasswordReset(찾기·재설정), Board, UploadCreate, ReportDetail, Issues,
-               AdminUsers, Compare(주 비교·월 비교), Help(사용 방법), OAuthCallback
+               AdminUsers, Compare(주간·월간 비교 분석), Help(사용 방법), OAuthCallback
   components/  Layout, AuthShell, Brand, Dialog, Empty, ReportView, ReviewPanel, StatusBadge, DeliveryTable, ReadStatus,
                ChartPanel, GoogleButton
   store/       authStore.js
@@ -496,7 +496,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 추가-13 | POST `/auth/password/forgot` | 없음 | email | 202 accepted(계정 유무와 상관없이 같음) | 429 |
 | 추가-14 | POST `/auth/password/reset` | 없음(ticket) | ticket, new_password | 204 | 400 `RESET_INVALID`·규칙. 429 |
 
-- 주 비교·월 비교는 조회 전용이다. 보고서·판정·이슈·메일과 무관하고 DB에 쓰지 않는다. 같은 주에 업로드가 여러 개면 가장 나중 것만 쓴다. 달은 접수일(한국 시간) 기준으로 세고, 날짜 수가 다르면 일평균으로 비교한다.
+- 주간·월간 비교 분석(메뉴 묶음 '기간 분석')은 조회 전용이다. 보고서·판정·이슈·메일과 무관하고 DB에 쓰지 않는다. 같은 주에 업로드가 여러 개면 가장 나중 것만 쓴다. 달은 접수일(한국 시간) 기준으로 세고, 날짜 수가 다르면 일평균으로 비교한다.
 
 지표 8개: `cs_http_requests_total`, `cs_http_request_duration_seconds`, `cs_http_errors_total`, `cs_llm_request_duration_seconds`, `cs_llm_requests_total`, `cs_llm_failures_total`, `cs_llm_fallbacks_total`, `cs_security_events_total`. `route` 라벨은 경로 틀로 넣고, `/health`·`/health/ready`·`/metrics` 호출은 세지 않는다.
 
@@ -510,15 +510,15 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 |---|---|---|---|
 | 4 | 로그인 | 이메일·비밀번호. 실패 문구는 하나. 메일 링크로 왔으면 로그인 후 원래 보고서로 이동(내부 경로만 허용). 검토자는 메일로 받은 6자리 코드를 한 번 더 입력. '비밀번호를 잊으셨나요?' 링크. 열람 승인 전 계정은 '열람 승인 대기' 안내와 다시 로그인 버튼 | API-01, 추가-05 |
 | 5 | 회원가입 | 이름·이메일·비밀번호·소속(필수). 비밀번호 규칙을 입력하는 동안 표시. 같은 이름 안내. 역할 선택 칸 없음. 가입 후 로그인 안내 | API-17 |
-| 1 | 게시판 | 역할별 목록을 달별로 묶어 표시(기간 선택). 상태·위험도·열람 배지, 기간, 트랙, 판정 사유 칩. 게시 기준 안내(자동 게시·승인 후 게시 조건)와 판정 사유(R1~R4) 설명. 검토자는 '승인 대기'·'검토 필요'·'자동 게시' 필터와 위험도 순·기간 순 정렬. 작성자는 [새 보고서]. 생성 중 보고서가 있으면 3초마다 다시 조회. 생성 실패에는 다시 생성 버튼 | API-05 |
+| 1 | CS보고게시판 | 역할별 목록을 달별로 묶어 표시(기간 선택). 상태·위험도·열람 배지, 기간, 트랙, 판정 사유 칩. 게시 기준 안내(자동 게시·승인 후 게시 조건)와 판정 사유(R1~R4) 설명. 검토자는 '승인 대기'·'검토 필요'·'자동 게시' 필터와 위험도 순·기간 순 정렬. 작성자는 [새 보고서]. 생성 중 보고서가 있으면 3초마다 다시 조회. 생성 실패에는 다시 생성 버튼 | API-05 |
 | 2 | 업로드·생성 | 파일 선택 → 결과(행 수·기간·겹침 경고) 또는 오류(행·사유). 비교 기준 선택(기본: 직전 기간. 직전이 아니면 참고용 비교라는 안내). 추가 요청 200자, 팀장 검토 요청 체크, [생성] | API-02, API-14, API-04 |
 | 3 | 보고서 상세 | 8개 절(iframe sandbox), 기간 비교 막대그래프(참고용 비교 표시), 4주 추이, 게시 조건별 결과(판정 사유·위험도 통과 여부), 위험도·근거, 트랙. 검토자·1트랙: [문장 수정][승인][반려](사유를 확인해야 승인 버튼이 켜짐). 2트랙: '자동 게시' 표시, 버튼 없음. 검토자: 전달 이력·재전달, 열람 현황·재알림. 수신자: 읽기 전용, 열 때 읽음 기록 | API-06, 07, 08, 09, 10, 15, 22, 23, 24, 27 |
 | 6 | 이슈·추이 | 이슈 목록(부서·상태·재발 필터), 조치 내용·결과 입력, 검토자 확인·되돌리기·메모, 재발 배지와 이전 조치 결과, 4주 순위 선그래프 | API-25, 26, 27 |
 | 7 | 열람 승인(사용자 관리) | 열람 승인 대기 목록(역할을 직접 고른 뒤 승인·거절). 사용자 목록과 상태 탭(삭제된 계정은 '삭제' 탭에만). [역할·소속 변경], [비활성화]·[활성화], [중지]·[복구], [삭제](확인 창), 삭제 탭의 [목록에서 지우기]. '알림 메일' 칸(수신자는 체크, 작성자 '결과 알림', 검토자 '검토 알림'). 아래에 '그 밖에 알림 메일을 받는 주소'(계정 없는 주소, 표의 마지막 줄에서 추가하면 바로 저장). 검토자에게만 메뉴 표시 | API-18, 19, 20, 21, 11, 추가-08, 추가-12 |
-| 공통 | 상단 메뉴 | 게시판, 새 보고서(작성자), 이슈·추이(작성자 제외), 주 비교, 월 비교, 열람 승인(팀장), 사용 방법, 사용자 이름, 로그아웃(토큰 무효화), 비밀번호 변경(확인 창), 탈퇴(비밀번호를 입력하는 확인 창) | API-28, 추가-06, 추가-07 |
+| 공통 | 사이드바 | PC는 왼쪽에 고정, 휴대폰은 위쪽 [메뉴] 버튼으로 여닫는다(Esc·바깥 누르면 닫힘). 묶음: 업무(CS보고게시판, 새 보고서(작성자), 이슈·추이(작성자 제외)), 기간 분석(주간 비교 분석, 월간 비교 분석), 관리(열람 승인, 팀장), 도움말(사용 방법). 아래쪽에 사용자 이름·역할, 비밀번호 변경(확인 창), 로그아웃(토큰 무효화), 탈퇴(비밀번호를 입력하는 확인 창) | API-28, 추가-06, 추가-07 |
 | 추가 | 열람 승인 대기 안내 | 승인 전·거절·비활성 계정이 로그인했을 때의 안내 화면 | API-01 |
 | 추가 | 비밀번호 찾기·재설정 | `/forgot`(이메일 입력 → 메일 발송 안내), `/reset-password#ticket=…`(새 비밀번호와 확인, 규칙 표시, [비밀번호 변경]) | 추가-13, 14 |
-| 추가 | 주 비교·월 비교 | 기간 두 개를 골라 핵심 지표 표, 유형별·채널별 막대그래프, 상품 TOP5. 월 비교는 빠진 날짜 안내. '참고용 비교' 표시 | 추가-09, 10, 11 |
+| 추가 | 주간 비교 분석·월간 비교 분석 | 화면 머리에 '기간 분석 · 조회 전용' 표시. 기간 두 개를 골라 핵심 지표 표, 유형별·채널별 막대그래프, 상품 TOP5. 월 비교는 빠진 날짜 안내. '참고용 비교' 표시 | 추가-09, 10, 11 |
 | 추가 | 사용 방법 | 역할별 사용 순서와 자주 묻는 질문. 로그인한 모든 계정 | 없음 |
 
 와이어프레임: Figma 파일 `E66714h23XNYiU2Y6nziwD` '와이어프레임' 페이지(11/30 수정본). 색·배치는 참조만 하고 화면은 그와 다르게 정리했다.
@@ -699,6 +699,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-11-30 | 기록용 원격 저장소 | 기록 관리가 필요할 때 ksunnyoo/cs-weekly(공개 포크)의 `local/kimsun-fullstack` 브랜치에 push한다. 팀 저장소에는 올리지 않는다. 최종본은 완성 뒤 다른 곳에 올린다 |
 | 2026-12-02 | 저장소·브랜치 하나로 정리 | ksunnyoo/cs-weekly의 `main` 하나만 쓴다. `local/kimsun-fullstack` 브랜치와 팀 저장소 연결은 없앤다. 팀 저장소의 기록은 끌어오지 않는다 |
 | 2026-12-02 | 반영본 시트 정리 | 반영본 시트의 `반영_` 탭 5개 내용을 안내·요구사항_개요·요구사항 정의서·SDD_설계·API_목록·API_정의서·API_상세 탭에 옮기고 그 탭들은 지웠다(팀장 지시). 위험도는 옮기면서 코드 수식·80점 기준으로 맞췄다. PRD_에픽·스토리·태스크는 시트 안내 5번 1항(작성 후 수정하지 않음)에 따라 그대로 두었다 |
+| 2026-12-02 | 사이드바와 메뉴 이름 | 상단 메뉴를 사이드바로 바꿨다(PC 왼쪽 고정, 휴대폰은 [메뉴] 버튼으로 여는 서랍). 이름 변경(팀장 지시): 게시판 → CS보고게시판, 주 비교 → 주간 비교 분석, 월 비교 → 월간 비교 분석. 두 비교 화면은 '기간 분석' 묶음에 함께 두고, 화면 머리의 '참고용 비교' 표시도 '기간 분석 · 조회 전용'으로 바꿨다. 보고서 안의 '참고용 비교'(직전 기간이 아니어서 R3를 판정하지 않았다는 뜻)는 뜻이 달라 그대로 두었다. 경로(/, /compare/weeks, /compare/months)와 API는 바꾸지 않았다 |
 | 2026-11-30 | 비밀번호 규칙 (협의 16 잠정값 변경) | 10자 이상(`PASSWORD_MIN_LENGTH`), 영문·숫자·특수문자 중 2종류 이상, 같은 문자 4번 연속·연속된 문자 4개 금지, 흔한 비밀번호 금지, 이메일 아이디·이름 포함 금지. 규칙은 `backend/app/core/password_policy.py` 한 곳 |
 | 2026-11-30 | 로그인 시도 제한 (협의 35 잠정값 변경) | 비밀번호 연속 5회 실패(`LOGIN_MAX_FAILURES`) 시 계정을 15분(`LOGIN_LOCK_MINUTES`) 잠금. 잠긴 동안 응답은 다른 실패와 같은 401. `users`에 `failed_login_count`, `locked_until` 열 추가(마이그레이션 0002, 시트 DB 설계에 없는 열). 없는 이메일·IP 단위 제한은 Ingress에서 한다 |
 | 2026-11-30 | 보안 응답 헤더 | API 응답에 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`, `/api`에는 `Cache-Control: no-store`. HSTS는 Ingress(Q-9) |

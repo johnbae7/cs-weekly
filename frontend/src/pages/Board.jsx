@@ -1,4 +1,4 @@
-// 화면 1. 게시판 — API-05. 역할별 목록(서버가 범위를 정한다).
+// 화면 1. CS보고게시판 — API-05. 역할별 목록(서버가 범위를 정한다).
 // 생성 중인 보고서가 있으면 3초마다 다시 조회한다. 승인·게시 관련 표시는 해당 단계에서 더한다.
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -63,7 +63,7 @@ export default function Board() {
     <section>
       <div className="page-head">
         <div>
-          <h1>게시판</h1>
+          <h1>CS보고게시판</h1>
           <p>
             {role === "uploader" && "내가 요청한 보고서입니다."}
             {role === "reviewer" && "전체 보고서입니다."}

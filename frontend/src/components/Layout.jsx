@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { api } from "../api/client.js";
 import { passwordChecks } from "../constants/password.js";
@@ -7,11 +7,16 @@ import { useAuthStore } from "../store/authStore.js";
 import Brand from "./Brand.jsx";
 import Dialog from "./Dialog.jsx";
 
-// 공통 상단 메뉴: 게시판, 새 보고서, 열람 승인(검토자), 사용자 이름, 탈퇴, 로그아웃.
-// 메뉴 숨김은 편의 기능이고 권한 검사는 백엔드가 한다.
+// 기간 비교 화면(주간·월간)을 묶는 메뉴 이름. 화면 머리의 표시와 같게 쓴다
+export const COMPARE_GROUP = "기간 분석";
+
+// 공통 사이드바: 업무(CS보고게시판, 새 보고서, 이슈·추이), 기간 분석(주간·월간 비교 분석),
+// 관리(열람 승인), 도움말, 아래에 사용자 이름과 비밀번호 변경·로그아웃·탈퇴.
+// 휴대폰에서는 위쪽 [메뉴] 버튼으로 연다. 메뉴 숨김은 편의 기능이고 권한 검사는 백엔드가 한다.
 export default function Layout({ children }) {
   const { name, role, status, logout } = useAuthStore();
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const hasPassword = useAuthStore((s) => s.hasPassword);
@@ -28,20 +33,62 @@ export default function Layout({ children }) {
     leave();
   };
 
+  const close = () => setMenuOpen(false);
+
+  // 휴대폰에서 메뉴가 열려 있으면 Esc로 닫는다
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (e) => e.key === "Escape" && setMenuOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
   return (
-    <div className="app">
-      <header className="topbar">
+    <div className={`app app-shell${menuOpen ? " menu-open" : ""}`}>
+      {/* 휴대폰: 위쪽 줄에 이름과 메뉴 버튼만 두고, 사이드바는 버튼을 눌러 연다 */}
+      <header className="mobilebar">
         <Brand />
-        <nav className="menu" aria-label="주 메뉴">
-          {approved && <NavLink to="/" end>게시판</NavLink>}
-          {approved && role === "uploader" && <NavLink to="/upload">새 보고서</NavLink>}
-          {approved && role !== "uploader" && <NavLink to="/issues">이슈·추이</NavLink>}
-          {approved && <NavLink to="/compare/weeks">주 비교</NavLink>}
-          {approved && <NavLink to="/compare/months">월 비교</NavLink>}
-          {approved && role === "reviewer" && <NavLink to="/admin/users">열람 승인</NavLink>}
-          <NavLink to="/help">사용 방법</NavLink>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm menu-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="sidebar"
+          onClick={() => setMenuOpen((v) => !v)}
+        >
+          {menuOpen ? "닫기" : "메뉴"}
+        </button>
+      </header>
+
+      <aside id="sidebar" className="sidebar">
+        <div className="sidebar-brand"><Brand /></div>
+        <nav className="side-nav" aria-label="주 메뉴" onClick={(e) => e.target.closest("a") && close()}>
+          {approved && (
+            <div className="nav-group">
+              <div className="nav-label">업무</div>
+              <NavLink to="/" end>CS보고게시판</NavLink>
+              {role === "uploader" && <NavLink to="/upload">새 보고서</NavLink>}
+              {role !== "uploader" && <NavLink to="/issues">이슈·추이</NavLink>}
+            </div>
+          )}
+          {approved && (
+            <div className="nav-group">
+              <div className="nav-label">{COMPARE_GROUP}</div>
+              <NavLink to="/compare/weeks">주간 비교 분석</NavLink>
+              <NavLink to="/compare/months">월간 비교 분석</NavLink>
+            </div>
+          )}
+          {approved && role === "reviewer" && (
+            <div className="nav-group">
+              <div className="nav-label">관리</div>
+              <NavLink to="/admin/users">열람 승인</NavLink>
+            </div>
+          )}
+          <div className="nav-group">
+            <div className="nav-label">도움말</div>
+            <NavLink to="/help">사용 방법</NavLink>
+          </div>
         </nav>
-        <div className="account">
+        <div className="side-account">
           <span className="who">
             <span className="avatar" aria-hidden="true">{(name ?? "?").slice(0, 1)}</span>
             <span className="who-text">
@@ -49,19 +96,23 @@ export default function Layout({ children }) {
               <div className="who-role">{role ? ROLES[role] : "열람 승인 전"}</div>
             </span>
           </span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={signOut}>
-            로그아웃
-          </button>
-          {hasPassword && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPasswordOpen(true)}>
-              비밀번호 변경
+          <div className="side-actions">
+            {hasPassword && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { close(); setPasswordOpen(true); }}>
+                비밀번호 변경
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={signOut}>
+              로그아웃
             </button>
-          )}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWithdrawOpen(true)}>
-            탈퇴
-          </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { close(); setWithdrawOpen(true); }}>
+              탈퇴
+            </button>
+          </div>
         </div>
-      </header>
+      </aside>
+      {menuOpen && <div className="scrim" aria-hidden="true" onClick={close} />}
+
       <main className="page">{children}</main>
       {withdrawOpen && <WithdrawDialog onClose={() => setWithdrawOpen(false)} onDone={leave} />}
       {passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />}
