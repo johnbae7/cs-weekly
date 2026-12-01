@@ -352,8 +352,9 @@ function PendingRow({ user, busy, run }) {
 }
 
 
-// 메일 수신자 목록(API-11). 게시 알림은 이 목록에서 '발송'으로 켜진 주소로만 간다.
-// 수신자로 승인하면 자동으로 들어온다. 계정이 없는 주소(공용 메일함 등)는 여기서 직접 넣는다.
+// 그 밖에 알림 메일을 받는 주소(API-11). 수신자로 승인된 계정은 위 사용자 표의 '알림 메일' 칸에서 다루고,
+// 여기서는 가입한 계정이 없는 주소(공용 메일함, 아직 가입하지 않은 담당자 등)만 다룬다.
+// 표의 마지막 줄에서 바로 추가하고, 추가하면 곧바로 저장한다. 기존 줄을 고치면 아래 '변경 저장'이 나타난다.
 function RecipientList({ accountEmails = [], onSaved }) {
   const [rows, setRows] = useState(null);
   const [draft, setDraft] = useState({ recipient_group: "cs", name: "", email: "" });
@@ -366,109 +367,109 @@ function RecipientList({ accountEmails = [], onSaved }) {
     api("/recipients").then((d) => setRows(d.items)).catch((e) => setError(e.message));
   }, []);
 
+  const save = async (list = rows) => {
+    setBusy(true);
+    setError("");
+    try {
+      const items = list.map(({ recipient_group, name, email, active }) => ({ recipient_group, name, email, active }));
+      setRows((await api("/recipients", { method: "PUT", body: { items } })).items);
+      setDirty(false);
+      setSaved(true);
+      onSaved?.();
+      return true;
+    } catch (e) {
+      setError(e.errors?.map((x) => x.reason.replace(/^Value error, /, "")).join(" ") || e.message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
   const change = (email, patch) => {
     setRows((list) => list.map((r) => (r.email === email ? { ...r, ...patch } : r)));
     setDirty(true);
     setSaved(false);
   };
-  const add = (e) => {
+  const add = async (e) => {
     e.preventDefault();
     const email = draft.email.trim().toLowerCase();
-    if (!draft.name.trim() || !email) return;
-    if (rows.some((r) => r.email === email)) return setError("이미 목록에 있는 이메일입니다. 아래 표에서 고치십시오.");
-    setRows((list) => [...list, { ...draft, name: draft.name.trim(), email, active: true, id: `new-${email}` }]);
-    setDraft({ recipient_group: draft.recipient_group, name: "", email: "" });
-    setDirty(true);
-    setSaved(false);
-    setError("");
-  };
-  const save = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const items = rows.map(({ recipient_group, name, email, active }) => ({ recipient_group, name, email, active }));
-      setRows((await api("/recipients", { method: "PUT", body: { items } })).items);
-      setDirty(false);
-      setSaved(true);
-      onSaved?.();
-    } catch (e) {
-      setError(e.errors?.map((x) => x.reason.replace(/^Value error, /, "")).join(" ") || e.message);
+    const name = draft.name.trim();
+    if (!name || !email) return;
+    if (rows.some((r) => r.email === email)) {
+      return setError("이미 목록에 있는 이메일입니다. 가입한 수신자라면 위 사용자 표의 ‘알림 메일’ 칸에서 켜십시오.");
     }
-    setBusy(false);
+    const ok = await save([...rows, { recipient_group: draft.recipient_group, name, email, active: true }]);
+    if (ok) setDraft({ recipient_group: draft.recipient_group, name: "", email: "" });
   };
 
-  // 가입한 수신자는 위 사용자 표의 '알림 메일' 칸에서 켜고 끈다. 여기에는 계정이 없는 주소만 보여 준다
   const shownRows = (rows ?? []).filter((r) => !accountEmails.includes(r.email));
   return (
-    <details className="section rule-legend" open={dirty || shownRows.length > 0}>
+    <details className="section extra-mail" open={dirty || shownRows.length > 0}>
       <summary>그 밖에 알림 메일을 받는 주소 {rows && `(${shownRows.filter((r) => r.active).length})`}</summary>
-      <div className="section-head">
-        <p className="muted small" style={{ margin: 0 }}>
-          수신자로 승인된 계정은 위 사용자 표의 ‘알림 메일’ 칸에서 켜고 끕니다. 여기는 그 밖의 주소(공용 메일함, 수신자가 아닌 계정 등)를 넣는 곳입니다.
-          자동 게시는 CS팀과 상품·물류, 승인 후 게시는 경영진까지 받습니다. 계정이 없는 주소는 열람 확인에 집계되지 않습니다.
-        </p>
-        <button type="button" className="btn btn-sm btn-primary" onClick={save} disabled={!dirty || busy}>
-          {busy ? "저장하는 중…" : "변경 저장"}
-        </button>
-      </div>
+      <p className="muted small">
+        수신자로 승인된 계정은 위 사용자 표의 ‘알림 메일’ 칸에서 켜고 끕니다. 여기는 가입한 계정이 없는 주소(공용 메일함, 아직 가입하지 않은 담당자 등)를 넣는 곳입니다.
+        담당자가 가입해 수신자로 승인되면 여기서는 끄십시오. 계정이 없는 주소는 열람 확인에 집계되지 않습니다.
+      </p>
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {saved && !dirty && <p className="alert alert-ok" role="status">저장했습니다.</p>}
       {!rows ? (
         <p className="muted">불러오는 중…</p>
       ) : (
-        <div className="card table-wrap">
-          <table className="table">
-            <thead>
-              <tr><th>수신 그룹(팀)</th><th>이름</th><th>이메일</th><th>발송</th></tr>
-            </thead>
-            <tbody>
-              {shownRows.map((r) => (
-                <tr key={r.email} className={r.active ? "" : "muted"}>
+        <form onSubmit={add}>
+          <div className="table-wrap bordered">
+            <table className="table">
+              <thead>
+                <tr><th>수신 그룹(팀)</th><th>이름</th><th>이메일</th><th>발송</th></tr>
+              </thead>
+              <tbody>
+                {shownRows.map((r) => (
+                  <tr key={r.email} className={r.active ? "" : "muted"}>
+                    <td data-label="수신 그룹">
+                      <select className="select-sm" aria-label={`${r.email} 수신 그룹`} value={r.recipient_group} onChange={(e) => change(r.email, { recipient_group: e.target.value })}>
+                        {Object.entries(RECIPIENT_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      </select>
+                    </td>
+                    <td data-label="이름">
+                      <input className="input-sm" aria-label={`${r.email} 이름`} value={r.name} maxLength={50} onChange={(e) => change(r.email, { name: e.target.value })} />
+                    </td>
+                    <td data-label="이메일">{r.email}</td>
+                    <td data-label="발송">
+                      <label className="mail-toggle">
+                        <input type="checkbox" checked={r.active} onChange={(e) => change(r.email, { active: e.target.checked })} />
+                        <span className={`badge plain ${r.active ? "ok" : ""}`}>{r.active ? "받음" : "꺼짐"}</span>
+                      </label>
+                    </td>
+                  </tr>
+                ))}
+                {/* 마지막 줄: 새 주소 추가 */}
+                <tr className="add-row">
                   <td data-label="수신 그룹">
-                    <select className="select-sm" aria-label={`${r.email} 수신 그룹`} value={r.recipient_group} onChange={(e) => change(r.email, { recipient_group: e.target.value })}>
+                    <select className="select-sm" aria-label="새 주소의 수신 그룹" value={draft.recipient_group} onChange={(e) => setDraft({ ...draft, recipient_group: e.target.value })}>
                       {Object.entries(RECIPIENT_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                     </select>
                   </td>
                   <td data-label="이름">
-                    <input className="input-sm" aria-label={`${r.email} 이름`} value={r.name} maxLength={50} onChange={(e) => change(r.email, { name: e.target.value })} />
+                    <input className="input-sm" aria-label="새 주소의 이름" value={draft.name} maxLength={50} placeholder="이름" onChange={(e) => setDraft({ ...draft, name: e.target.value })} required />
                   </td>
-                  <td data-label="이메일">{r.email}</td>
-                  <td data-label="발송">
-                    <label className="check">
-                      <input type="checkbox" checked={r.active} onChange={(e) => change(r.email, { active: e.target.checked })} />
-                      <span>{r.active ? "발송" : "발송 안 함"}</span>
-                    </label>
+                  <td data-label="이메일">
+                    <input className="input-sm wide" type="email" aria-label="새 주소의 이메일" value={draft.email} maxLength={254} placeholder="name@example.com" onChange={(e) => setDraft({ ...draft, email: e.target.value })} required />
+                  </td>
+                  <td>
+                    <button type="submit" className="btn btn-sm" disabled={busy}>추가</button>
                   </td>
                 </tr>
-              ))}
-              {shownRows.length === 0 && <tr><td colSpan={4} className="muted">그 밖에 받는 주소가 없습니다.</td></tr>}
-            </tbody>
-          </table>
-        </div>
+              </tbody>
+            </table>
+          </div>
+          {dirty && (
+            <div className="actions">
+              <span className="muted small">고친 내용이 아직 저장되지 않았습니다.</span>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => save()} disabled={busy}>
+                {busy ? "저장하는 중…" : "변경 저장"}
+              </button>
+            </div>
+          )}
+        </form>
       )}
-      <form className="card card-pad" style={{ marginTop: 12 }} onSubmit={add}>
-        <strong className="small">수신자 추가</strong>
-        <div className="form-grid">
-          <label className="field">
-            <span>수신 그룹(팀)</span>
-            <select value={draft.recipient_group} onChange={(e) => setDraft({ ...draft, recipient_group: e.target.value })}>
-              {Object.entries(RECIPIENT_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>이름</span>
-            <input value={draft.name} maxLength={50} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required />
-          </label>
-          <label className="field">
-            <span>이메일</span>
-            <input type="email" value={draft.email} maxLength={254} onChange={(e) => setDraft({ ...draft, email: e.target.value })} placeholder="name@example.com" required />
-          </label>
-        </div>
-        <div className="actions">
-          <button type="submit" className="btn btn-sm">목록에 추가</button>
-          <span className="muted small">추가한 뒤 위의 ‘변경 저장’을 눌러야 반영됩니다.</span>
-        </div>
-      </form>
     </details>
   );
 }

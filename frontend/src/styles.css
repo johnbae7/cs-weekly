@@ -415,3 +415,11 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 /* 사용자 표의 알림 메일 켜고 끄기: 한 줄로, 체크박스와 상태 배지를 나란히 */
 .mail-toggle { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; cursor: pointer; }
 .mail-toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+/* 열람 승인 화면 아래의 '그 밖에 알림 메일을 받는 주소' */
+.extra-mail { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 16px 16px; }
+.extra-mail summary { padding: 12px 0; font-weight: 600; font-size: 0.9rem; cursor: pointer; color: var(--accent); }
+.extra-mail > p { margin: 0 0 12px; }
+.extra-mail .actions { margin-top: 12px; justify-content: flex-end; align-items: center; }
+.extra-mail .add-row td { background: var(--off-soft); }
+.input-sm.wide { max-width: 280px; }
