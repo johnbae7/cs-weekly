@@ -49,5 +49,14 @@ def allow(scope: str, key: str, limit: int, window_seconds: int) -> bool:
         return True
 
 
+def blocked(scope: str, key: str, limit: int, window_seconds: int) -> bool:
+    """세지 않고 보기만 한다: 창 안의 횟수가 이미 한도에 닿았는가."""
+    if limit <= 0 or window_seconds <= 0:
+        return False
+    now = time.monotonic()
+    with _lock:
+        return len([t for t in _hits.get((scope, key), []) if now - t < window_seconds]) >= limit
+
+
 def too_many(message: str = "요청이 너무 많습니다. 잠시 후 다시 시도해 주십시오.") -> AppError:
     return AppError(429, "TOO_MANY_REQUESTS", message)

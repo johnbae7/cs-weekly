@@ -49,7 +49,7 @@ def _login_response(user: User) -> LoginResponse:
 def signup(body: SignupRequest, request: Request, db: DbDep):
     """가입하면 PENDING(열람 승인 대기)으로 만들어진다. 요청에 든 role·recipient_group은 쓰지 않는다."""
     _limit(db, request, "signup", get_settings().rate_limit_signup_per_hour, 3600)
-    accounts.signup(
+    user = accounts.signup(
         db,
         name=body.name,
         email=body.email,
@@ -57,8 +57,7 @@ def signup(body: SignupRequest, request: Request, db: DbDep):
         department=body.department,
         extra_fields=body.role is not None or body.recipient_group is not None,
     )
-    # 새 가입이든 이미 있는 이메일이든 같은 응답이다(계정 유무를 드러내지 않는다: T-05)
-    return SignupResponse()
+    return SignupResponse(id=user.id, status=user.status)
 
 
 @router.post("/login", response_model=LoginResponse | MfaChallenge, summary="API-01 로그인")
@@ -94,15 +93,21 @@ def login_verify(body: MfaVerifyRequest, request: Request, db: DbDep):
 
 @router.post("/logout", status_code=204, summary="로그아웃(발급된 토큰 무효화)")
 def logout(user: UserDep, db: DbDep):
-    """이 계정으로 발급된 토큰을 모두 무효로 만든다. 다른 기기에서도 다시 로그인해야 한다(T-04)."""
+    """이 계정으로 발급된 토큰을 모두 무효로 만든다. 다른 기기에서도 다시 로그인해야 한다(T-04).
+
+    열람 승인 전·거절·비활성 계정도 부를 수 있다(본인 토큰을 버리는 동작뿐이라 탈퇴와 같은 예외로 둔다).
+    """
     check_access(db, user, "logout", target=f"user:{user.id}", allow_unapproved=True)
     accounts.revoke_tokens(db, user, "logout")
 
 
 @router.post("/password", response_model=LoginResponse, summary="본인 비밀번호 변경")
 def change_password(body: PasswordChangeRequest, user: UserDep, db: DbDep):
-    """현재 비밀번호를 확인하고 바꾼다. 이전 토큰은 모두 무효가 되고, 응답으로 새 토큰을 준다."""
-    check_access(db, user, "password_change", target=f"user:{user.id}", allow_unapproved=True)
+    """현재 비밀번호를 확인하고 바꾼다. 이전 토큰은 모두 무효가 되고, 응답으로 새 토큰을 준다.
+
+    열람 승인된 계정만 쓸 수 있다. 승인 전·거절·비활성 계정이 부를 수 있는 보호 API는 탈퇴와 로그아웃뿐이다(T-03).
+    """
+    check_access(db, user, "password_change", target=f"user:{user.id}")
     return _login_response(accounts.change_password(db, user, body.current_password, body.new_password))
 
 

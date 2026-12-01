@@ -11,6 +11,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.password_policy import password_problems
@@ -32,27 +33,25 @@ def _conflict(message: str = "현재 계정 상태에서는 할 수 없는 동�
     return AppError(409, "STATE_CONFLICT", message)
 
 
-def signup(
-    db: Session, *, name: str, email: str, password: str, department: str | None, extra_fields: bool
-) -> User | None:
-    """가입. 이미 있는 이메일이면 아무것도 만들지 않고 None을 돌려준다.
+def signup(db: Session, *, name: str, email: str, password: str, department: str | None, extra_fields: bool) -> User:
+    """가입. 이미 있는 이메일이면 409 EMAIL_EXISTS.
 
-    호출하는 쪽은 두 경우에 같은 응답을 준다(가입 화면으로 계정 유무를 알아낼 수 없게: T-05).
-    걸리는 시간도 비슷하도록 두 경우 모두 비밀번호 해시를 한 번 계산한다.
+    중복 여부를 알려 주면 계정 유무가 드러나지만(계정 열거), 메일 인증이 없어 숨기면 사용자가 가입 여부를
+    알 수 없다. 그래서 409를 유지하고 받아들이는 위험으로 기록한다(위협 목록 T-05, 2026-12-01 수정판).
+    대신 가입·로그인 횟수를 IP 기준으로 제한하고(core/rate_limit) 중복 시도를 보안 이벤트로 남긴다.
     """
-    password_hash = hash_password(password)
     existing = db.scalar(select(User.id).where(User.email == email))
     if existing is not None:
         security_log.record(db, "signup", security_log.BLOCKED, user_id=existing, reason="duplicate_email")
-        return None
-    user = User(email=email, password_hash=password_hash, name=name, department=department or None)
+        raise AppError(409, "EMAIL_EXISTS", "이미 가입된 이메일입니다.")
+    user = User(email=email, password_hash=hash_password(password), name=name, department=department or None)
     db.add(user)
     try:
         db.flush()
     except IntegrityError:  # 같은 이메일이 동시에 가입한 경우
         db.rollback()
         security_log.record(db, "signup", security_log.BLOCKED, reason="duplicate_email")
-        return None
+        raise AppError(409, "EMAIL_EXISTS", "이미 가입된 이메일입니다.") from None
     security_log.record(db, "signup", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}", commit=False)
     if extra_fields:
         security_log.record(
@@ -175,7 +174,10 @@ def _mark_deleted(db: Session, target: User, expected: str) -> None:
     old_email = target.email
     _transition(
         db, target, expected,
-        {"status": "DELETED", "name": None, "department": None, "email": f"deleted-{target.id}", "password_hash": ""},
+        {
+            "status": "DELETED", "name": None, "department": None, "email": f"deleted-{target.id}",
+            "password_hash": "", "token_version": User.token_version + 1,
+        },
     )
     # 통제 2: 같은 이메일의 수신자 행은 발송에서 뺀다
     db.execute(update(Recipient).where(Recipient.email == old_email).values(active=False))
@@ -223,6 +225,10 @@ def change_status(db: Session, actor: User, target: User, new_status: str) -> Us
         values = {"status": new_status}
         if new_status == "ACTIVE":  # 복구·활성화하면 로그인 잠금도 푼다
             values |= {"failed_login_count": 0, "locked_until": None}
+        elif new_status == "SUSPENDED":
+            # 중지: 발급된 토큰을 무효로 만든다. 나중에 복구해도 예전 토큰은 받지 않는다(T-04).
+            # 열람 비활성(DISABLED)은 로그인은 되고 보호 API만 403이므로 토큰은 그대로 둔다
+            values |= {"token_version": User.token_version + 1}
         _transition(db, target, old, values)
     security_log.record(
         db, "user_status", security_log.ALLOWED, user_id=actor.id, target=f"user:{target.id}",
@@ -233,6 +239,7 @@ def change_status(db: Session, actor: User, target: User, new_status: str) -> Us
     return target
 
 
+WITHDRAW_MAX_FAILURES, WITHDRAW_FAILURE_WINDOW = 5, 600  # 같은 계정의 탈퇴 비밀번호 오류: 10분에 5번까지
 RECENT_LOGIN_SECONDS = 600  # 비밀번호가 없는 계정의 탈퇴: 로그인한 지 이 시간 안이어야 한다
 
 
@@ -243,9 +250,15 @@ def withdraw(db: Session, user: User, password: str, token_issued_at: int | None
     (오래된 토큰을 훔쳐도 탈퇴시킬 수 없게). 지났으면 다시 로그인한 뒤 탈퇴한다.
     """
     target = f"user:{user.id}"
+    if rate_limit.blocked("withdraw_fail", str(user.id), WITHDRAW_MAX_FAILURES, WITHDRAW_FAILURE_WINDOW):
+        # 탈취한 토큰으로 비밀번호를 여러 번 넣어 보는 시도(T-37). 맞는 비밀번호도 잠시 받지 않는다
+        security_log.record(db, "withdraw", security_log.BLOCKED, user_id=user.id, target=target, reason="rate_limit")
+        raise rate_limit.too_many("탈퇴 시도가 너무 많습니다. 잠시 후 다시 시도해 주십시오.")
     if user.password_hash:
         if not verify_password(password, user.password_hash):
+            rate_limit.allow("withdraw_fail", str(user.id), WITHDRAW_MAX_FAILURES, WITHDRAW_FAILURE_WINDOW)
             security_log.record(db, "withdraw", security_log.BLOCKED, user_id=user.id, target=target, reason="bad_password")
+            # 401로 답하면 화면이 로그아웃시키므로 400으로 답한다
             raise AppError(400, "PASSWORD_MISMATCH", "비밀번호가 올바르지 않습니다.")
     else:
         age = datetime.now(UTC).timestamp() - (token_issued_at or 0)

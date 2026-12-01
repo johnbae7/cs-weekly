@@ -8,8 +8,8 @@
                         6) 보고서·이슈·계정 상태             → 409
 
 - 역할·수신 그룹·계정 상태는 토큰이 아니라 DB 값으로 판단한다.
-- PENDING·REJECTED·DISABLED 계정이 부를 수 있는 보호 대상 API는 본인 탈퇴(API-28)뿐이다
-  (allow_unapproved=True는 그 API에서만 쓴다).
+- PENDING·REJECTED·DISABLED 계정이 부를 수 있는 보호 대상 API는 본인 탈퇴(API-28)와 로그아웃뿐이다
+  (allow_unapproved=True는 그 두 API에서만 쓴다. 둘 다 본인 계정·본인 토큰을 버리는 동작이다).
 - 거부는 모두 security_events에 기록하고 지표를 올린다. 응답 코드를 바꿀 때(예: 403을 404로 통일)는
   이 파일만 고친다.
 """

@@ -52,8 +52,8 @@ class SignupRequest(BaseModel):
 
 
 class SignupResponse(BaseModel):
-    # 이미 가입된 이메일이어도 같은 응답을 준다(계정 유무를 드러내지 않는다: T-05). 그래서 id는 주지 않는다
-    status: str = "PENDING"
+    id: int
+    status: str
 
 
 class LoginRequest(BaseModel):

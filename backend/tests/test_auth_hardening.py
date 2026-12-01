@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from sqlalchemy import text
 
 from app.core.config import get_settings
 from tests.conftest import TEST_PASSWORD
@@ -133,3 +134,61 @@ def test_password_change_checks_current_password_and_policy(client, db):
     assert change(TEST_PASSWORD, TEST_PASSWORD).status_code == 400  # 같은 비밀번호
     assert client.get("/api/reports", headers=headers).status_code == 200  # 실패하면 토큰은 그대로다
     assert client.post("/api/auth/password", json={"current_password": "a", "new_password": NEW_PASSWORD}).status_code == 401
+
+
+# ---------------------------------------------------------------- 위협 목록 2026-12-01 수정판 (T-03, T-04, T-37)
+
+
+def test_withdraw_failures_are_limited(client, db):
+    """T-37: 탈취한 토큰으로 탈퇴 비밀번호를 여러 번 넣어 보면 막힌다. 틀리면 400(401이 아님)이고 계정은 그대로다."""
+    user = make_user(db, "up@example.com", "uploader")
+    headers = auth(user)
+
+    def withdraw(password):
+        return client.request("DELETE", "/api/auth/me", json={"password": password}, headers=headers)
+
+    assert withdraw("").status_code == 400  # 비밀번호 없이
+    for _ in range(4):
+        res = withdraw("wrong-password-1")
+        assert res.status_code == 400 and res.json()["code"] == "PASSWORD_MISMATCH"
+    blocked = withdraw(TEST_PASSWORD)  # 5번 틀린 뒤에는 맞는 비밀번호도 잠시 받지 않는다
+    assert blocked.status_code == 429 and blocked.json()["code"] == "TOO_MANY_REQUESTS"
+    assert db.execute(text("SELECT status FROM users WHERE id = :i"), {"i": user.id}).scalar_one() == "ACTIVE"
+    reasons = [e["reason"] for e in events(db, "withdraw")]
+    assert reasons.count("bad_password") == 5 and reasons[-1] == "rate_limit"
+
+
+def test_tokens_do_not_come_back_after_reactivation(client, db):
+    """T-04: 중지했다가 복구해도 중지 전에 발급된 토큰은 받지 않는다."""
+    lead = make_user(db, "lead@example.com", "reviewer")
+    user = make_user(db, "up@example.com", "uploader")
+    old = auth(user)
+    lead_h = auth(lead)
+
+    def set_status(status):
+        return client.patch(f"/api/admin/users/{user.id}/status", json={"status": status}, headers=lead_h)
+
+    assert set_status("SUSPENDED").status_code == 200
+    assert client.get("/api/reports", headers=old).status_code == 401
+    assert set_status("ACTIVE").status_code == 200
+    assert client.get("/api/reports", headers=old).status_code == 401  # 예전 토큰은 살아나지 않는다
+    fresh = _login(client, "up@example.com").json()["access_token"]
+    assert client.get("/api/reports", headers={"Authorization": f"Bearer {fresh}"}).status_code == 200
+
+
+@pytest.mark.parametrize("status", ["PENDING", "REJECTED", "DISABLED"])
+def test_unapproved_accounts_can_only_withdraw_or_log_out(client, db, status):
+    """T-03: 열람 승인 전·거절·비활성 계정의 토큰으로는 탈퇴와 로그아웃 말고 아무 보호 API도 부를 수 없다."""
+    user = make_user(db, "x@example.com", "uploader" if status == "DISABLED" else None, status=status)
+    headers = auth(user)
+    for method, path in [
+        ("GET", "/api/reports"), ("GET", "/api/issues"), ("GET", "/api/trends"), ("GET", "/api/uploads"),
+        ("GET", "/api/compare/options"), ("GET", "/api/recipients"), ("GET", "/api/admin/users"),
+    ]:
+        res = client.request(method, path, headers=headers)
+        assert res.status_code == 403 and res.json()["code"] == "NOT_APPROVED", path
+    change = client.post(
+        "/api/auth/password", json={"current_password": TEST_PASSWORD, "new_password": NEW_PASSWORD}, headers=headers
+    )
+    assert change.status_code == 403
+    assert client.post("/api/auth/logout", headers=headers).status_code == 204
