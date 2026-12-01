@@ -590,6 +590,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-12-01 | 위협 목록 보완 2차(T-04·T-05·T-07·T-36) | 1차에서 남긴 4가지를 모두 넣었다(팀장 지시). ① T-07 검토자 2단계 인증: 열람 승인된 검토자가 비밀번호로 로그인하면 토큰 대신 `{mfa_required, ticket, sent_to, expires_in}`을 주고 계정 이메일로 6자리 코드를 보낸다. `POST /auth/login/verify {ticket, code}`가 맞아야 토큰을 준다. 코드는 DB에 두지 않고 5분짜리 서명 ticket에 HMAC만 넣는다. ticket당 5회까지, 한 번 쓰면 재사용 불가. `MFA_REVIEWER_ENABLED`(기본 true). 메일이 console이면 코드가 서버 로그에 찍힌다(개발용). Google 로그인은 대상이 아니다. ② T-04 토큰 무효화: `users.token_version`(마이그레이션 0004)을 토큰의 `ver`와 요청마다 대조한다. `POST /auth/logout`(204)과 `POST /auth/password {current_password, new_password}`가 값을 올려 이전 토큰을 모두 거부한다. 비밀번호 변경은 새 토큰을 돌려준다. ③ T-05 가입 응답 통일: 이미 가입된 이메일이어도 201 `{status: PENDING}`로 같은 응답(계정은 만들지 않음). 409 `EMAIL_EXISTS`와 응답의 `id`를 없앴다 — 시트 API-17 정의와 다르다. ④ T-36 추이·주 비교·월 비교의 기간을 보고서 열람 범위로 제한: 검토자 전체, 작성자 본인 업로드, 수신자는 자기 그룹에 게시된 보고서가 있는 주(경영진은 승인 후 게시된 주만). 시트 밖 API 3개 추가(`/auth/login/verify`, `/auth/logout`, `/auth/password`), 환경 변수 3개 추가(`MFA_*`). 2단계 인증의 횟수·재사용 기록은 Pod 메모리에 있어 Pod마다 따로 센다. 로컬 `.env`는 팀장 계정 이메일이 실제 주소가 될 때까지 `MFA_REVIEWER_ENABLED=false` |
 | 2026-12-01 | 위협 목록 수정판(38건, T-37·T-38 추가) 대조 | 보안 담당이 계획 변경(가입 후 바로 로그인, 계정 상태 6개, API 28개)을 반영해 고친 판에 다시 맞췄다. ① T-05 이메일 중복 409는 유지로 정해져 2차의 '가입 응답 통일'을 되돌렸다(409 `EMAIL_EXISTS`, 응답에 `id`. 계정 열거는 받아들이는 위험. 중복 시도는 security_events에 남기고 가입 횟수 제한은 유지) ② T-37 탈퇴 비밀번호 오류를 계정당 10분에 5번으로 제한(넘으면 429, 맞는 비밀번호도 잠시 받지 않음). 틀리면 400 유지 ③ T-04 중지(SUSPENDED)·삭제 때 `token_version`을 올려 복구해도 예전 토큰을 받지 않는다. 열람 비활성(DISABLED)은 목록대로 403이라 토큰은 그대로 둔다 ④ T-03 열람 승인 전·거절·비활성 계정이 부를 수 있는 보호 API는 탈퇴와 로그아웃뿐(비밀번호 변경은 ACTIVE만). 로그아웃은 본인 토큰을 버리는 동작이라 예외로 뒀다 — 목록에는 탈퇴만 적혀 있어 보안 담당 확인 필요. 이미 돼 있던 것: T-38 마지막 검토자 보호(행 잠금 뒤 409 `LAST_REVIEWER`), T-21 비활성·중지 계정 발송 제외와 삭제·탈퇴 시 수신자 행 active=false, T-07 삭제 전 확인 창, T-36 `/trends` ACTIVE 전용과 그룹 범위. 남은 것: T-05 횟수 제한을 Ingress와 앱 중 어디에 둘지(인프라와 결정), T-10 링크 유효기간(Q-14 미정) |
 | 2026-12-01 | 역할 변경, 이름 중복 방지 | ① 열람 승인된 계정의 역할·수신 그룹을 팀장이 바꿀 수 있게 했다: `PATCH /admin/users/{id}/role {role, recipient_group}`(시트 밖 API). 활성 계정만, 마지막 검토자는 다른 역할로 바꿀 수 없다(409 `LAST_REVIEWER`). 수신자가 아니게 되면 같은 이메일의 수신자 목록 행을 발송에서 빼고, 그룹이 바뀌면 그 행의 그룹도 맞춘다. security_events에 `user_role`로 남긴다. 열람 승인 화면은 역할을 기본값 없이 직접 고르게 했다(무심코 수신자로 승인되던 문제). ② 가입 때 같은 이름(띄어쓰기·대소문자 무시, 삭제된 계정 제외)이 있으면 409 `NAME_EXISTS`로 막고 소속·구분을 붙이도록 안내한다(화면에 이름이 나오므로 동명이인이 섞이지 않게). DB 제약은 두지 않고 가입 때만 검사한다. ③ 가입 때는 메일을 보내지 않는다(메일은 게시 알림·검토 요청·2단계 인증 코드뿐) — 사용 방법에 적었다 |
+| 2026-12-01 | 수신자 목록 관리, 소속, 삭제된 계정 표시 | ① 열람 승인 화면에 메일 수신자 목록(API-11) 관리를 넣었다: 그룹·이름·발송 여부 수정, 주소 추가. 지금까지는 화면이 없어 Swagger나 DB로만 바꿀 수 있었다. ② 수신자로 승인하거나 역할·그룹을 바꾸면 같은 이메일의 수신자 목록 행을 자동으로 넣거나 켜고, 수신자가 아니게 되면 발송에서 뺀다(허용 도메인 밖이면 넣지 않음). 승인만 하고 목록에 넣지 않아 메일이 가지 않거나, 이전 계정 삭제로 꺼진 행이 그대로 남던 문제를 막는다. ③ 역할 변경 창에서 소속(department)도 고친다(`PATCH /admin/users/{id}/role`의 `department`, None이면 그대로). 가입 화면의 소속은 필수 입력으로 바꿨다(API는 선택 그대로). ④ 삭제된 계정은 사용자 목록 기본 조회(API-18, status 없음)에서 빼고 `status=DELETED`로만 본다. 행은 지우지 않는다: 열람 기록·조치 기록·승인자·업로드가 그 행을 가리키고 앱 DB 계정에 DELETE 권한이 없다. ⑤ 가입 때는 메일을 보내지 않는다. 메일은 게시 알림(수신자), 검토·승인 요청과 자동 게시 알림(검토자), 2단계 인증 코드(검토자)뿐이다. 작성자에게 가는 메일은 없다 |
 | 2026-12-01 | 서비스 표시 이름 | 화면·메일 발신자 이름·브라우저 제목·앱 이름을 ‘CS 위클리’에서 ‘CS처리 위클리’로 바꿨다(팀장 지시). 저장소 이름, 문서 본문, 시트 이름, 메일 제목의 ‘[존배몰 CS 주간리포트]’는 그대로다 |
 | 2026-12-01 | 가상 데이터 1위 문의 유형 | 52주 모두 상품 문의가 1위이던 것을 계절에 따라 바뀌게 했다(팀장 지시). W01~W09는 교환·반품, W24~W31은 환불, 그 밖은 상품 문의가 1위다. 구성은 한 주에 7% 이내로 조금씩 옮겨 가서 이 변화만으로는 R3(30%·10건)가 나오지 않는다. 주별 합계, 판정이 나오는 주(W12·W20·W30·W48·W51), 시연 주 W45~W48 파일은 그대로다 |
 | 2026-12-01 | 참고용 비교(주 비교·월 비교) | PRD 범위 밖 기능을 조회 전용 화면 2개로 추가했다(팀장 지시). 메뉴 ‘주 비교’는 올린 자료 가운데 아무 주나 두 개, ‘월 비교’는 달 두 개를 골라 숫자와 그래프만 본다. 보고서가 아니어서 AI 요약·판정·이슈 등록·승인·메일이 없고 DB에 쓰지 않는다. 달은 접수일(한국 시간) 기준으로 세고, 자료가 있는 날짜 수가 다르면 일평균으로 비교하며 빠진 날짜를 알려 준다. 같은 주에 업로드가 여러 개면 가장 나중 것만 쓴다. 건수만 다뤄 열람 승인된 모든 역할이 본다. 시트의 API 28개 밖에 3개 추가: `GET /compare/options`, `GET /compare/weeks`, `GET /compare/months`(시트 미반영). 테이블 변경 없음. 없애려면 `services/period_compare.py`·`routers/period_compare.py`·`schemas/period_compare.py`·`tests/test_period_compare.py`·`pages/Compare.jsx`를 지우고 `main.py`·`App.jsx`·`Layout.jsx`의 등록 줄을 뺀다. 보고서 만들기의 비교 기준 선택과 R3 판정은 바꾸지 않았다 |
@@ -602,3 +603,57 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-11-30 | 비밀번호 없는 계정의 탈퇴(통제 4) | Google로만 로그인하는 계정은 비밀번호 대신 '로그인한 지 10분 이내'를 확인한다. 지났으면 400 `RELOGIN_REQUIRED` |
 | 2026-11-30 | 게시 조건 표시 방식 | 점수 구간만 보여 주면 점수로 트랙이 정해지는 것처럼 읽혀, 보고서마다 조건 ①판정 사유 ②AI 위험도의 결과(통과·승인 필요)를 따로 보여 준다. 판정 규칙은 그대로다 |
 | 2026-11-30 | DB 계정 분리 | 계정 2개. 소유자 계정(`MIGRATION_DATABASE_URL`)은 마이그레이션·시드·테스트 DB 정리에만, 앱 계정 `cs_app`(`DATABASE_URL`)은 서버 실행과 API 시험에 쓴다. 앱 계정 권한은 업무 테이블 SELECT·INSERT·UPDATE, `security_events`는 INSERT만. 권한 SQL은 `backend/scripts/db_roles.sql`(RDS 공용). `MIGRATION_DATABASE_URL`은 `docs/contract.md` 4·8절에 없는 변수라, 팀 저장소에 올릴 때 인프라 담당 리뷰로 추가한다 |
+
+## 부록 D. 시트(API 28개) 밖에 추가한 것 요약 (2026-12-01 기준)
+
+상세 경위는 부록 C에 날짜별로 있다. 팀 공유용 정리는 스프레드시트 「CS처리 위클리 요구사항·API·SDD·PRD — 풀스택 구현 반영본 (2026-12-01)」의 `반영_` 탭에 있다(원본 시트의 사본에 덧붙인 것, 원본은 고치지 않음).
+
+### D.1 추가 API 11개
+
+| 번호 | 메소드·경로 | 권한 | 내용 |
+|---|---|---|---|
+| 추가-01 | GET `/auth/providers` | 미인증 | 로그인 방법(Google 사용 여부) |
+| 추가-02~04 | GET `/auth/google/start`, GET `/auth/google/callback`, POST `/auth/google/exchange` | 미인증 | Google 로그인(설정이 비어 꺼져 있음) |
+| 추가-05 | POST `/auth/login/verify` | 미인증(ticket) | 검토자 2단계 인증 코드 확인 |
+| 추가-06 | POST `/auth/logout` | 로그인 사용자 | 발급된 토큰 무효화 |
+| 추가-07 | POST `/auth/password` | ACTIVE | 본인 비밀번호 변경 |
+| 추가-08 | PATCH `/admin/users/{id}/role` | 검토자 | 역할·수신 그룹·소속 변경 |
+| 추가-09~11 | GET `/compare/options`, `/compare/weeks`, `/compare/months` | ACTIVE | 참고용 비교(주·월), 조회 전용 |
+
+### D.2 추가 환경 변수
+
+| 이름 | 기본값 | 비밀값 | 용도 |
+|---|---|---|---|
+| `MIGRATION_DATABASE_URL` | 비어 있음 | 예 | DB 소유자 계정(마이그레이션·시드) |
+| `PASSWORD_MIN_LENGTH`, `LOGIN_MAX_FAILURES`, `LOGIN_LOCK_MINUTES` | 10, 5, 15 | 아니오 | 비밀번호 규칙, 계정 잠금 |
+| `RATE_LIMIT_LOGIN_PER_MINUTE`, `RATE_LIMIT_SIGNUP_PER_HOUR` | 30, 5 | 아니오 | IP별 횟수 제한 |
+| `GENERATION_MAX_CONCURRENT_PER_USER`, `GENERATION_MAX_PER_HOUR` | 2, 20 | 아니오 | 작성자별 생성 제한 |
+| `REMIND_MIN_INTERVAL_SECONDS` | 600 | 아니오 | 재알림 간격 |
+| `MFA_REVIEWER_ENABLED`, `MFA_CODE_MINUTES`, `MFA_MAX_ATTEMPTS` | true, 5, 5 | 아니오 | 검토자 2단계 인증 |
+| `API_DOCS_ENABLED` | true | 아니오 | Swagger 열기(운영은 false) |
+| `MAIL_ALLOWED_DOMAINS` | 비어 있음 | 아니오 | 수신자 허용 도메인 |
+| `LLM_MAX_ROWS`, `ISSUE_DEPARTMENT_DEFAULT`, `ISSUE_DEPARTMENT_OVERRIDES` | 400, ops, 비어 있음 | 아니오 | LLM 입력 상한, 이슈 담당 부서 |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_DOMAINS` | 비어 있음 | SECRET만 예 | Google 로그인(쓰지 않음) |
+
+### D.3 DB 변경 (테이블 9개는 그대로)
+
+| 마이그레이션 | 내용 |
+|---|---|
+| 0002 | `users.failed_login_count`, `users.locked_until` |
+| 0003 | `users.google_sub` |
+| 0004 | `users.token_version` |
+
+### D.4 응답 코드 추가
+
+| 코드 | 상황 |
+|---|---|
+| 429 `TOO_MANY_REQUESTS` | 로그인·가입·보고서 생성·재알림·탈퇴 시도 횟수 초과 |
+| 409 `NAME_EXISTS` | 가입 때 같은 이름이 이미 있음 |
+| 401 `MFA_FAILED`, 503 `MFA_MAIL_FAILED` | 2단계 인증 코드 오류·만료, 코드 메일 발송 실패 |
+| 400 `DOMAIN_NOT_ALLOWED` | 허용 도메인 밖의 수신자 주소 |
+
+### D.5 PRD 범위와 다른 채로 남은 것
+
+- 보고서 만들기에서 직전 주가 아닌 주를 비교 기준으로 골라도 R3(급증) 판정을 그대로 한다(결정 대기).
+- 공용 `CLAUDE.md`·`backend/CLAUDE.md`·`frontend/CLAUDE.md`·`docs/contract.md`는 예전 범위(API 16개·테이블 6개·화면 4개)로 적혀 있다. 이 구현이 선택되면 고친다.
+
