@@ -119,7 +119,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | `R2_MIN_COUNT` | 5 | R2 기준(같은 상품 불량 건수) | 미확정 Q-6 |
 | `R3_INCREASE_RATE` | 30 | R3 기준(증가율 %) | 미확정 Q-6 |
 | `R3_MIN_COUNT` | 10 | R3 기준(증가 건수) | 미확정 Q-6 |
-| `RISK_SCORE_THRESHOLD` | 70 | 이 값 이상이면 1트랙. 7.3.1(코드 수식 위험도)을 적용할 때 80(잠정)으로 바꾼다. 2026-12-01 현재 코드는 70 | 미확정 Q-15 |
+| `RISK_SCORE_THRESHOLD` | 80 | 이 값 이상이면 1트랙. 7.3.1 코드 수식 위험도의 기준값(2026-12-01 70→80) | 잠정 Q-15 |
 | `AUTO_PUBLISH_ENABLED` | `true` | 끄면 모든 보고서가 1트랙 | 미확정 Q-16 |
 | `SHOW_PII_IN_RAW_ROWS` | `true` | 원본 행 조회에서 개인정보를 그대로 보여 줄지 | 잠정(보안 확정 전) |
 | `ISSUE_DEPARTMENT_DEFAULT` `ISSUE_DEPARTMENT_OVERRIDES` | `ops`, (없음) | 이슈 담당 부서 기본값과 '상품 또는 문의유형:부서' 예외(예: `결제:cs`) | 제안 |
@@ -218,7 +218,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | `users` | id, email, password_hash, name, department, role, recipient_group, status, approved_by, created_at, failed_login_count, locked_until, google_sub, token_version, purged_at | email UNIQUE(소문자 저장). 비밀번호는 bcrypt 해시. role·recipient_group은 승인 전에는 비어 있다. recipient_group은 role이 `recipient`일 때만 필수. status 6개 CHECK. 뒤의 열 5개는 마이그레이션 0002~0005(시트 DB 설계에 없음, 부록 D.3) |
 | `uploads` | id, uploader_id, period_start, period_end, week_key, file_name, file_type, encoding, file_size, row_count, overlap_warning, created_at | 기간은 접수일시로 계산. file_type은 `csv`·`xlsx` |
 | `consults` | id, consult_id, received_at, week_key, upload_id, channel, customer_name, phone, email, address, order_no, product_name, inquiry_type, content, resolution, status, agent, satisfaction | UNIQUE(upload_id, consult_id). (upload_id, received_at) 인덱스 |
-| `reports` | id, upload_id, compare_upload_id, requested_by, status, track, risk_score, risk_reasons, metrics_json, sections_json, review_reasons, extra_request, llm_provider, approved_by, published_at, rejected_reason, created_at, updated_at | status 8개 CHECK. risk_score는 지금 정수(SMALLINT, 0~100 CHECK)라 7.3.1의 소수 점수를 저장하려면 열 형식 변경이 필요하다(결정 대기). track은 `REVIEW`·`AUTO`. extra_request 200자 CHECK. metrics_json은 코드만 쓴다. sections_json은 `PENDING_APPROVAL`일 때만 수정. 상태 전환은 `UPDATE … WHERE status = :expected`로 하고 영향 행이 0이면 409 |
+| `reports` | id, upload_id, compare_upload_id, requested_by, status, track, risk_score, risk_reasons, metrics_json, sections_json, review_reasons, extra_request, llm_provider, approved_by, published_at, rejected_reason, created_at, updated_at | status 8개 CHECK. risk_score는 소수 한 자리(NUMERIC(4,1), 0~100 CHECK, 마이그레이션 0006). 0006 전에 만든 보고서의 예전 AI 점수는 다시 계산하지 않았다. track은 `REVIEW`·`AUTO`. extra_request 200자 CHECK. metrics_json은 코드만 쓴다. sections_json은 `PENDING_APPROVAL`일 때만 수정. 상태 전환은 `UPDATE … WHERE status = :expected`로 하고 영향 행이 0이면 409 |
 | `recipients` | id, recipient_group, name, email, active | email UNIQUE(테스트 주소만). 메일은 이 목록으로만 보낸다. 수신자로 승인하거나 역할·그룹을 바꾸면 같은 이메일의 행을 자동으로 맞춘다(허용 도메인 밖이면 넣지 않음) |
 | `deliveries` | id, report_id, recipient_id, email, status, error, sent_at | status는 `SENT`·`FAILED`. error는 잘라서 저장(비밀값이 섞이지 않게) |
 | `security_events` | id, user_id, action, target, result, reason, created_at | 문의 원문·개인정보·토큰·비밀번호를 넣지 않는다. 앱은 insert만 한다 |
@@ -647,7 +647,6 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 미정 | 가입 때 이메일 본인 확인 | 하지 않는다. 팀장이 열람 승인할 때 확인(운영 절차) |
 | 미정 | 상담 원본(개인정보) 보관 기간과 정리 | 정리 기능 없음. 보관 기간을 정한 뒤 소유자 계정으로 도는 정리 스크립트를 만든다 |
 | 미정 | 승인 전 계정의 로그아웃 허용(T-03) | 허용. 보안 담당 확인 대기 |
-| 미정 | 위험도 칸 형식(7.3.1 적용) | `reports.risk_score`가 정수라 소수 점수를 저장할 수 없다. 열 형식 변경(마이그레이션 0006) 여부 결정 대기 |
 
 ## 14. 범위 제외
 
@@ -743,6 +742,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-12-01 | Claude 모델(Q-5), 화면 손질 | ① 로컬 `.env`에 `CLAUDE_MODEL=claude-sonnet-5-5`를 넣었다(팀장 지시). 실패 전환 순서는 claude → gemini → groq 그대로이므로 이제 Claude가 먼저 답한다. 작은 입력(상담 15행)으로 보고서 형식(JSON 스키마) 응답을 확인했다(약 15초, 근거 ID·숫자 불일치 0). Claude API는 사용량만큼 요금이 나온다(무료 구간 없음). 요약 작업이라 Sonnet으로 충분하다고 보고 Opus는 쓰지 않았다. 팀 결정(Q-5)이 나오면 값만 바꾼다. ② 비밀번호 재설정 화면이 메일 링크의 ticket을 읽지 못해 버튼이 꺼져 있던 문제를 고쳤다(개발 모드에서 효과가 두 번 실행되며 지운 주소를 다시 읽던 것). 버튼 이름은 '비밀번호 변경'. ③ 사용자 표의 알림 메일 칸을 한 줄(체크 + 받음/꺼짐)로 정리. 수신자가 아닌 계정의 주소가 수신자 목록에 있으면 아래 '그 밖에 알림 메일을 받는 주소'에 보인다 |
 | 2026-12-01 | 오류 수정 3건, 수신 주소 구역 정리 | ① 예전에 만든 보고서의 상세 화면(API-06)이 500을 냈다. `report.html.j2`가 `compare.reference_only`를 직접 읽었는데, 이 값은 2026-12-01 이후 만든 보고서에만 있다(Jinja2가 없는 값을 오류로 처리). `c.get('reference_only')`로 고쳤고, 값이 없는 보고서를 여는 시험을 추가했다. 교훈: `metrics_json`에 항목을 더할 때는 예전 보고서에 그 값이 없다는 전제로 읽는다. ② 본문 없는 응답(204: 로그아웃, 비밀번호 재설정, 목록에서 지우기)을 화면의 api 헬퍼가 JSON으로 해석하려다 오류 문구를 띄웠다(서버 처리는 성공). 204와 빈 본문은 해석하지 않게 고쳤다. ③ 비밀번호 재설정 화면이 링크의 ticket을 읽지 못하던 문제(위 행 ②). ④ 사용자 표의 알림 메일 칸: 수신자는 체크 칸, 작성자는 '결과 알림', 검토자는 '검토 알림'(둘은 항상 받음, 끄는 칸 없음). ⑤ '그 밖에 알림 메일을 받는 주소'는 표 하나로 합치고 마지막 줄에서 추가하면 바로 저장한다. 가입한 계정이 없는 주소(공용 메일함, 아직 가입하지 않은 담당자)와 수신자가 아닌 계정의 주소만 여기서 다룬다 |
 | 2026-12-01 | 위험도: AI 점수 → 코드 수식 (7.3 교체) | 위험도 시험 2회(가상 데이터 52주, `backend/scripts/experiment_risk_score*.py`, 결과 `out/experiment_risk*/`) 뒤 7.3을 바꿨다(팀장 지시). 1차(직전 N주 정규화, log1p·z-score 18개 조합)는 판정 주와 일반 주가 갈리지 않고 점수가 이력에 따라 흔들렸다. 2차(최솟값 0, 최댓값을 R2·R3 기준값으로 고정)는 100점과 R2·R3 판정이 52주 모두 일치했고 일반 주 47주는 20~60점이었다. 7.3.1의 선형 수식을 쓰고 `RISK_SCORE_THRESHOLD`는 80(잠정)으로 한다. AI는 점수를 매기지 않고 코드 점수와 근거를 문장으로 설명만 한다. 이전 행 '2026-11-30 AI 위험도 기준(Q-15 잠정)'은 이 결정으로 대체한다 |
+| 2026-12-01 | 위험도 칸 형식: 정수 → 소수 한 자리 | 7.3.1 점수가 소수 한 자리라 `reports.risk_score`를 SMALLINT에서 NUMERIC(4,1)로 바꿨다(마이그레이션 0006, 되돌리면 반올림한 정수). 0006 전에 만든 보고서의 예전 AI 점수는 그대로 두고 다시 계산하지 않았다(팀장 결정 A) |
 | 2026-12-01 | 서비스 표시 이름 | 화면·메일 발신자 이름·브라우저 제목·앱 이름을 ‘CS 위클리’에서 ‘CS처리 위클리’로 바꿨다(팀장 지시). 저장소 이름, 문서 본문, 시트 이름, 메일 제목의 ‘[존배몰 CS 주간리포트]’는 그대로다 |
 | 2026-12-01 | 가상 데이터 1위 문의 유형 | 52주 모두 상품 문의가 1위이던 것을 계절에 따라 바뀌게 했다(팀장 지시). W01~W09는 교환·반품, W24~W31은 환불, 그 밖은 상품 문의가 1위다. 구성은 한 주에 7% 이내로 조금씩 옮겨 가서 이 변화만으로는 R3(30%·10건)가 나오지 않는다. 주별 합계, 판정이 나오는 주(W12·W20·W30·W48·W51), 시연 주 W45~W48 파일은 그대로다 |
 | 2026-12-01 | 참고용 비교(주 비교·월 비교) | PRD 범위 밖 기능을 조회 전용 화면 2개로 추가했다(팀장 지시). 메뉴 ‘주 비교’는 올린 자료 가운데 아무 주나 두 개, ‘월 비교’는 달 두 개를 골라 숫자와 그래프만 본다. 보고서가 아니어서 AI 요약·판정·이슈 등록·승인·메일이 없고 DB에 쓰지 않는다. 달은 접수일(한국 시간) 기준으로 세고, 자료가 있는 날짜 수가 다르면 일평균으로 비교하며 빠진 날짜를 알려 준다. 같은 주에 업로드가 여러 개면 가장 나중 것만 쓴다. 건수만 다뤄 열람 승인된 모든 역할이 본다. 시트의 API 28개 밖에 3개 추가: `GET /compare/options`, `GET /compare/weeks`, `GET /compare/months`(시트 미반영). 테이블 변경 없음. 없애려면 `services/period_compare.py`·`routers/period_compare.py`·`schemas/period_compare.py`·`tests/test_period_compare.py`·`pages/Compare.jsx`를 지우고 `main.py`·`App.jsx`·`Layout.jsx`의 등록 줄을 뺀다. 보고서 만들기의 비교 기준 선택과 R3 판정은 바꾸지 않았다 |
