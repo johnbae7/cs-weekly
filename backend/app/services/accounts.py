@@ -128,11 +128,14 @@ def name_taken(db: Session, name: str, *, except_id: int | None = None) -> bool:
     return any(_name_key(n) == key for i, n in rows if i != except_id)
 
 
-def change_role(db: Session, actor: User, target: User, *, role: str, recipient_group: str | None) -> User:
+def change_role(
+    db: Session, actor: User, target: User, *, role: str, recipient_group: str | None, department: str | None = None
+) -> User:
     """열람 승인된 계정의 역할·수신 그룹을 바꾼다(승인 때 잘못 고른 경우, 담당이 바뀐 경우).
 
     - 활성(ACTIVE) 계정만 바꾼다. 마지막 남은 활성 검토자는 다른 역할로 바꿀 수 없다(T-38).
-    - 수신자가 아니게 되면 같은 이메일의 수신자 목록 행을 발송에서 빼고, 수신 그룹이 바뀌면 그 행의 그룹도 맞춘다.
+    - 수신자 목록을 함께 맞춘다(_sync_recipient): 수신자가 되면 그 그룹으로 넣고, 아니게 되면 발송에서 뺀다.
+    - department를 주면 소속도 바꾼다(빈 글자는 소속 없음). None이면 그대로 둔다.
     - 역할은 요청마다 DB에서 읽으므로 바꾼 즉시 적용된다.
     """
     if role == "recipient" and not recipient_group:
@@ -141,11 +144,11 @@ def change_role(db: Session, actor: User, target: User, *, role: str, recipient_
     old = f"{target.role}/{target.recipient_group or '-'}"
     if target.role == "reviewer" and role != "reviewer":
         _guard_last_reviewer(db, actor, target, "user_role")
-    _transition(db, target, "ACTIVE", {"role": role, "recipient_group": group})
-    if role == "recipient":
-        db.execute(update(Recipient).where(Recipient.email == target.email).values(recipient_group=group))
-    else:
-        db.execute(update(Recipient).where(Recipient.email == target.email).values(active=False))
+    values = {"role": role, "recipient_group": group}
+    if department is not None:
+        values["department"] = department.strip() or None
+    _transition(db, target, "ACTIVE", values)
+    _sync_recipient(db, target, group)
     security_log.record(
         db, "user_role", security_log.ALLOWED, user_id=actor.id, target=f"user:{target.id}",
         reason=f"{old}->{role}/{group or '-'}", commit=False,
@@ -230,6 +233,34 @@ def _mark_deleted(db: Session, target: User, expected: str) -> None:
     db.execute(update(Recipient).where(Recipient.email == old_email).values(active=False))
 
 
+def _mail_domain_allowed(email: str) -> bool:
+    allowed = {d.strip().lower() for d in get_settings().mail_allowed_domains.split(",") if d.strip()}
+    return not allowed or email.rsplit("@", 1)[-1].lower() in allowed
+
+
+def _sync_recipient(db: Session, target: User, group: str | None) -> None:
+    """계정의 역할·그룹에 수신자 목록을 맞춘다(커밋은 호출한 쪽).
+
+    수신자로 승인하거나 그룹을 바꾸면 같은 이메일의 행을 그 그룹으로 켜고, 없으면 만든다.
+    수신자가 아니게 되면 그 행을 발송에서 뺀다. 이렇게 해야 승인만으로 알림 메일과 열람 현황이 맞는다.
+    허용 도메인(MAIL_ALLOWED_DOMAINS)이 정해져 있는데 그 밖의 주소면 목록에 넣지 않는다(T-21).
+    """
+    row = db.scalar(select(Recipient).where(Recipient.email == target.email))
+    if group is None:
+        if row is not None:
+            row.active = False
+        return
+    if not _mail_domain_allowed(target.email):
+        if row is not None:
+            row.active = False
+        return
+    if row is None:
+        db.add(Recipient(recipient_group=group, name=target.name or target.email, email=target.email, active=True))
+    else:
+        row.recipient_group, row.active = group, True
+        row.name = target.name or row.name
+
+
 def approve(db: Session, actor: User, target: User, *, role: str, recipient_group: str | None) -> User:
     if role == "recipient" and not recipient_group:
         raise AppError(400, "GROUP_REQUIRED", "수신자는 수신 그룹을 지정해야 합니다.")
@@ -237,6 +268,7 @@ def approve(db: Session, actor: User, target: User, *, role: str, recipient_grou
     _transition(
         db, target, "PENDING", {"status": "ACTIVE", "role": role, "recipient_group": group, "approved_by": actor.id}
     )
+    _sync_recipient(db, target, group)
     security_log.record(
         db, "user_approve", security_log.ALLOWED, user_id=actor.id, target=f"user:{target.id}",
         reason=f"PENDING->ACTIVE role={role} group={group or '-'}", commit=False,
@@ -366,9 +398,13 @@ def login_with_google(db: Session, *, sub: str, email: str, name: str | None) ->
 
 
 def list_users(db: Session, status: str | None) -> list[User]:
+    """status를 주지 않으면 삭제된 계정은 뺀다(이름·이메일이 지워진 빈 행이라 평소 목록에는 필요 없다).
+
+    삭제된 계정의 행 자체는 지우지 않는다. 열람 기록·조치 기록·승인자·업로드가 그 행을 가리키고(감사 기록),
+    앱 DB 계정에는 DELETE 권한이 없다. 보려면 status=DELETED로 따로 조회한다.
+    """
     query = select(User).order_by(User.created_at.desc(), User.id.desc())
-    if status:
-        query = query.where(User.status == status)
+    query = query.where(User.status == status) if status else query.where(User.status != "DELETED")
     return list(db.scalars(query))
 
 

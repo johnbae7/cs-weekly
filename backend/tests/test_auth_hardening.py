@@ -240,3 +240,58 @@ def test_reviewer_can_change_role_and_group_after_approval(client, db):
     pending = make_user(db, "p@example.com", None, status="PENDING", name="대기")
     assert change(pending, role="uploader").status_code == 409
     assert change(user, role="admin").status_code == 400
+
+
+def test_recipient_list_follows_approval_and_role(client, db, outbox):
+    """수신자로 승인하면 수신자 목록에 자동으로 들어가고, 역할·그룹·소속을 바꾸면 목록도 따라간다."""
+    lead = make_user(db, "lead@example.com", "reviewer", name="팀장")
+    new = make_user(db, "new@example.com", None, status="PENDING", name="새수신자")
+    # 예전에 같은 주소가 목록에 있다가 꺼진 경우(이전 계정 삭제)에도 다시 켜진다
+    db.execute(text("INSERT INTO recipients (recipient_group, name, email, active) VALUES ('ops', '예전', 'new@example.com', false)"))
+    db.commit()
+    lead_h = auth(lead)
+
+    def row():
+        return db.execute(text("SELECT recipient_group, name, active FROM recipients WHERE email = 'new@example.com'")).one()
+
+    body = {"role": "recipient", "recipient_group": "cs"}
+    assert client.post(f"/api/admin/users/{new.id}/approve", json=body, headers=lead_h).status_code == 200
+    assert tuple(row()) == ("cs", "새수신자", True)
+
+    res = client.patch(
+        f"/api/admin/users/{new.id}/role", json={"role": "recipient", "recipient_group": "exec", "department": " 경영지원 "},
+        headers=lead_h,
+    )
+    assert res.status_code == 200 and tuple(row()) == ("exec", "새수신자", True)
+    listed = {u["email"]: u for u in client.get("/api/admin/users", headers=lead_h).json()["items"]}
+    assert listed["new@example.com"]["department"] == "경영지원"
+
+    assert client.patch(f"/api/admin/users/{new.id}/role", json={"role": "uploader"}, headers=lead_h).status_code == 200
+    assert row().active is False
+    listed = {u["email"]: u for u in client.get("/api/admin/users", headers=lead_h).json()["items"]}
+    assert listed["new@example.com"]["department"] == "경영지원"  # department를 보내지 않으면 그대로다
+
+    other = make_user(db, "p2@example.com", None, status="PENDING", name="작성자후보")
+    assert client.post(f"/api/admin/users/{other.id}/approve", json={"role": "uploader"}, headers=lead_h).status_code == 200
+    assert db.execute(text("SELECT count(*) FROM recipients WHERE email = 'p2@example.com'")).scalar_one() == 0
+
+
+def test_recipient_sync_respects_allowed_domains(client, db, monkeypatch):
+    monkeypatch.setattr(get_settings(), "mail_allowed_domains", "example.com")
+    lead = make_user(db, "lead@example.com", "reviewer", name="팀장")
+    outside = make_user(db, "who@other.test", None, status="PENDING", name="외부")
+    body = {"role": "recipient", "recipient_group": "cs"}
+    assert client.post(f"/api/admin/users/{outside.id}/approve", json=body, headers=auth(lead)).status_code == 200
+    assert db.execute(text("SELECT count(*) FROM recipients WHERE email = 'who@other.test'")).scalar_one() == 0
+
+
+def test_deleted_accounts_are_hidden_from_the_default_list(client, db):
+    """삭제된 계정은 평소 목록에 나오지 않고 status=DELETED로만 본다. 행은 남는다(기록이 가리킨다)."""
+    lead = make_user(db, "lead@example.com", "reviewer", name="팀장")
+    gone = make_user(db, "gone@example.com", "uploader", name="떠난사람")
+    lead_h = auth(lead)
+    assert client.patch(f"/api/admin/users/{gone.id}/status", json={"status": "DELETED"}, headers=lead_h).status_code == 200
+    assert [u["id"] for u in client.get("/api/admin/users", headers=lead_h).json()["items"]] == [lead.id]
+    deleted = client.get("/api/admin/users?status=DELETED", headers=lead_h).json()["items"]
+    assert [u["id"] for u in deleted] == [gone.id] and deleted[0]["name"] is None
+    assert db.execute(text("SELECT count(*) FROM users")).scalar_one() == 2

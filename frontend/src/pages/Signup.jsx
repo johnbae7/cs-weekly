@@ -68,8 +68,11 @@ export default function Signup() {
         </label>
         {mismatch && <p className="alert alert-error">비밀번호 확인이 일치하지 않습니다.</p>}
         <label className="field">
-          <span>소속 <em>(선택)</em></span>
-          <input value={form.department} onChange={set("department")} maxLength={50} placeholder="예: CS팀" />
+          <span>소속</span>
+          <input value={form.department} onChange={set("department")} maxLength={50} placeholder="예: CS팀" list="signup-departments" required />
+          <datalist id="signup-departments">
+            {["CS팀", "상품·물류", "경영진"].map((d) => <option key={d} value={d} />)}
+          </datalist>
         </label>
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
           {busy ? "가입 중…" : "가입"}

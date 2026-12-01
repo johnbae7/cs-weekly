@@ -136,6 +136,10 @@ class ApproveRequest(BaseModel):
     recipient_group: Literal["cs", "ops", "exec"] | None = None
 
 
+class RoleChangeRequest(ApproveRequest):
+    department: str | None = Field(default=None, max_length=50)  # None이면 소속을 바꾸지 않는다
+
+
 class ApproveResponse(BaseModel):
     id: int
     role: str

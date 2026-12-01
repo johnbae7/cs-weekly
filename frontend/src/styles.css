@@ -408,3 +408,6 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 
 /* 글자처럼 보이는 버튼(로그인 화면의 '다시 로그인') */
 .link { padding: 0; border: 0; background: none; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+
+/* 표 안의 작은 입력칸(수신자 목록) */
+.input-sm { height: 30px; padding: 0 8px; font: inherit; font-size: 0.87rem; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); width: 100%; max-width: 220px; }
