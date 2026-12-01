@@ -38,7 +38,7 @@ def test_review_request_mail_goes_to_active_reviewers_only(client, db, world, ou
     mail = outbox[0]
     assert mail["subject"] == "[존배몰 CS 주간리포트] 2026-W48 (11/23~11/23) · 검토 요청"
     assert "https://cs.example.com/reports/1" in mail["html"] and "작성자가 팀장 검토를 요청" in mail["html"]
-    assert "총 문의 <strong>1건</strong>" in mail["html"] and "AI 위험도" in mail["html"]
+    assert "총 문의 <strong>1건</strong>" in mail["html"] and "위험도 <strong>" in mail["html"]
     for secret in ("홍비밀", "010-7777-6666", "배송이 늦어요", "<table class", "<script"):
         assert secret not in mail["html"]  # 원문·개인정보·본문 표는 넣지 않는다
     assert _deliveries(db) == []

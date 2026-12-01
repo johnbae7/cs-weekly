@@ -78,7 +78,9 @@ def test_request_returns_202_generating_then_completes(client, db, uploader, llm
     assert report["requested_by"] == uploader.id and report["track"] == "AUTO"
     assert report["metrics_json"]["kpi"]["total"] == 1
     assert report["sections_json"]["summary"].count("\n") == 2
-    assert report["risk_score"] == 30 and report["review_reasons"] == []
+    # 위험도는 AI 응답(risk_score 30)이 아니라 코드 수식으로 계산한다. 불량·비교 기준이 없으니 0점
+    assert report["risk_score"] == 0 and report["review_reasons"] == []
+    assert report["risk_reasons"][0]["rule"] is None and "해당 요인 없음" in report["risk_reasons"][0]["reason"]
     assert [c[0] for c in llm["calls"]] == ["claude"]
 
 
@@ -239,15 +241,15 @@ def test_output_guardrail_masks_and_flags(client, db, uploader, llm):
         **GOOD,
         "summary": ["상담 1건입니다.", "담당자 010-5555-4444로 연락하세요.", "배송 문의 99건입니다."],
         "complaints": [{"title": "배송", "detail": "지연", "evidence_ids": ["C-1", "C-404"]}],
-        "risk_score": 300,
+        "risk_score": 300,  # AI가 점수를 내도 쓰지 않는다
     }
     _create(client, uploader, upload_id=_upload_rows(client, uploader, [ROWS[0]]))
     report = _report(db)
     assert "010-5555-4444" not in report["sections_json"]["summary"] and "[전화번호]" in report["sections_json"]["summary"]
     assert report["sections_json"]["complaints"][0]["evidence_ids"] == ["C-1"]
-    assert report["risk_score"] is None
+    assert report["risk_score"] == 0  # 코드 점수
     rules = [r["rule"] for r in report["review_reasons"]]
-    assert rules == ["R1", "CHECK", "CHECK", "CHECK"]  # 개인정보, 근거 ID, 숫자, 위험도 없음
+    assert rules == ["R1", "CHECK", "CHECK"]  # 개인정보, 근거 ID, 숫자
     assert events(db, "guardrail_mask")[0]["reason"] == "output:phone"
     assert events(db, "guardrail_output")[0]["reason"] == "evidence=1 numbers=1"
 
@@ -331,11 +333,11 @@ def test_list_and_detail_are_scoped(client, db, uploader, llm):
     _create(client, uploader, upload_id=_upload_rows(client, uploader, [ROWS[0]]), request_review=True)
 
     listing = client.get("/api/reports", headers=auth(uploader)).json()
-    assert (listing["risk_max"], listing["risk_threshold"]) == (100, 70)
+    assert (listing["risk_max"], listing["risk_threshold"]) == (100, 80)
     items = listing["items"]
     assert items == [{
         "id": 1, "period_start": "2026-11-23", "period_end": "2026-11-23", "status": "PENDING_APPROVAL",
-        "track": "REVIEW", "review_required": True, "risk_score": 30, "published_at": None, "is_read": False,
+        "track": "REVIEW", "review_required": True, "risk_score": 0.0, "published_at": None, "is_read": False,
         "rejected_reason": None, "review_rules": ["R4"],
     }]
     assert client.get("/api/reports", headers=auth(other)).json()["items"] == []

@@ -14,10 +14,17 @@ _env = Environment(
     autoescape=select_autoescape(enabled_extensions=("html", "j2"), default=True),
     undefined=StrictUndefined,
 )
+def format_score(value) -> str:
+    """위험도 표시: 정수면 정수(80), 소수가 있으면 한 자리(44.7)."""
+    f = float(value)
+    return f"{f:.0f}" if f.is_integer() else f"{f:.1f}"
+
+
+_env.filters["score"] = format_score
 EMPTY_SECTIONS = {"summary": "", "complaints": [], "next_actions": [], "comparison_text": None}
 
 
-def render_report(metrics: dict, sections: dict | None, risk_score: int | None, risk_reasons: list | None) -> str:
+def render_report(metrics: dict, sections: dict | None, risk_score: float | None, risk_reasons: list | None) -> str:
     metrics = {"followups": [], **metrics}
     return _env.get_template("report.html.j2").render(
         m=metrics,

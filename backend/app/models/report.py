@@ -8,7 +8,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, SmallInteger, Text, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Numeric, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -32,7 +32,10 @@ class Report(Base):
     requested_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False, index=True)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="GENERATING")
     track: Mapped[str | None] = mapped_column(Text)  # 생성 중에는 비어 있음
-    risk_score: Mapped[int | None] = mapped_column(SmallInteger)
+    # 위험도: 코드 수식 점수(docs/prd.md 7.3.1), 소수 첫째 자리. 파이썬에서는 float로 읽는다(마이그레이션 0006)
+    risk_score: Mapped[float | None] = mapped_column(Numeric(4, 1, asdecimal=False))
+    # 위험도 근거: [{"rule": "R2"|"R3"|None, "reason": "R2, 무선 이어폰 T5, 4건 / 기준 5건", "s_r2", "s_r3"}]
+    # 2026-12-01 이전 보고서는 AI가 낸 [{"consult_id", "reason"}] 형식이다
     risk_reasons: Mapped[list[Any] | None] = mapped_column(JSONB)
     metrics_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     sections_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

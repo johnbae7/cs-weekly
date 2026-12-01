@@ -19,7 +19,16 @@ from sqlalchemy.orm import Session
 from app.core import database
 from app.core.config import get_settings
 from app.models import Consult, Report, Upload
-from app.services import aggregator, delivery, guardrails, llm_client, prompting, review_rules, security_log
+from app.services import (
+    aggregator,
+    delivery,
+    guardrails,
+    llm_client,
+    prompting,
+    review_rules,
+    risk_score,
+    security_log,
+)
 from app.services import issues as issue_service
 from app.services.compare import build_metrics
 
@@ -157,13 +166,37 @@ def _generate(db: Session, report_id: int, request_review: bool, notify: bool = 
         )
     db.commit()
 
-    # 5) LLM 호출 (실패 전환)
-    user_prompt = prompting.build_user_prompt(metrics, checked.rows, checked.extra_request)
-    provider, raw = llm_client.generate(user_prompt, {"metrics": metrics, "rows": checked.rows})
+    # 위험도(코드 수식, docs/prd.md 7.3.1). R2·R3 판정과 같은 입력을 쓴다. LLM보다 먼저 계산해 6절 설명에 넘긴다.
+    # 계산 중 예외가 나면 점수 없이 넘어가고 판정에서 1트랙(CHECK)이 된다
+    defects = aggregator.defects_by_product(db, upload.id)
+    judge_compare = None if reference_only else metrics["compare"]
+    try:
+        risk = risk_score.compute(defects, judge_compare)
+    except Exception:
+        logger.exception("위험도 계산 실패: report=%s", report_id)
+        security_log.record(
+            db, "risk_score", security_log.BLOCKED, user_id=report.requested_by, target=target,
+            reason="compute_error", commit=True,
+        )
+        risk = None
+    risk_for_ai = None
+    if risk is not None:
+        risk_for_ai = {
+            "score": risk.score, "score_text": review_rules.format_score(risk.score), "reason": risk.reason,
+            "threshold": get_settings().risk_score_threshold,
+        }
 
-    # 6) 출력 가드레일
+    # 5) LLM 호출 (실패 전환). 위험도는 업체가 바뀌어도 코드 값 그대로다
+    user_prompt = prompting.build_user_prompt(metrics, checked.rows, checked.extra_request, risk_for_ai)
+    provider, raw = llm_client.generate(user_prompt, {"metrics": metrics, "rows": checked.rows, "risk": risk_for_ai})
+
+    # 6) 출력 가드레일 (AI 문장의 숫자는 집계값과 코드 위험도로만 허용)
     valid_ids = set(db.scalars(select(Consult.consult_id).where(Consult.upload_id == upload.id)))
-    output = guardrails.check_output(raw, valid_ids, metrics)
+    output = guardrails.check_output(
+        raw, valid_ids, metrics,
+        risk_score=risk.score if risk else None,
+        risk_numbers=(risk.numbers | {float(get_settings().risk_score_threshold)}) if risk else None,
+    )
     if output.pii_kinds:
         security_log.record(
             db, "guardrail_mask", security_log.BLOCKED, user_id=report.requested_by, target=target,
@@ -182,9 +215,9 @@ def _generate(db: Session, report_id: int, request_review: bool, notify: bool = 
         request_review=request_review,
         invalid_evidence=len(output.invalid_evidence_ids),
         number_mismatches=len(output.number_mismatches),
-        risk_score=output.risk_score,
-        defects_by_product=aggregator.defects_by_product(db, upload.id),
-        compare=None if reference_only else metrics["compare"],
+        risk_score=risk.score if risk else None,
+        defects_by_product=defects,
+        compare=judge_compare,
         injection_found=bool(checked.injection_consult_ids or checked.extra_request_blocked),
     )
     # 보고서 완료 기록과 이슈 등록을 한 트랜잭션으로 한다(완료 기록이 안 되면 이슈도 만들지 않는다)
@@ -197,8 +230,8 @@ def _generate(db: Session, report_id: int, request_review: bool, notify: bool = 
             review_reasons=decision.reasons,
             metrics_json=metrics,
             sections_json=output.sections,
-            risk_score=output.risk_score,
-            risk_reasons=output.risk_reasons,
+            risk_score=risk.score if risk else None,
+            risk_reasons=risk.as_reasons() if risk else [],
             llm_provider=provider,
         )
     )

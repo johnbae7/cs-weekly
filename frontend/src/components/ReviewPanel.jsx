@@ -59,7 +59,7 @@ export default function ReviewPanel({ report, onChanged }) {
         <h2>검토·승인</h2>
         <label className="check">
           <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-          <span>{hasReasons ? "위 판정 사유와 AI 위험도를 확인했습니다" : "보고서 내용과 AI 위험도를 확인했습니다"}</span>
+          <span>{hasReasons ? "위 판정 사유와 위험도를 확인했습니다" : "보고서 내용과 위험도를 확인했습니다"}</span>
         </label>
         {error && <p className="alert alert-error" role="alert">{error}</p>}
       </div>

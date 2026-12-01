@@ -179,8 +179,6 @@ _NUMBER = re.compile(r"(?<![\d.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(건|%|퍼�
 @dataclass
 class OutputCheck:
     sections: dict
-    risk_score: int | None
-    risk_reasons: list[dict]
     pii_kinds: list[str] = field(default_factory=list)        # AI 문장에서 발견해 가린 종류 → R1
     invalid_evidence_ids: list[str] = field(default_factory=list)
     number_mismatches: list[str] = field(default_factory=list)
@@ -219,12 +217,43 @@ def check_numbers(texts: list[str], metrics: dict, extra_allowed: set[float] | N
     return wrong
 
 
-def check_output(raw: dict, valid_consult_ids: set[str], metrics: dict) -> OutputCheck:
+_RISK_MENTION = re.compile(r"위험도[^\d\n.]{0,12}(\d+(?:\.\d+)?)\s*점")
+
+
+def check_risk_mentions(texts: list[str], risk_score: float | None) -> list[str]:
+    """AI 문장에 '위험도 N점'이 있으면 코드가 계산한 점수와 같은지 본다. 다르면 그 표현을 돌려준다(→ 1트랙).
+
+    위험도는 코드가 계산한다(docs/prd.md 7.3.1). AI가 다른 점수를 쓰면 숫자 불일치로 센다.
+    """
+    wrong = []
+    for text in texts:
+        for match in _RISK_MENTION.finditer(text or ""):
+            if risk_score is None or abs(float(match.group(1)) - float(risk_score)) >= 0.05:
+                wrong.append(match.group(0).strip())
+    return wrong
+
+
+def without_risk_mentions(texts: list[str]) -> list[str]:
+    """'위험도 N점' 표현을 뺀 문장. 그 숫자는 check_risk_mentions가 코드 점수와 따로 대조하므로 두 번 세지 않는다."""
+    return [_RISK_MENTION.sub("", text or "") for text in texts]
+
+
+def numbers_in(text: str) -> set[float]:
+    """문장에 나오는 숫자(위험도 근거 문자열의 숫자를 대조 허용값에 넣을 때 쓴다)."""
+    return {float(m.replace(",", "")) for m in re.findall(r"\d+(?:,\d{3})*(?:\.\d+)?", text or "")}
+
+
+def check_output(
+    raw: dict, valid_consult_ids: set[str], metrics: dict,
+    risk_score: float | None = None, risk_numbers: set[float] | None = None,
+) -> OutputCheck:
     """LLM 출력(형식 검사를 통과한 dict)을 저장하기 전에 검사한다.
 
     - 개인정보 형태는 가린 뒤 저장하고 종류를 돌려준다(R1).
     - 근거 상담ID가 이 업로드에 없으면 뺀다.
-    - 위험도는 0~100 정수만 받는다. 아니면 None(→ 1트랙).
+    - 위험도는 AI 출력에서 읽지 않는다(코드가 계산한다). 응답에 점수가 들어 있어도 쓰지 않는다.
+    - 문장 속 숫자는 집계값과 코드 위험도(점수와 근거의 숫자, risk_numbers)에 있는 것만 허용한다.
+      '위험도 N점'은 코드 점수와 같아야 한다.
     """
     kinds: set[str] = set()
     invalid: list[str] = []
@@ -260,24 +289,13 @@ def check_output(raw: dict, valid_consult_ids: set[str], metrics: dict) -> Outpu
         "comparison_text": comparison,
     }
 
-    score = raw.get("risk_score")
-    risk_score = score if isinstance(score, int) and not isinstance(score, bool) and 0 <= score <= 100 else None
-    risk_reasons = []
-    for reason in (raw.get("risk_reasons") or [])[:5]:
-        if not isinstance(reason, dict):
-            continue
-        ids = keep_ids([reason.get("consult_id")] if reason.get("consult_id") else [])
-        risk_reasons.append({"consult_id": ids[0] if ids else None, "reason": clean(reason.get("reason"))})
-
     texts = [summary, comparison or "", *next_actions, *[c["title"] + " " + c["detail"] for c in complaints]]
-    extra = {float(risk_score)} if risk_score is not None else set()
+    extra = set(risk_numbers or set()) | ({float(risk_score)} if risk_score is not None else set())
     return OutputCheck(
         sections=sections,
-        risk_score=risk_score,
-        risk_reasons=risk_reasons,
         pii_kinds=sorted(kinds),
         invalid_evidence_ids=invalid,
-        number_mismatches=check_numbers(texts, metrics, extra),
+        number_mismatches=check_numbers(without_risk_mentions(texts), metrics, extra) + check_risk_mentions(texts, risk_score),
     )
 
 

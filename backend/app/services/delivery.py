@@ -43,7 +43,11 @@ def _context(db: Session, report: Report, upload: Upload) -> dict:
         "summary_lines": [line for line in (sections.get("summary") or "").split("\n") if line.strip()][:3],
         "kpi": metrics.get("kpi", {"total": 0, "completion_rate": None, "pending": 0}),
         "track": report.track,
-        "risk_score": report.risk_score,
+        "risk_score": report.risk_score,  # 화면·보고서와 같은 코드 수식 점수
+        # 코드 위험도 근거(2026-12-01 이후 형식에만 s_r2가 있다). 예전 AI 근거는 메일에 넣지 않는다
+        "risk_reason": next(
+            (r.get("reason") for r in (report.risk_reasons or []) if isinstance(r, dict) and "s_r2" in r), None
+        ),
         "reasons": [r for r in (report.review_reasons or []) if isinstance(r, dict)],
         "issues": [
             {"title": title, "department": DEPARTMENT_LABEL.get(department, department)}

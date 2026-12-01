@@ -31,6 +31,14 @@ _env = Environment(
 )
 
 
+def _format_score(value) -> str:
+    f = float(value)
+    return f"{f:.0f}" if f.is_integer() else f"{f:.1f}"
+
+
+_env.filters["score"] = _format_score
+
+
 class MailError(Exception):
     """발송 실패. 메시지는 이력에 저장해도 되는 짧은 문구다."""
 

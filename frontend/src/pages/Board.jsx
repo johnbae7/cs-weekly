@@ -23,7 +23,7 @@ export default function Board() {
   const role = useAuthStore((s) => s.role);
   const navigate = useNavigate();
   const [items, setItems] = useState(null);
-  const [risk, setRisk] = useState({ max: 100, threshold: 70 });
+  const [risk, setRisk] = useState({ max: 100, threshold: 80 });
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState("period_desc");
@@ -119,7 +119,7 @@ export default function Board() {
         <div className="card table-wrap">
           <table className="table">
             <thead>
-              <tr><th>기간</th><th>상태</th><th>구분</th><th>판정 사유</th><th>AI 위험도</th><th className="actions-cell" /></tr>
+              <tr><th>기간</th><th>상태</th><th>구분</th><th>판정 사유</th><th>위험도</th><th className="actions-cell" /></tr>
             </thead>
             <tbody>
               {shown.map((r, index) => {
@@ -149,7 +149,7 @@ export default function Board() {
                     </td>
                     <td data-label="구분"><TrackTag track={r.track} /></td>
                     <td data-label="판정 사유"><RuleChips rules={r.review_rules} /></td>
-                    <td data-label="AI 위험도"><RiskBadge score={r.risk_score} max={risk.max} threshold={risk.threshold} /></td>
+                    <td data-label="위험도"><RiskBadge score={r.risk_score} max={risk.max} threshold={risk.threshold} /></td>
                     <td className="actions-cell">
                       {r.status === "GENERATION_FAILED" && role === "uploader" && (
                         <Link className="btn btn-sm" to="/upload" onClick={(e) => e.stopPropagation()}>다시 생성</Link>

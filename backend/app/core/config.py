@@ -89,7 +89,7 @@ class Settings(BaseSettings):
     r2_min_count: int = 5
     r3_increase_rate: float = 30
     r3_min_count: int = 10
-    risk_score_threshold: int = 70
+    risk_score_threshold: int = 80  # 코드 수식 위험도 기준값(잠정, Q-15). docs/prd.md 7.3.1
     auto_publish_enabled: bool = True
 
     # 이슈 담당 부서 (시트에 대응표 없음, 제안). 기본 부서와 '상품·문의유형:부서' 예외 목록

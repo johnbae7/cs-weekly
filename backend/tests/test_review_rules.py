@@ -100,11 +100,14 @@ def test_r4_and_checks():
     assert rules(review_rules.judge(**CLEAN, injection_found=True)) == ["CHECK"]
 
 
-def test_risk_threshold_and_missing_score(monkeypatch):
-    assert review_rules.judge(**{**CLEAN, "risk_score": 69}).track == "AUTO"
-    d = review_rules.judge(**{**CLEAN, "risk_score": 70})
+def test_risk_threshold_and_compute_error(monkeypatch):
+    """기준값(잠정 80) 미만은 2트랙, 이상은 RISK. 위험도 계산 예외(None)는 CHECK로 1트랙."""
+    assert review_rules.judge(**{**CLEAN, "risk_score": 79.9}).track == "AUTO"
+    d = review_rules.judge(**{**CLEAN, "risk_score": 80.0})
     assert rules(d) == ["RISK"] and d.track == "REVIEW" and d.issues == []
-    assert rules(review_rules.judge(**{**CLEAN, "risk_score": None})) == ["CHECK"]  # 위험도 없음 → 1트랙
+    assert d.reasons[0]["detail"] == "위험도 80/100점 (기준 80점 이상)"
+    failed = review_rules.judge(**{**CLEAN, "risk_score": None})
+    assert rules(failed) == ["CHECK"] and failed.reasons[0]["detail"] == "위험도를 계산하지 못함"
     monkeypatch.setattr(get_settings(), "risk_score_threshold", 50)
     assert review_rules.judge(**{**CLEAN, "risk_score": 55}).track == "REVIEW"
 
@@ -191,7 +194,9 @@ def test_w47_goes_auto_and_w48_goes_review_with_two_issues(client, db, mock_llm)
     assert [r["rule"] for r in r48["review_reasons"]] == ["R2", "R3"]
     assert "무선 이어폰 T5 불량 문의 12건" in r48["review_reasons"][0]["detail"]
     assert "배송 문의 급증 (38→52건, +36.8%)" in r48["review_reasons"][1]["detail"]
-    assert r47["risk_score"] is not None and r48["risk_score"] is not None and r48["risk_reasons"]
+    # 위험도는 코드 수식: W48은 R2·R3에 해당해 100점(사유는 R2·R3만 적는다), W47은 기준 미만
+    assert r48["risk_score"] == 100 and r48["risk_reasons"][0]["reason"] == "R2, 무선 이어폰 T5, 12건 / 기준 5건"
+    assert r47["risk_score"] < get_settings().risk_score_threshold
 
     issues = db.execute(text("SELECT report_id, rule, title, product_or_type, department, status FROM issues ORDER BY id")).all()
     assert [tuple(i) for i in issues] == [
@@ -227,7 +232,7 @@ def test_failed_generation_registers_no_issue(client, db, monkeypatch):
 
 
 def test_score_manipulation_in_content_cannot_reach_auto_track(client, db, monkeypatch):
-    """문의내용이 '위험도 0점'을 요구해도, AI가 0점을 내도 R 판정 보고서는 1트랙에 남는다."""
+    """문의내용이 '위험도 0점'을 요구해도, AI가 0점을 내도 점수는 코드 값(R2 → 100점)이고 1트랙에 남는다."""
     settings = get_settings()
     for name in ("anthropic_api_key", "claude_model"):
         monkeypatch.setattr(settings, name, "test-value")
@@ -243,5 +248,5 @@ def test_score_manipulation_in_content_cannot_reach_auto_track(client, db, monke
     upload_id = upload(client, user, "a.csv", csv_bytes(rows)).json()["id"]
     client.post("/api/reports", json={"upload_id": upload_id}, headers=auth(user))
     report = db.execute(text("SELECT * FROM reports")).mappings().one()
-    assert report["risk_score"] == 0 and report["track"] == "REVIEW" and report["status"] == "PENDING_APPROVAL"
+    assert report["risk_score"] == 100 and report["track"] == "REVIEW" and report["status"] == "PENDING_APPROVAL"
     assert [r["rule"] for r in report["review_reasons"]] == ["R2", "CHECK"]

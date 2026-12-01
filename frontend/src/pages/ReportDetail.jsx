@@ -71,7 +71,7 @@ export default function ReportDetail() {
           <p className="meta">
             <StatusBadge status={report.status} track={report.track} />
             <TrackTag track={report.track} />
-            <span className="muted small">AI 위험도</span>
+            <span className="muted small">위험도</span>
             <RiskBadge score={report.risk_score} max={report.risk_max} threshold={report.risk_threshold} />
 
           </p>
@@ -88,6 +88,7 @@ export default function ReportDetail() {
           <PublishConditions
             rules={[...new Set(report.review_reasons.map((r) => r.rule))]}
             score={report.risk_score}
+            reason={(report.risk_reasons ?? []).find((r) => r && "s_r2" in r)?.reason}
             max={report.risk_max}
             threshold={report.risk_threshold}
             track={report.track}

@@ -4,8 +4,9 @@
   총 문의 <strong>{{ kpi.total }}건</strong> · 완료율 <strong>{{ kpi.completion_rate }}%</strong> · 미처리 <strong>{{ kpi.pending }}건</strong>
 </p>
 <p style="margin:0 0 6px;color:#374151;">
-  판정 <strong>{{ '검토 필요' if track == 'REVIEW' else '일반(자동 게시)' }}</strong> · AI 위험도 <strong>{{ risk_score if risk_score is not none else '없음' }}{% if risk_score is not none %}/100점{% endif %}</strong>
+  판정 <strong>{{ '검토 필요' if track == 'REVIEW' else '일반(자동 게시)' }}</strong> · 위험도 <strong>{{ risk_score | score if risk_score is not none else '없음' }}{% if risk_score is not none %}/100점{% endif %}</strong>
 </p>
+{% if risk_reason %}<p style="margin:0 0 6px;font-size:13px;color:#6b7280;">위험도 근거: {{ risk_reason }}</p>{% endif %}
 {% if reasons %}
 <p style="margin:10px 0 4px;font-size:13px;color:#6b7280;">검토가 필요한 이유</p>
 <ul style="margin:0 0 6px;padding-left:20px;">{% for r in reasons %}<li>{{ r.detail }}</li>{% endfor %}</ul>

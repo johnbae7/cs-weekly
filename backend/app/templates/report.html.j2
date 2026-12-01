@@ -72,8 +72,9 @@
 
 <h2><span>6</span>다음 확인 사항·위험도</h2>
 {% if s.next_actions %}<ul>{% for a in s.next_actions %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}
-<p style="margin-top:10px"><strong>AI 위험도</strong> {{ risk_score if risk_score is not none else '점수 없음' }}{% if risk_score is not none %} / 100점{% endif %}</p>
-{% if risk_reasons %}<ul>{% for r in risk_reasons %}<li>{{ r.reason }}{% if r.consult_id %} <span class="ids">({{ r.consult_id }})</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+<p style="margin-top:10px"><strong>위험도</strong> {{ risk_score | score if risk_score is not none else '점수 없음' }}{% if risk_score is not none %} / 100점{% endif %}</p>
+{#- 근거: 코드가 계산한 문자열(2026-12-01 이후). 이전 보고서는 AI 근거(상담ID 포함)가 남아 있다 -#}
+{% if risk_reasons %}<ul>{% for r in risk_reasons %}<li>{{ r.get('reason') }}{% if r.get('consult_id') %} <span class="ids">({{ r.get('consult_id') }})</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
 
 <h2><span>7</span>기간 비교</h2>
 {% if m.compare %}

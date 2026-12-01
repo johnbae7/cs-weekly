@@ -10,14 +10,14 @@ core/config.py에서 읽는다(Q-6, Q-15, Q-16). 이 파일에 숫자를 쓰지 
   R4 작성자가 팀장 검토 요청                                  → 검토 필요
   위험도가 RISK_SCORE_THRESHOLD 이상                          → 1트랙
 
-위험도(AI 위험도 점수): 0~100점. 채점 구간은 prompting.SYSTEM_PROMPT에 있다.
-  0~19 평소 / 20~39 낮음 / 40~69 주의 / 70~84 높음 / 85~100 매우 높음
-  기본 기준값 70은 '높음' 구간의 시작이다(Q-15 잠정). 화면에는 "점수/100"과 기준값을 함께 보여 준다.
+위험도: 0~100점. 코드가 수식으로 계산한다(services/risk_score.py, docs/prd.md 7.3.1). AI는 점수를 매기지 않는다.
+  R2·R3 기준값에 얼마나 가까운지를 나타내며, R2·R3에 해당하면 100점이다. 기준값(Q-15 잠정)은 80.
+  계산 중 예외가 나면 점수 없이(None) 넘어오고 1트랙(CHECK)이 된다.
 
 트랙: 사유가 하나도 없고 AUTO_PUBLISH_ENABLED가 켜져 있으면 2트랙(AUTO, AUTO_APPROVED),
 그 외는 1트랙(REVIEW, PENDING_APPROVAL). AI가 위험도를 낮게 매겨도 R1~R4에 해당하면 1트랙이다.
 
-R 규칙 밖의 1트랙 사유(잠정): 위험도 점수 없음(협의 29), 근거 상담ID·숫자 불일치(협의 30),
+R 규칙 밖의 1트랙 사유(잠정): 위험도 계산 오류, 근거 상담ID·숫자(위험도 숫자 포함) 불일치(협의 30),
 지시문 형태 발견(제안: 조작 시도가 있던 보고서를 승인 없이 게시하지 않는다).
 """
 
@@ -51,15 +51,22 @@ def _r2(defects_by_product: dict[str, int], min_count: int) -> list[tuple[str, i
     return [(product, count) for product, count in sorted(defects_by_product.items()) if count >= min_count]
 
 
+def type_increase(compare: dict, line: dict) -> Fraction:
+    """문의 유형의 증가 건수 = 일평균 증가 × 이번 기간 일수 (분수로 정확히 계산).
+
+    R3 판정과 위험도 계산(risk_score.py)이 같은 값을 쓰도록 한 곳에 둔다.
+    """
+    curr_days, prev_days = compare["current"]["days"], compare["previous"]["days"]
+    return Fraction(line["curr"]) - Fraction(line["prev"] * curr_days, prev_days)
+
+
 def _r3(compare: dict | None, rate_min: float, count_min: int) -> list[dict]:
     """비교 기준 대비 급증한 문의 유형. 일평균으로 환산해 본다(기간 길이가 같으면 건수와 같다)."""
     if not compare:
         return []
-    curr_days, prev_days = compare["current"]["days"], compare["previous"]["days"]
     hits = []
     for line in compare["by_type"]:
-        # 증가 건수 = 일평균 증가 × 이번 기간 일수 (분수로 정확히 계산)
-        increase = Fraction(line["curr"]) - Fraction(line["prev"] * curr_days, prev_days)
+        increase = type_increase(compare, line)
         if increase < count_min:
             continue
         # 비교 기준이 0건이면 비율은 없지만(None) 건수 기준을 넘은 새 급증으로 본다
@@ -75,7 +82,7 @@ def judge(
     request_review: bool,
     invalid_evidence: int,
     number_mismatches: int,
-    risk_score: int | None,
+    risk_score: float | None,
     defects_by_product: dict[str, int] | None = None,
     compare: dict | None = None,
     injection_found: bool = False,
@@ -110,16 +117,18 @@ def judge(
     if request_review:
         reasons.append({"rule": "R4", "detail": "작성자가 팀장 검토를 요청"})
 
-    if risk_score is None:
-        reasons.append({"rule": "CHECK", "detail": "AI 위험도 점수를 받지 못함"})
-    elif risk_score >= settings.risk_score_threshold:
-        reasons.append(
-            {"rule": "RISK", "detail": f"AI 위험도 {risk_score}/{RISK_MAX}점 (기준 {settings.risk_score_threshold}점 이상)"}
-        )
+    if risk_score is None:  # 위험도 계산 중 예외(안전한 쪽으로 1트랙)
+        reasons.append({"rule": "CHECK", "detail": "위험도를 계산하지 못함"})
+    elif risk_score >= settings.risk_score_threshold and not any(r["rule"] in ("R2", "R3") for r in reasons):
+        # R2·R3에 해당하면 위험도는 늘 100점이라 같은 원인을 두 번 적지 않는다(트랙은 R2·R3로 이미 1트랙)
+        reasons.append({
+            "rule": "RISK",
+            "detail": f"위험도 {format_score(risk_score)}/{RISK_MAX}점 (기준 {settings.risk_score_threshold}점 이상)",
+        })
     if invalid_evidence:
         reasons.append({"rule": "CHECK", "detail": f"AI가 낸 근거 상담ID {invalid_evidence}개가 업로드에 없어 제외"})
     if number_mismatches:
-        reasons.append({"rule": "CHECK", "detail": f"AI 문장 속 숫자 {number_mismatches}개가 집계값과 다름"})
+        reasons.append({"rule": "CHECK", "detail": f"AI 문장 속 숫자 {number_mismatches}개가 집계값·위험도와 다름"})
     if injection_found:
         reasons.append({"rule": "CHECK", "detail": "추가 요청 또는 문의내용에서 지시문 형태 발견(AI에 보내지 않음)"})
 
@@ -128,6 +137,11 @@ def judge(
     if not reasons:  # 자동 게시가 꺼져 있으면 모든 보고서가 1트랙
         reasons.append({"rule": "POLICY", "detail": "자동 게시를 쓰지 않아 팀장 승인이 필요"})
     return Decision(track="REVIEW", status="PENDING_APPROVAL", reasons=reasons, issues=issues)
+
+
+def format_score(score: float) -> str:
+    """위험도 표시: 정수면 정수(80), 소수가 있으면 한 자리(44.7)."""
+    return f"{score:.0f}" if float(score).is_integer() else f"{score:.1f}"
 
 
 def department_for(product_or_type: str) -> str:

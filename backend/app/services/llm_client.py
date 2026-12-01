@@ -122,7 +122,7 @@ def _call_mock(system: str, user: str, settings: Settings, context: dict) -> str
         {"title": f"{t['name']} 문의", "detail": f"{t['name']} 관련 문의가 {t['count']}건 접수되었습니다.", "evidence_ids": ids_for(t["name"])}
         for t in types[:3]
     ]
-    risk, comparison = 20, None
+    comparison = None
     if compare:
         rising = max(compare["by_type"], key=lambda line: line["delta"])
         comparison = (
@@ -130,17 +130,17 @@ def _call_mock(system: str, user: str, settings: Settings, context: dict) -> str
             if rising["delta"] > 0
             else f"비교 기준({compare['previous']['week_key']})보다 늘어난 문의 유형이 없습니다."
         )
-        if rising["delta"] >= 10 and rising["rate_pct"]:
-            risk = min(90, 20 + round(rising["rate_pct"]))
-    first = rows[0]["consult_id"] if rows else ""
+    # 위험도는 만들지 않는다(코드가 계산한다). 코드 점수가 있으면 그 점수와 근거를 설명하는 문장만 쓴다
+    risk = context.get("risk")
+    actions = [f"{types[0]['name']} 문의의 처리 현황을 확인합니다.", "미처리 상담의 처리 일정을 확인합니다."]
+    if risk:
+        actions.insert(0, f"위험도는 {risk['score_text']}점입니다. 근거: {risk['reason']}")
     return json.dumps(
         {
             "summary": summary,
             "complaints": complaints,
-            "next_actions": [f"{types[0]['name']} 문의의 처리 현황을 확인합니다.", "미처리 상담의 처리 일정을 확인합니다."],
+            "next_actions": actions,
             "comparison_text": comparison,
-            "risk_score": risk,
-            "risk_reasons": [{"consult_id": first, "reason": "가짜 업체(mock)가 만든 예시 근거입니다."}] if first else [],
         },
         ensure_ascii=False,
     )

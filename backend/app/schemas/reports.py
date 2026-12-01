@@ -37,7 +37,7 @@ class ReportListItem(BaseModel):
     status: str
     track: str | None
     review_required: bool
-    risk_score: int | None
+    risk_score: float | None  # 코드 수식 위험도, 소수 첫째 자리
     published_at: datetime | None
     is_read: bool
     rejected_reason: str | None
@@ -67,7 +67,7 @@ class ReportDetail(BaseModel):
     sections_json: dict[str, Any] | None
     report_html: str | None
     review_reasons: list[Any] = Field(default_factory=list)
-    risk_score: int | None
+    risk_score: float | None  # 코드 수식 위험도, 소수 첫째 자리
     risk_reasons: list[Any] = Field(default_factory=list)
     rejected_reason: str | None
     published_at: datetime | None

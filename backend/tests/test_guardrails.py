@@ -107,20 +107,25 @@ def test_check_output_masks_validates_ids_and_numbers():
     raw = {
         "summary": ["상담 800건, 완료율 83.5%입니다.", "배송 문의는 52건입니다.", "담당자 010-9999-8888에게 연락"],
         "complaints": [{"title": "배송", "detail": "배송 문의 70건", "evidence_ids": ["C1", "NOPE", "C1"]}],
-        "next_actions": ["확인"],
+        "next_actions": ["위험도는 60점입니다. 근거: R2, 무선 이어폰 T5, 3건 / 기준 5건"],
         "comparison_text": None,
-        "risk_score": 55,
-        "risk_reasons": [{"consult_id": "GHOST", "reason": "위험 55점 근거"}],
     }
-    out = g.check_output(raw, {"C1", "C2"}, METRICS)
+    out = g.check_output(raw, {"C1", "C2"}, METRICS, risk_score=60.0, risk_numbers={60.0, 3.0, 5.0})
     assert out.pii_kinds == ["phone"] and "[전화번호]" in out.sections["summary"] and "9999" not in out.sections["summary"]
     assert out.sections["complaints"][0]["evidence_ids"] == ["C1"]
-    assert out.invalid_evidence_ids == ["NOPE", "GHOST"] and out.risk_reasons[0]["consult_id"] is None
-    assert out.number_mismatches == ["70건"]  # 800건·83.5%·52건·55점은 집계값(위험도)이라 통과
-    assert out.risk_score == 55
+    assert out.invalid_evidence_ids == ["NOPE"]
+    assert out.number_mismatches == ["70건"]  # 800건·83.5%·52건은 집계값, 60점·3건·5건은 코드 위험도라 통과
 
 
-@pytest.mark.parametrize("score", [None, -1, 101, "50", 12.5, True])
-def test_bad_risk_score_becomes_none(score):
-    raw = {"summary": ["a"], "complaints": [], "next_actions": [], "comparison_text": None, "risk_score": score, "risk_reasons": []}
-    assert g.check_output(raw, set(), METRICS).risk_score is None
+@pytest.mark.parametrize("score", [0, 99, 55])
+def test_ai_risk_score_is_ignored_and_wrong_mentions_are_flagged(score):
+    """AI 응답의 risk_score는 읽지 않는다. AI 문장에 코드와 다른 '위험도 N점'이 있으면 숫자 불일치다."""
+    raw = {
+        "summary": ["a"], "complaints": [], "comparison_text": None, "risk_score": score, "risk_reasons": [],
+        "next_actions": [f"위험도는 {score}점으로 보입니다."],
+    }
+    out = g.check_output(raw, set(), METRICS, risk_score=40.0, risk_numbers={40.0, 2.0, 5.0})
+    assert not hasattr(out, "risk_score")
+    assert out.number_mismatches == [f"위험도는 {score}점"]
+    same = {**raw, "next_actions": ["위험도는 40점입니다."]}
+    assert g.check_output(same, set(), METRICS, risk_score=40.0, risk_numbers={40.0}).number_mismatches == []

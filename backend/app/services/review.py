@@ -8,6 +8,7 @@
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.models import Report, User
 from app.services import guardrails, security_log
@@ -49,8 +50,15 @@ def edit_sections(db: Session, reviewer: User, report: Report, changes: dict) ->
         current.get("summary") or "", current.get("comparison_text") or "", *(current.get("next_actions") or []),
         *[c["title"] + " " + c["detail"] for c in current.get("complaints") or []],
     ]
-    extra = {float(report.risk_score)} if report.risk_score is not None else set()
-    wrong = guardrails.check_numbers(texts, report.metrics_json or {}, extra)
+    # 허용값: 집계값 + 코드 위험도(점수, 근거 문자열의 숫자, 기준값). '위험도 N점'은 코드 점수와 같아야 한다
+    extra = {float(get_settings().risk_score_threshold)}
+    if report.risk_score is not None:
+        extra.add(float(report.risk_score))
+    for item in report.risk_reasons or []:
+        if isinstance(item, dict):
+            extra |= guardrails.numbers_in(str(item.get("reason") or ""))
+    wrong = guardrails.check_numbers(guardrails.without_risk_mentions(texts), report.metrics_json or {}, extra)
+    wrong += guardrails.check_risk_mentions(texts, report.risk_score)
     if wrong:
         raise AppError(
             400, "NUMBER_MISMATCH",
