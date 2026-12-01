@@ -146,9 +146,9 @@ export default function AdminUsers() {
                       </td>
                       <td data-label="알림 메일">
                         {u.role === "recipient" && u.status === "ACTIVE" ? (
-                          <label className="check">
+                          <label className="mail-toggle" title="보고서 게시 알림 메일을 받을지">
                             <input type="checkbox" checked={mailOn(u)} disabled={busyId === u.id} onChange={(e) => setMail(u, e.target.checked)} />
-                            <span>{mailOn(u) ? "받음" : "받지 않음"}</span>
+                            <span className={`badge plain ${mailOn(u) ? "ok" : ""}`}>{mailOn(u) ? "받음" : "꺼짐"}</span>
                           </label>
                         ) : (
                           <span className="muted">–</span>
@@ -189,7 +189,12 @@ export default function AdminUsers() {
         )}
       </div>
 
-      <RecipientList key={recipientsKey} accountEmails={alive.map((u) => u.email)} onSaved={load} />
+      {/* 위 표의 '알림 메일' 칸으로 다루는 주소(활성 수신자 계정)만 아래 목록에서 뺀다 */}
+      <RecipientList
+        key={recipientsKey}
+        accountEmails={alive.filter((u) => u.role === "recipient" && u.status === "ACTIVE").map((u) => u.email)}
+        onSaved={load}
+      />
       <datalist id="department-list">
         {["CS팀", "상품·물류", "경영진"].map((d) => <option key={d} value={d} />)}
       </datalist>
@@ -392,10 +397,10 @@ function RecipientList({ accountEmails = [], onSaved }) {
   const shownRows = (rows ?? []).filter((r) => !accountEmails.includes(r.email));
   return (
     <details className="section rule-legend" open={dirty || shownRows.length > 0}>
-      <summary>계정 없이 알림 메일만 받는 주소 {rows && `(${shownRows.filter((r) => r.active).length})`}</summary>
+      <summary>그 밖에 알림 메일을 받는 주소 {rows && `(${shownRows.filter((r) => r.active).length})`}</summary>
       <div className="section-head">
         <p className="muted small" style={{ margin: 0 }}>
-          가입한 수신자는 위 사용자 표의 ‘알림 메일’ 칸에서 켜고 끕니다. 여기는 공용 메일함처럼 계정이 없는 주소를 넣는 곳입니다.
+          수신자로 승인된 계정은 위 사용자 표의 ‘알림 메일’ 칸에서 켜고 끕니다. 여기는 그 밖의 주소(공용 메일함, 수신자가 아닌 계정 등)를 넣는 곳입니다.
           자동 게시는 CS팀과 상품·물류, 승인 후 게시는 경영진까지 받습니다. 계정이 없는 주소는 열람 확인에 집계되지 않습니다.
         </p>
         <button type="button" className="btn btn-sm btn-primary" onClick={save} disabled={!dirty || busy}>
@@ -432,7 +437,7 @@ function RecipientList({ accountEmails = [], onSaved }) {
                   </td>
                 </tr>
               ))}
-              {shownRows.length === 0 && <tr><td colSpan={4} className="muted">계정 없이 받는 주소가 없습니다.</td></tr>}
+              {shownRows.length === 0 && <tr><td colSpan={4} className="muted">그 밖에 받는 주소가 없습니다.</td></tr>}
             </tbody>
           </table>
         </div>

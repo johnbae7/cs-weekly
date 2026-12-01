@@ -57,7 +57,9 @@ export function Forgot() {
 
 export function ResetPassword() {
   const navigate = useNavigate();
-  const [ticket, setTicket] = useState("");
+  // 주소의 # 뒤에서 ticket을 한 번만 읽는다(처음 그릴 때). 효과 안에서 읽으면 개발 모드에서 두 번 실행되어
+  // 두 번째에는 이미 주소에서 지운 뒤라 빈 값이 된다
+  const [ticket] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("ticket") ?? "");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,10 +67,8 @@ export function ResetPassword() {
   const checks = passwordChecks(password);
 
   useEffect(() => {
-    const value = new URLSearchParams(window.location.hash.slice(1)).get("ticket") ?? "";
-    setTicket(value);
-    if (value) window.history.replaceState(null, "", window.location.pathname); // 주소창·방문 기록에 남기지 않는다
-  }, []);
+    if (ticket) window.history.replaceState(null, "", window.location.pathname); // 주소창·방문 기록에 남기지 않는다
+  }, [ticket]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -90,7 +90,13 @@ export function ResetPassword() {
       <form onSubmit={submit}>
         <h1>새 비밀번호 정하기</h1>
         {error && <p className="alert alert-error" role="alert">{error}</p>}
-        {!ticket && !error && <p className="alert alert-error" role="alert">메일의 링크로 들어와야 합니다. 링크가 만료됐다면 다시 요청해 주십시오.</p>}
+        {!ticket && !error && (
+          <p className="alert alert-error" role="alert">
+            메일의 링크로 들어와야 합니다.
+            <br />
+            링크가 만료됐다면 다시 요청해 주십시오.
+          </p>
+        )}
         <label className="field">
           <span>새 비밀번호</span>
           <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
@@ -108,7 +114,7 @@ export function ResetPassword() {
           <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
         </label>
         <button type="submit" className="btn btn-primary btn-block" disabled={busy || !ticket}>
-          {busy ? "바꾸는 중…" : "비밀번호 바꾸기"}
+          {busy ? "변경하는 중…" : "비밀번호 변경"}
         </button>
         <p className="auth-foot"><Link to="/forgot">링크 다시 받기</Link> · <Link to="/login">로그인</Link></p>
       </form>
