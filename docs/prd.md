@@ -12,7 +12,7 @@
 
 | 규칙 | 내용 |
 |---|---|
-| 원격 저장소 | 팀 저장소(johnbae7/cs-weekly)에는 올리지 않는다(push·PR 금지). 기록 관리가 필요하면 개인 저장소(ksunnyoo/cs-weekly)의 작업 브랜치에만 push한다(부록 C). 최종본은 완성 뒤 따로 올린다 |
+| 원격 저장소 | 팀 저장소(johnbae7/cs-weekly)에는 올리지 않는다(push·PR 금지). 저장소는 개인 저장소(ksunnyoo/cs-weekly)의 `main` 하나만 쓴다(부록 C). 최종본은 완성 뒤 따로 올린다 |
 | 진행 방식 | 팀장과 백엔드 담당이 각자 로컬에서 백엔드·프론트엔드를 모두 만들고 각자 시험까지 마친다. 더 적절한 쪽을 GitHub에 올린다 |
 | 잠정값 | 인프라·보안과 겹치는 기준은 코드에 직접 쓰지 않고 설정(환경 변수, 규칙 파일)에서 읽는다(3장) |
 | 비밀값 | `.env`에만 둔다. 코드·로그·테스트 출력에 넣지 않는다. `.env`는 커밋 대상이 아니다 |
@@ -698,6 +698,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-11-30 | 팀장 검토 요청 체크(R4) 저장 | 우선 열 없이 생성 작업에 인자로 넘기고 `review_reasons`에 R4로 남긴다. 5·6단계 구현 때 열이 더 낫다고 판단되면 `reports`에 열을 추가하고 DB 설계를 고친다 |
 | 2026-11-30 | 가상 데이터 범위 | 2026-01-01 ~ 2026-12-27(W01~W52) 주별 생성. 기존 W45~W48 표본은 그대로 둔다 |
 | 2026-11-30 | 기록용 원격 저장소 | 기록 관리가 필요할 때 ksunnyoo/cs-weekly(공개 포크)의 `local/kimsun-fullstack` 브랜치에 push한다. 팀 저장소에는 올리지 않는다. 최종본은 완성 뒤 다른 곳에 올린다 |
+| 2026-12-02 | 저장소·브랜치 하나로 정리 | ksunnyoo/cs-weekly의 `main` 하나만 쓴다. `local/kimsun-fullstack` 브랜치와 팀 저장소 연결은 없앤다. 팀 저장소의 기록은 끌어오지 않는다 |
 | 2026-11-30 | 비밀번호 규칙 (협의 16 잠정값 변경) | 10자 이상(`PASSWORD_MIN_LENGTH`), 영문·숫자·특수문자 중 2종류 이상, 같은 문자 4번 연속·연속된 문자 4개 금지, 흔한 비밀번호 금지, 이메일 아이디·이름 포함 금지. 규칙은 `backend/app/core/password_policy.py` 한 곳 |
 | 2026-11-30 | 로그인 시도 제한 (협의 35 잠정값 변경) | 비밀번호 연속 5회 실패(`LOGIN_MAX_FAILURES`) 시 계정을 15분(`LOGIN_LOCK_MINUTES`) 잠금. 잠긴 동안 응답은 다른 실패와 같은 401. `users`에 `failed_login_count`, `locked_until` 열 추가(마이그레이션 0002, 시트 DB 설계에 없는 열). 없는 이메일·IP 단위 제한은 Ingress에서 한다 |
 | 2026-11-30 | 보안 응답 헤더 | API 응답에 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`, `/api`에는 `Cache-Control: no-store`. HSTS는 Ingress(Q-9) |
