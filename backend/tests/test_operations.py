@@ -105,14 +105,16 @@ def test_env_example_lists_every_setting():
 
 
 def test_openapi_lists_28_apis(client):
-    """Swagger에 시트의 API 28개가 보인다. 그 밖에 Google 로그인용 4개와 참고용 비교 3개가 더 있다(docs/prd.md 부록 C)."""
+    """Swagger에 시트의 API 28개가 보인다. 그 밖에 Google 로그인용 4개, 참고용 비교 3개,
+    인증 보완 3개(2단계 인증 확인·로그아웃·비밀번호 변경)가 더 있다(docs/prd.md 부록 C)."""
     paths = client.get("/openapi.json").json()["paths"]
     operations = {(method.upper(), path) for path, item in paths.items() for method in item}
     extra = {
         op for op in operations
         if "/auth/google/" in op[1] or op[1].endswith("/auth/providers") or "/compare/" in op[1]
+        or op[1].endswith(("/auth/login/verify", "/auth/logout", "/auth/password"))
     }
-    assert len(extra) == 7
+    assert len(extra) == 10
     assert len(operations - extra) == 29, sorted(operations)  # API-11이 GET·PUT 두 개라 28개 API = 29개 동작
     summaries = [item[m].get("summary", "") for item in paths.values() for m in item]
     numbers = sorted({int(n) for s in summaries for n in re.findall(r"API-(\d+)", s)})

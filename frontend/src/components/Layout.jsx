@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { api } from "../api/client.js";
+import { passwordChecks } from "../constants/password.js";
 import { ROLES } from "../constants/status.js";
 import { useAuthStore } from "../store/authStore.js";
 import Brand from "./Brand.jsx";
@@ -12,12 +13,19 @@ export default function Layout({ children }) {
   const { name, role, status, logout } = useAuthStore();
   const navigate = useNavigate();
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const hasPassword = useAuthStore((s) => s.hasPassword);
   const approved = status === "ACTIVE";
 
-  const signOut = () => {
+  const leave = () => {
     // 먼저 이동하고 로그인 정보를 지운다(반대로 하면 보호 화면이 next를 붙여 /login으로 보낸다)
     navigate("/login", { replace: true });
     logout();
+  };
+  const signOut = () => {
+    // 서버에서 이 계정의 토큰을 무효로 만든다. 실패해도(이미 만료 등) 화면에서는 로그아웃한다
+    api("/auth/logout", { method: "POST", redirectOn401: false }).catch(() => {});
+    leave();
   };
 
   return (
@@ -44,14 +52,77 @@ export default function Layout({ children }) {
           <button type="button" className="btn btn-ghost btn-sm" onClick={signOut}>
             로그아웃
           </button>
+          {hasPassword && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPasswordOpen(true)}>
+              비밀번호 변경
+            </button>
+          )}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWithdrawOpen(true)}>
             탈퇴
           </button>
         </div>
       </header>
       <main className="page">{children}</main>
-      {withdrawOpen && <WithdrawDialog onClose={() => setWithdrawOpen(false)} onDone={signOut} />}
+      {withdrawOpen && <WithdrawDialog onClose={() => setWithdrawOpen(false)} onDone={leave} />}
+      {passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />}
     </div>
+  );
+}
+
+function PasswordDialog({ onClose }) {
+  const login = useAuthStore((s) => s.login);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const checks = passwordChecks(next);
+
+  const submit = async () => {
+    if (checks.some((c) => !c.ok)) return setError("비밀번호 규칙을 확인하십시오.");
+    if (next !== confirm) return setError("새 비밀번호 확인이 일치하지 않습니다.");
+    setBusy(true);
+    setError("");
+    try {
+      // 바꾸면 이전 토큰은 모두 무효가 되고 새 토큰을 받는다(다른 기기는 다시 로그인해야 한다)
+      const data = await api("/auth/password", {
+        method: "POST",
+        body: { current_password: current, new_password: next },
+        redirectOn401: false,
+      });
+      login(data);
+      onClose();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title="비밀번호 변경" confirmLabel="변경" busy={busy} onConfirm={submit} onClose={onClose}>
+      <p className="muted small">바꾸면 다른 기기에서는 다시 로그인해야 합니다.</p>
+      <label className="field">
+        <span>현재 비밀번호</span>
+        <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required autoFocus />
+      </label>
+      <label className="field">
+        <span>새 비밀번호</span>
+        <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required />
+      </label>
+      <ul className="checklist">
+        {checks.map((c) => (
+          <li key={c.label} className={c.ok ? "ok" : ""}>
+            {c.label}
+            <span className="sr-only">{c.ok ? " 충족" : " 미충족"}</span>
+          </li>
+        ))}
+      </ul>
+      <label className="field">
+        <span>새 비밀번호 확인</span>
+        <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+      </label>
+      {error && <p className="alert alert-error" role="alert">{error}</p>}
+    </Dialog>
   );
 }
 

@@ -13,6 +13,6 @@ router = APIRouter(prefix="/trends", tags=["trends"])
 
 @router.get("", response_model=Trends, summary="API-27 순위 추이")
 def get_trends(user: UserDep, db: DbDep, weeks: Annotated[int, Query(ge=1, le=12)] = 4):
-    """열람 승인된 계정(ACTIVE)이면 역할과 상관없이 볼 수 있다."""
+    """열람 승인된 계정(ACTIVE)이면 부를 수 있다. 보이는 주는 그 사용자의 보고서 열람 범위와 같다."""
     check_access(db, user, "trends")
-    return Trends(weeks=trend_service.recent_trends(db, weeks))
+    return Trends(weeks=trend_service.recent_trends(db, weeks, user))

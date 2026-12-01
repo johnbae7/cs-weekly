@@ -95,7 +95,7 @@ export default function Compare({ mode }) {
       </div>
 
       {options && options.length < 2 ? (
-        <Empty title="비교할 자료가 부족합니다" text="두 기간 이상의 상담기록이 올라와 있어야 비교할 수 있습니다." />
+        <Empty title="비교할 자료가 부족합니다" text="볼 수 있는 기간이 두 개 이상 있어야 비교할 수 있습니다. 작성자는 본인이 올린 자료, 수신자는 자기 그룹에 게시된 보고서의 기간만 보입니다." />
       ) : (
         <div className="card card-pad section">
           <div className="form-grid">

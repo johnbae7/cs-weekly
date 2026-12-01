@@ -46,11 +46,13 @@ def burn_password_check(password: str) -> None:
     verify_password(password, _DUMMY_HASH)
 
 
-def create_access_token(user_id: int, now: datetime | None = None) -> str:
+def create_access_token(user_id: int, now: datetime | None = None, version: int = 0) -> str:
+    """version은 users.token_version. 로그아웃·비밀번호 변경으로 값이 오르면 이전 토큰은 거부된다."""
     settings = get_settings()
     issued = now or datetime.now(UTC)
     payload = {
         "sub": str(user_id),
+        "ver": version,
         "typ": ACCESS,
         "iat": int(issued.timestamp()),
         "exp": int((issued + timedelta(minutes=settings.jwt_expire_minutes)).timestamp()),
@@ -58,8 +60,8 @@ def create_access_token(user_id: int, now: datetime | None = None) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm=_ALGORITHM)
 
 
-def read_access_token(token: str) -> tuple[int, int] | None:
-    """접근 토큰이 올바르면 (사용자 id, 발급 시각), 아니면 None.
+def read_access_token(token: str) -> tuple[int, int, int] | None:
+    """접근 토큰이 올바르면 (사용자 id, 발급 시각, 토큰 버전), 아니면 None.
 
     서명 오류·만료·형식 오류를 구분해 알리지 않는다. 다른 용도의 서명 토큰(typ이 다른 것)은 받지 않는다.
     """
@@ -69,7 +71,7 @@ def read_access_token(token: str) -> tuple[int, int] | None:
         )
         if payload.get("typ") != ACCESS:
             return None
-        return int(payload["sub"]), int(payload["iat"])
+        return int(payload["sub"]), int(payload["iat"]), int(payload.get("ver", 0))
     except (jwt.PyJWTError, ValueError, TypeError):
         return None
 

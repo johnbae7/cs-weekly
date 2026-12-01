@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     generation_max_per_hour: int = 20  # 한 작성자의 시간당 생성 요청
     remind_min_interval_seconds: int = 600  # 같은 보고서의 재알림·재전달 최소 간격
 
+    # 검토자 2단계 인증(T-07): 검토자가 비밀번호로 로그인하면 계정 이메일로 6자리 코드를 보내 한 번 더 확인한다
+    mfa_reviewer_enabled: bool = True
+    mfa_code_minutes: int = 5
+    mfa_max_attempts: int = 5
+
     # 운영에서는 false로 두어 Swagger(/docs, /redoc, /openapi.json)를 닫는다 (T-27)
     api_docs_enabled: bool = True
 

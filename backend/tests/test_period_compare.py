@@ -27,7 +27,7 @@ def _counts(db):
 def test_any_two_weeks_can_be_compared(client, db, world):
     """떨어져 있는 두 주(W48과 W40)도 비교된다. 숫자는 정답 파일과 같고, 보고서·이슈는 만들어지지 않는다."""
     _load(client, world["uploader"])
-    res = client.get("/api/compare/weeks?current=2026-W48&previous=2026-W40", headers=auth(world["cs1"]))
+    res = client.get("/api/compare/weeks?current=2026-W48&previous=2026-W40", headers=auth(world["reviewer"]))
     assert res.status_code == 200, res.text
     body = res.json()
     compare = body["compare"]
@@ -103,3 +103,39 @@ def test_unapproved_accounts_are_refused(client, db, status):
     for path in ("/api/compare/options", "/api/compare/weeks?current=2026-W48&previous=2026-W47"):
         res = client.get(path, headers=auth(user))
         assert res.status_code == 403 and res.json()["code"] == "NOT_APPROVED"
+
+
+def _publish(db, world, week, track):
+    db.execute(
+        text(
+            "INSERT INTO reports (upload_id, requested_by, status, track, published_at) "
+            "SELECT id, :u, 'DELIVERED', :t, now() FROM uploads WHERE week_key = :w"
+        ),
+        {"u": world["uploader"].id, "t": track, "w": f"2026-{week}"},
+    )
+    db.commit()
+
+
+def test_periods_are_limited_to_what_the_viewer_can_see(client, db, world):
+    """T-36: 추이·비교에서 보이는 기간은 보고서 열람 범위와 같다."""
+    _load(client, world["uploader"], ("W46", "W47", "W48"))
+    _publish(db, world, "W47", "AUTO")  # 자동 게시: CS팀, 상품·물류
+    _publish(db, world, "W48", "REVIEW")  # 승인 후 게시: 경영진까지
+    other = make_user(db, "other@example.com", "uploader")
+
+    def weeks(user):
+        body = client.get("/api/compare/options", headers=auth(user)).json()
+        return [w["week_key"][-3:] for w in body["weeks"]]
+
+    assert weeks(world["reviewer"]) == ["W46", "W47", "W48"]
+    assert weeks(world["uploader"]) == ["W46", "W47", "W48"]
+    assert weeks(other) == []  # 다른 작성자의 업로드는 보이지 않는다
+    assert weeks(world["cs1"]) == ["W47", "W48"]  # 보고서가 게시되지 않은 W46은 보이지 않는다
+    assert weeks(world["exec1"]) == ["W48"]  # 경영진은 승인 후 게시된 주만
+
+    cs, boss = auth(world["cs1"]), auth(world["exec1"])
+    assert client.get("/api/compare/weeks?current=2026-W48&previous=2026-W47", headers=cs).status_code == 200
+    assert client.get("/api/compare/weeks?current=2026-W48&previous=2026-W46", headers=cs).status_code == 404
+    assert client.get("/api/compare/weeks?current=2026-W48&previous=2026-W47", headers=boss).status_code == 404
+    assert [w["week_key"] for w in client.get("/api/trends", headers=boss).json()["weeks"]] == ["2026-W48"]
+    assert [w["week_key"] for w in client.get("/api/trends", headers=cs).json()["weeks"]] == ["2026-W47", "2026-W48"]

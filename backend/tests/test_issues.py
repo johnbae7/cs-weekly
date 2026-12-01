@@ -209,10 +209,12 @@ def test_trends_last_four_weeks(client, db, world):
     for week in ("W44", "W45", "W46", "W47", "W48"):
         path = DATA / "year2026" / f"{week}.csv"
         assert upload(client, up, path.name, path.read_bytes()).status_code == 201
-    res = client.get("/api/trends", headers=auth(world["cs1"]))
+    res = client.get("/api/trends", headers=auth(world["reviewer"]))
     assert res.status_code == 200
     weeks = res.json()["weeks"]
     assert [w["week_key"] for w in weeks] == ["2026-W45", "2026-W46", "2026-W47", "2026-W48"]
+    # 수신자는 자기 그룹에 게시된 보고서가 있는 주만 본다. 아직 게시된 보고서가 없으므로 비어 있다(T-36)
+    assert client.get("/api/trends", headers=auth(world["cs1"])).json()["weeks"] == []
     w48 = weeks[-1]
     assert w48["type_ranks"][0] == {"rank": 1, "name": "상품 문의", "count": 258}
     assert [r["rank"] for r in w48["type_ranks"]] == [1, 2, 3, 4, 5, 6]

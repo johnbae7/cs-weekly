@@ -6,7 +6,9 @@
 - 달은 접수일(한국 시간) 기준으로 센다. 주 파일이 달 경계에 걸쳐 있어도 그 달의 날짜만 센다.
 - 달의 '자료가 있는 날짜 수'가 서로 다르면 일평균으로 비교한다(compare_metrics의 기간 길이 규칙과 같다).
   자료가 빠진 날짜는 missing으로 알려 준다.
-- 개인정보는 쓰지 않는다(건수만). 그래서 열람 승인된 모든 역할이 볼 수 있다.
+- 개인정보는 쓰지 않는다(건수만). 열람 승인된 모든 역할이 부를 수 있지만, 고를 수 있는 주와 달은
+  그 사용자가 보고서를 볼 수 있는 범위로 제한한다(trends.visible_latest_uploads, 위협 목록 T-36).
+  없는 기간과 볼 수 없는 기간은 같은 404로 답한다.
 
 이 기능을 없애려면: 이 파일, routers/period_compare.py, schemas/period_compare.py, tests/test_period_compare.py,
 main.py의 라우터 등록 한 곳, 프론트의 pages/Compare.jsx와 메뉴·경로 두 곳을 지운다(DB 변경 없음).
@@ -16,21 +18,16 @@ import calendar
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.models import Consult, Upload
+from app.models import Consult, Upload, User
 from app.services import aggregator
 from app.services.compare import compare_metrics
+from app.services.trends import visible_latest_uploads
 
 KST = ZoneInfo("Asia/Seoul")
-
-
-def _latest_uploads(db: Session) -> list[Upload]:
-    """주(week_key)마다 가장 나중에 올린 업로드 하나. 오래된 주부터."""
-    latest = select(func.max(Upload.id).label("id")).group_by(Upload.week_key).subquery()
-    return list(db.scalars(select(Upload).join(latest, latest.c.id == Upload.id).order_by(Upload.period_start)))
 
 
 def _month_bounds(month: str) -> tuple[date, date]:
@@ -69,9 +66,9 @@ def _month_info(uploads: list[Upload], month: str) -> dict:
     }
 
 
-def options(db: Session) -> dict:
+def options(db: Session, user: User) -> dict:
     """고를 수 있는 주와 달."""
-    uploads = _latest_uploads(db)
+    uploads = visible_latest_uploads(db, user)
     months = sorted({f"{d.year}-{d.month:02d}" for u in uploads for d in (u.period_start, u.period_end)})
     return {
         "weeks": [
@@ -90,8 +87,8 @@ def _result(current: dict, previous: dict) -> dict:
     }
 
 
-def compare_weeks(db: Session, current: str, previous: str) -> dict:
-    by_week = {u.week_key: u for u in _latest_uploads(db)}
+def compare_weeks(db: Session, user: User, current: str, previous: str) -> dict:
+    by_week = {u.week_key: u for u in visible_latest_uploads(db, user)}
     missing = [w for w in (current, previous) if w not in by_week]
     if missing:
         raise AppError(404, "NOT_FOUND", f"올린 자료가 없는 주입니다: {', '.join(missing)}")
@@ -116,6 +113,6 @@ def _aggregate_month(db: Session, uploads: list[Upload], month: str) -> dict:
     }
 
 
-def compare_months(db: Session, current: str, previous: str) -> dict:
-    uploads = _latest_uploads(db)
+def compare_months(db: Session, user: User, current: str, previous: str) -> dict:
+    uploads = visible_latest_uploads(db, user)
     return _result(_aggregate_month(db, uploads, current), _aggregate_month(db, uploads, previous))

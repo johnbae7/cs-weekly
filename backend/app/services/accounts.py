@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.password_policy import password_problems
 from app.core.security import burn_password_check, hash_password, verify_password
 from app.models import Recipient, User
 from app.services import security_log
@@ -31,16 +32,27 @@ def _conflict(message: str = "현재 계정 상태에서는 할 수 없는 동�
     return AppError(409, "STATE_CONFLICT", message)
 
 
-def signup(db: Session, *, name: str, email: str, password: str, department: str | None, extra_fields: bool) -> User:
-    if db.scalar(select(User.id).where(User.email == email)) is not None:
-        raise AppError(409, "EMAIL_EXISTS", "이미 가입된 이메일입니다.")
-    user = User(email=email, password_hash=hash_password(password), name=name, department=department or None)
+def signup(
+    db: Session, *, name: str, email: str, password: str, department: str | None, extra_fields: bool
+) -> User | None:
+    """가입. 이미 있는 이메일이면 아무것도 만들지 않고 None을 돌려준다.
+
+    호출하는 쪽은 두 경우에 같은 응답을 준다(가입 화면으로 계정 유무를 알아낼 수 없게: T-05).
+    걸리는 시간도 비슷하도록 두 경우 모두 비밀번호 해시를 한 번 계산한다.
+    """
+    password_hash = hash_password(password)
+    existing = db.scalar(select(User.id).where(User.email == email))
+    if existing is not None:
+        security_log.record(db, "signup", security_log.BLOCKED, user_id=existing, reason="duplicate_email")
+        return None
+    user = User(email=email, password_hash=password_hash, name=name, department=department or None)
     db.add(user)
     try:
         db.flush()
     except IntegrityError:  # 같은 이메일이 동시에 가입한 경우
         db.rollback()
-        raise AppError(409, "EMAIL_EXISTS", "이미 가입된 이메일입니다.") from None
+        security_log.record(db, "signup", security_log.BLOCKED, reason="duplicate_email")
+        return None
     security_log.record(db, "signup", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}", commit=False)
     if extra_fields:
         security_log.record(
@@ -95,6 +107,41 @@ def login(db: Session, *, email: str, password: str) -> User:
         return user
     security_log.record(db, "login", security_log.BLOCKED, user_id=user.id if user else None, reason=reason)
     raise AppError(401, "LOGIN_FAILED", LOGIN_FAILED_MESSAGE)
+
+
+def revoke_tokens(db: Session, user: User, action: str) -> None:
+    """이 계정으로 발급된 토큰을 모두 무효로 만든다(로그아웃: T-04)."""
+    db.execute(update(User).where(User.id == user.id).values(token_version=User.token_version + 1))
+    security_log.record(db, action, security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}", commit=False)
+    db.commit()
+    db.refresh(user)
+
+
+def change_password(db: Session, user: User, current: str, new: str) -> User:
+    """본인 비밀번호 변경. 현재 비밀번호를 확인하고, 바꾸면 이전 토큰을 모두 무효로 만든다(T-04)."""
+    target = f"user:{user.id}"
+    if not user.password_hash:
+        raise AppError(400, "NO_PASSWORD", "Google 계정으로 로그인하는 계정은 비밀번호가 없습니다.")
+    if not verify_password(current, user.password_hash):
+        security_log.record(db, "password_change", security_log.BLOCKED, user_id=user.id, target=target, reason="bad_password")
+        raise AppError(400, "PASSWORD_MISMATCH", "현재 비밀번호가 올바르지 않습니다.")
+    problems = password_problems(new, email=user.email, name=user.name)
+    if verify_password(new, user.password_hash):
+        problems.append("현재 비밀번호와 다른 비밀번호를 쓰십시오.")
+    if problems:
+        raise AppError(400, "VALIDATION_ERROR", " ".join(problems))
+    db.execute(
+        update(User)
+        .where(User.id == user.id)
+        .values(
+            password_hash=hash_password(new), token_version=User.token_version + 1, failed_login_count=0,
+            locked_until=None,
+        )
+    )
+    security_log.record(db, "password_change", security_log.ALLOWED, user_id=user.id, target=target, commit=False)
+    db.commit()
+    db.refresh(user)
+    return user
 
 
 def _is_last_active_reviewer(db: Session, target: User) -> bool:

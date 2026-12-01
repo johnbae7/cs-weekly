@@ -1,7 +1,7 @@
 """권한 검사 (docs/prd.md 4.2). 보호 대상 API는 모두 이 파일의 두 단계만 쓴다.
 
   current_user(의존성)  1) JWT 확인                         → 401
-                        2) 계정 상태를 요청마다 DB에서 확인  → 401 (SUSPENDED·DELETED)
+                        2) 계정 상태와 토큰 버전을 요청마다 DB에서 확인 → 401 (SUSPENDED·DELETED, 로그아웃·비밀번호 변경 전 토큰)
   check_access(함수)    3) 열람 승인 여부(ACTIVE)            → 403
                         4) 역할                              → 403
                         5) 소유·수신 그룹                    → 403
@@ -49,12 +49,15 @@ def current_user(
     if claims is None:
         security_log.record(db, "auth", security_log.BLOCKED, reason="no_token" if not credentials else "bad_token")
         raise AppError(401, "UNAUTHORIZED", MSG_UNAUTHORIZED)
-    user_id, issued_at = claims
+    user_id, issued_at, version = claims
     user = db.get(User, user_id)
     if user is None or user.status in _BLOCKED_LOGIN_STATUSES:
         security_log.record(
             db, "auth", security_log.BLOCKED, user_id=user.id if user else None, reason="account_blocked"
         )
+        raise AppError(401, "UNAUTHORIZED", MSG_UNAUTHORIZED)
+    if version != user.token_version:  # 로그아웃했거나 비밀번호를 바꾼 뒤의 예전 토큰(T-04)
+        security_log.record(db, "auth", security_log.BLOCKED, user_id=user.id, reason="token_revoked")
         raise AppError(401, "UNAUTHORIZED", MSG_UNAUTHORIZED)
     request.state.token_issued_at = issued_at
     return user

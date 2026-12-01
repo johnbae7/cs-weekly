@@ -202,3 +202,11 @@ def reset_rate_limits():
     rate_limit.reset()
     yield
     rate_limit.reset()
+
+
+@pytest.fixture(autouse=True)
+def mfa_off_by_default(monkeypatch):
+    """검토자 2단계 인증은 전용 시험(test_auth_hardening.py)에서만 켠다. 로컬 .env 값에 흔들리지 않게 여기서 정한다."""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "mfa_reviewer_enabled", False)

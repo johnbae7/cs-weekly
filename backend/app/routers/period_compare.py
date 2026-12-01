@@ -24,18 +24,18 @@ def _different(current: str, previous: str) -> None:
 def get_options(user: UserDep, db: DbDep):
     """열람 승인된 계정(ACTIVE)이면 역할과 상관없이 볼 수 있다(건수만, 개인정보 없음)."""
     check_access(db, user, "period_compare")
-    return service.options(db)
+    return service.options(db, user)
 
 
 @router.get("/weeks", response_model=PeriodCompare, summary="두 주 비교(참고용)")
 def get_weeks(user: UserDep, db: DbDep, current: Week, previous: Week):
     check_access(db, user, "period_compare")
     _different(current, previous)
-    return service.compare_weeks(db, current, previous)
+    return service.compare_weeks(db, user, current, previous)
 
 
 @router.get("/months", response_model=PeriodCompare, summary="두 달 비교(참고용)")
 def get_months(user: UserDep, db: DbDep, current: Month, previous: Month):
     check_access(db, user, "period_compare")
     _different(current, previous)
-    return service.compare_months(db, current, previous)
+    return service.compare_months(db, user, current, previous)

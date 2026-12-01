@@ -52,8 +52,8 @@ class SignupRequest(BaseModel):
 
 
 class SignupResponse(BaseModel):
-    id: int
-    status: str
+    # 이미 가입된 이메일이어도 같은 응답을 준다(계정 유무를 드러내지 않는다: T-05). 그래서 id는 주지 않는다
+    status: str = "PENDING"
 
 
 class LoginRequest(BaseModel):
@@ -76,6 +76,25 @@ class LoginResponse(BaseModel):
     token_type: str = "bearer"
     user: UserBrief
     has_password: bool = True  # False면 Google로만 로그인하는 계정(탈퇴할 때 비밀번호를 묻지 않는다)
+
+
+class MfaChallenge(BaseModel):
+    """검토자 로그인 1단계 응답: 비밀번호는 맞았고, 메일로 보낸 코드를 한 번 더 받아야 한다."""
+
+    mfa_required: bool = True
+    ticket: str
+    sent_to: str  # 가린 이메일(예: ks***@naver.com)
+    expires_in: int  # 초
+
+
+class MfaVerifyRequest(BaseModel):
+    ticket: str = Field(max_length=2000)
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(max_length=200)
 
 
 class WithdrawRequest(BaseModel):

@@ -23,7 +23,7 @@ def _login(client, email, password=TEST_PASSWORD):
 def test_signup_then_login_is_pending(client, db):
     res = client.post("/api/auth/signup", json=SIGNUP)
     assert res.status_code == 201
-    assert res.json() == {"id": 1, "status": "PENDING"}
+    assert res.json() == {"status": "PENDING"}  # id는 주지 않는다(중복 가입과 같은 응답)
     stored = db.execute(text("SELECT password_hash, role FROM users WHERE id = 1")).one()
     assert stored.password_hash != SIGNUP["password"] and stored.password_hash.startswith("$2")
     assert stored.role is None
@@ -45,10 +45,15 @@ def test_signup_ignores_role_and_logs_event(client, db):
     assert len(ev) == 1 and ev[0]["result"] == "blocked"
 
 
-def test_signup_duplicate_email_is_409_case_insensitive(client):
-    assert client.post("/api/auth/signup", json=SIGNUP).status_code == 201
-    res = client.post("/api/auth/signup", json={**SIGNUP, "email": "NEW@Example.com"})
-    assert res.status_code == 409 and res.json()["code"] == "EMAIL_EXISTS"
+def test_signup_duplicate_email_gets_the_same_response(client, db):
+    """T-05: 이미 가입된 이메일(대소문자 무시)로 가입해도 응답이 같다. 계정은 하나만 있고 기존 비밀번호도 그대로다."""
+    first = client.post("/api/auth/signup", json=SIGNUP)
+    second = client.post("/api/auth/signup", json={**SIGNUP, "email": "NEW@Example.com", "password": "other-harbor-55"})
+    assert (first.status_code, first.json()) == (second.status_code, second.json()) == (201, {"status": "PENDING"})
+    assert db.execute(text("SELECT count(*) FROM users")).scalar_one() == 1
+    assert _login(client, "new@example.com", SIGNUP["password"]).status_code == 200
+    assert _login(client, "new@example.com", "other-harbor-55").status_code == 401
+    assert events(db, "signup")[-1]["reason"] == "duplicate_email"
 
 
 @pytest.mark.parametrize(
@@ -343,7 +348,8 @@ def test_withdraw_then_rejoin_with_same_email(client, db):
     assert db.execute(text("SELECT active FROM recipients WHERE email = 'new@example.com'")).scalar_one() is False
 
     res = client.post("/api/auth/signup", json=SIGNUP)  # 같은 이메일로 다시 가입
-    assert res.status_code == 201 and res.json()["id"] != user.id
+    assert res.status_code == 201
+    assert db.execute(text("SELECT count(*) FROM users WHERE email = 'new@example.com'")).scalar_one() == 1
     assert _login(client, "new@example.com", SIGNUP["password"]).json()["user"]["status"] == "PENDING"
     assert events(db, "withdraw")[-1]["reason"] == "ACTIVE->DELETED"
 

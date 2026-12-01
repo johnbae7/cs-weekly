@@ -14,6 +14,9 @@ from app.models import User
 from app.schemas.auth import (
     LoginRequest,
     LoginResponse,
+    MfaChallenge,
+    MfaVerifyRequest,
+    PasswordChangeRequest,
     Providers,
     SignupRequest,
     SignupResponse,
@@ -22,7 +25,7 @@ from app.schemas.auth import (
     UserStatusResponse,
     WithdrawRequest,
 )
-from app.services import accounts, google_oauth, security_log
+from app.services import accounts, google_oauth, mfa, security_log
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -36,7 +39,9 @@ def _limit(db, request: Request, scope: str, limit: int, window: int) -> None:
 
 def _login_response(user: User) -> LoginResponse:
     return LoginResponse(
-        access_token=create_access_token(user.id), user=UserBrief.model_validate(user), has_password=bool(user.password_hash)
+        access_token=create_access_token(user.id, version=user.token_version),
+        user=UserBrief.model_validate(user),
+        has_password=bool(user.password_hash),
     )
 
 
@@ -44,7 +49,7 @@ def _login_response(user: User) -> LoginResponse:
 def signup(body: SignupRequest, request: Request, db: DbDep):
     """가입하면 PENDING(열람 승인 대기)으로 만들어진다. 요청에 든 role·recipient_group은 쓰지 않는다."""
     _limit(db, request, "signup", get_settings().rate_limit_signup_per_hour, 3600)
-    user = accounts.signup(
+    accounts.signup(
         db,
         name=body.name,
         email=body.email,
@@ -52,15 +57,53 @@ def signup(body: SignupRequest, request: Request, db: DbDep):
         department=body.department,
         extra_fields=body.role is not None or body.recipient_group is not None,
     )
-    return SignupResponse(id=user.id, status=user.status)
+    # 새 가입이든 이미 있는 이메일이든 같은 응답이다(계정 유무를 드러내지 않는다: T-05)
+    return SignupResponse()
 
 
-@router.post("/login", response_model=LoginResponse, summary="API-01 로그인")
+@router.post("/login", response_model=LoginResponse | MfaChallenge, summary="API-01 로그인")
 def login(body: LoginRequest, request: Request, db: DbDep):
-    """열람 승인 전 계정도 로그인된다. 실패 응답은 사유와 상관없이 하나다."""
+    """열람 승인 전 계정도 로그인된다. 실패 응답은 사유와 상관없이 하나다.
+
+    검토자는 비밀번호가 맞아도 토큰을 바로 받지 않는다. 메일로 받은 코드를 /auth/login/verify에 내야 한다(T-07).
+    """
     _limit(db, request, "login", get_settings().rate_limit_login_per_minute, 60)
     user = accounts.login(db, email=body.email, password=body.password)
+    if mfa.required_for(user):
+        challenge = mfa.start(user)
+        security_log.record(db, "mfa_challenge", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}")
+        return MfaChallenge(**challenge)
     return _login_response(user)
+
+
+@router.post("/login/verify", response_model=LoginResponse, summary="검토자 2단계 인증 코드 확인")
+def login_verify(body: MfaVerifyRequest, request: Request, db: DbDep):
+    _limit(db, request, "login", get_settings().rate_limit_login_per_minute, 60)
+    try:
+        user_id = mfa.verify(body.ticket, body.code)
+    except AppError:
+        security_log.record(db, "mfa_verify", security_log.BLOCKED, reason="bad_code")
+        raise
+    user = db.get(User, user_id)
+    if user is None or user.status in ("SUSPENDED", "DELETED"):
+        security_log.record(db, "mfa_verify", security_log.BLOCKED, user_id=user_id, reason="account_blocked")
+        raise mfa.FAILED
+    security_log.record(db, "mfa_verify", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}")
+    return _login_response(user)
+
+
+@router.post("/logout", status_code=204, summary="로그아웃(발급된 토큰 무효화)")
+def logout(user: UserDep, db: DbDep):
+    """이 계정으로 발급된 토큰을 모두 무효로 만든다. 다른 기기에서도 다시 로그인해야 한다(T-04)."""
+    check_access(db, user, "logout", target=f"user:{user.id}", allow_unapproved=True)
+    accounts.revoke_tokens(db, user, "logout")
+
+
+@router.post("/password", response_model=LoginResponse, summary="본인 비밀번호 변경")
+def change_password(body: PasswordChangeRequest, user: UserDep, db: DbDep):
+    """현재 비밀번호를 확인하고 바꾼다. 이전 토큰은 모두 무효가 되고, 응답으로 새 토큰을 준다."""
+    check_access(db, user, "password_change", target=f"user:{user.id}", allow_unapproved=True)
+    return _login_response(accounts.change_password(db, user, body.current_password, body.new_password))
 
 
 @router.delete("/me", response_model=UserStatusResponse, summary="API-28 본인 탈퇴")
