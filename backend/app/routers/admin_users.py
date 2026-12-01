@@ -55,6 +55,13 @@ def reject(user_id: int, user: UserDep, db: DbDep):
     return UserStatusResponse(id=target.id, status=target.status)
 
 
+@router.delete("/{user_id}", status_code=204, summary="삭제된 계정을 목록에서 지우기")
+def purge(user_id: int, user: UserDep, db: DbDep):
+    """삭제(DELETED)된 계정을 사용자 목록에서 지운다. 행은 남는다(기록이 가리킨다). 시트의 API 28개 밖."""
+    check_access(db, user, "user_purge", target=f"user:{user_id}", roles=["reviewer"])
+    accounts.purge(db, user, _target(db, user_id))
+
+
 @router.patch("/{user_id}/role", response_model=ApproveResponse, summary="역할·수신 그룹 변경")
 def change_role(user_id: int, body: RoleChangeRequest, user: UserDep, db: DbDep):
     """열람 승인된 계정의 역할(작성자·검토자·수신자)과 수신 그룹을 바꾼다. 시트의 API 28개 밖(docs/prd.md 부록 C)."""

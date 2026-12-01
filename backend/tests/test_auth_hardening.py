@@ -295,3 +295,20 @@ def test_deleted_accounts_are_hidden_from_the_default_list(client, db):
     deleted = client.get("/api/admin/users?status=DELETED", headers=lead_h).json()["items"]
     assert [u["id"] for u in deleted] == [gone.id] and deleted[0]["name"] is None
     assert db.execute(text("SELECT count(*) FROM users")).scalar_one() == 2
+
+
+def test_reviewer_can_clear_deleted_accounts_from_the_list(client, db):
+    """삭제된 계정은 '목록에서 지우기'를 하면 어느 목록에도 나오지 않는다. 행과 기록은 남는다."""
+    lead = make_user(db, "lead@example.com", "reviewer", name="팀장")
+    gone = make_user(db, "gone@example.com", "uploader", name="떠난사람")
+    alive = make_user(db, "stay@example.com", "uploader", name="남은사람")
+    lead_h = auth(lead)
+    assert client.delete(f"/api/admin/users/{alive.id}", headers=lead_h).status_code == 409  # 삭제된 계정만
+    assert client.patch(f"/api/admin/users/{gone.id}/status", json={"status": "DELETED"}, headers=lead_h).status_code == 200
+    assert client.delete(f"/api/admin/users/{gone.id}", headers=auth(alive)).status_code == 403  # 검토자만
+    assert client.delete(f"/api/admin/users/{gone.id}", headers=lead_h).status_code == 204
+    assert client.get("/api/admin/users?status=DELETED", headers=lead_h).json()["items"] == []
+    assert client.delete(f"/api/admin/users/{gone.id}", headers=lead_h).status_code == 409  # 두 번은 안 된다
+    assert client.delete("/api/admin/users/9999", headers=lead_h).status_code == 404
+    assert db.execute(text("SELECT count(*) FROM users")).scalar_one() == 3  # 행은 그대로다
+    assert events(db, "user_purge")[-1]["target"] == f"user:{gone.id}"

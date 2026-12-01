@@ -113,8 +113,9 @@ def test_openapi_lists_28_apis(client):
         op for op in operations
         if "/auth/google/" in op[1] or op[1].endswith("/auth/providers") or "/compare/" in op[1]
         or op[1].endswith(("/auth/login/verify", "/auth/logout", "/auth/password", "/role"))
+        or op == ("DELETE", "/api/admin/users/{user_id}")
     }
-    assert len(extra) == 11
+    assert len(extra) == 12
     assert len(operations - extra) == 29, sorted(operations)  # API-11이 GET·PUT 두 개라 28개 API = 29개 동작
     summaries = [item[m].get("summary", "") for item in paths.values() for m in item]
     numbers = sorted({int(n) for s in summaries for n in re.findall(r"API-(\d+)", s)})

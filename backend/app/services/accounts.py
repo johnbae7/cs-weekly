@@ -403,9 +403,30 @@ def list_users(db: Session, status: str | None) -> list[User]:
     삭제된 계정의 행 자체는 지우지 않는다. 열람 기록·조치 기록·승인자·업로드가 그 행을 가리키고(감사 기록),
     앱 DB 계정에는 DELETE 권한이 없다. 보려면 status=DELETED로 따로 조회한다.
     """
-    query = select(User).order_by(User.created_at.desc(), User.id.desc())
+    query = select(User).where(User.purged_at.is_(None)).order_by(User.created_at.desc(), User.id.desc())
     query = query.where(User.status == status) if status else query.where(User.status != "DELETED")
     return list(db.scalars(query))
+
+
+def purge(db: Session, actor: User, target: User) -> None:
+    """삭제된 계정을 사용자 목록에서 지운다(다시 보이게 할 수 없다).
+
+    행 자체는 남긴다. 이름·이메일·비밀번호는 삭제할 때 이미 비워졌고, 남는 것은 번호와 역할·상태뿐이다.
+    열람 기록·조치 기록·승인자·업로드가 이 번호를 가리키므로 행을 없애면 그 기록이 깨진다
+    (앱 DB 계정에도 DELETE 권한이 없다). 그래서 '보이지 않게'만 한다.
+    """
+    result = db.execute(
+        update(User)
+        .where(User.id == target.id, User.status == "DELETED", User.purged_at.is_(None))
+        .values(purged_at=func.now())
+    )
+    if result.rowcount == 0:
+        db.rollback()
+        raise _conflict("삭제된 계정만 목록에서 지울 수 있습니다.")
+    security_log.record(
+        db, "user_purge", security_log.ALLOWED, user_id=actor.id, target=f"user:{target.id}", commit=False
+    )
+    db.commit()
 
 
 def count_active_reviewers(db: Session) -> int:

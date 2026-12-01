@@ -41,6 +41,8 @@ class User(Base):
     # 로그인 시도 제한: 연속 실패 횟수와 잠금 해제 시각 (services/accounts.login)
     failed_login_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 삭제된 계정을 검토자가 '목록에서 지우기' 한 시각. 값이 있으면 사용자 목록에 보여 주지 않는다(행은 남긴다)
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # 로그아웃·비밀번호 변경 때 올린다. 토큰의 ver와 다르면 그 토큰은 받지 않는다(T-04)
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)
     approved_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))

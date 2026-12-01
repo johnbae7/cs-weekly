@@ -26,12 +26,19 @@ export default function AdminUsers() {
   const [toDelete, setToDelete] = useState(null);
   const [toEdit, setToEdit] = useState(null); // 역할·수신 그룹을 바꿀 계정
   const [recipientsKey, setRecipientsKey] = useState(0); // 값이 바뀌면 수신자 목록을 다시 불러온다
+  const [recipients, setRecipients] = useState([]); // 메일 수신자 목록(API-11)
+  const [toPurge, setToPurge] = useState(null); // 목록에서 지울 삭제된 계정
 
   const load = useCallback(async () => {
     try {
       // 평소 목록에는 삭제된 계정이 없다. '삭제' 탭에서 볼 수 있게 따로 불러와 붙인다
-      const [live, gone] = await Promise.all([api("/admin/users"), api("/admin/users?status=DELETED")]);
+      const [live, gone, mail] = await Promise.all([
+        api("/admin/users"),
+        api("/admin/users?status=DELETED"),
+        api("/recipients"),
+      ]);
       setUsers([...live.items, ...gone.items]);
+      setRecipients(mail.items);
     } catch (e) {
       setError(e.message);
     }
@@ -52,6 +59,20 @@ export default function AdminUsers() {
     setRecipientsKey((k) => k + 1); // 승인·상태 변경으로 수신자 목록이 바뀔 수 있다
     setBusyId(null);
   };
+  // 사용자 표에서 바로 알림 메일을 켜고 끈다. API-11은 목록 전체를 바꾸므로 그 사람의 행만 고쳐 다시 보낸다
+  const setMail = (user, on) =>
+    run(user.id, async () => {
+      const current = (await api("/recipients")).items;
+      const items = current.map(({ recipient_group, name, email, active }) =>
+        email === user.email ? { recipient_group: user.recipient_group, name: user.name, email, active: on } : { recipient_group, name, email, active },
+      );
+      if (!current.some((r) => r.email === user.email)) {
+        items.push({ recipient_group: user.recipient_group, name: user.name, email: user.email, active: on });
+      }
+      await api("/recipients", { method: "PUT", body: { items } });
+    });
+  const mailOn = (user) => recipients.some((r) => r.email === user.email && r.active);
+  const purge = (user) => run(user.id, () => api(`/admin/users/${user.id}`, { method: "DELETE" }));
   const changeStatus = (user, status) =>
     run(user.id, () => api(`/admin/users/${user.id}/status`, { method: "PATCH", body: { status } }));
 
@@ -108,7 +129,7 @@ export default function AdminUsers() {
           <div className="card table-wrap">
             <table className="table">
               <thead>
-                <tr><th>사용자</th><th>소속</th><th>역할</th><th>상태</th><th className="actions-cell">관리</th></tr>
+                <tr><th>사용자</th><th>소속</th><th>역할</th><th>알림 메일</th><th>상태</th><th className="actions-cell">관리</th></tr>
               </thead>
               <tbody>
                 {shown.map((u) => {
@@ -123,12 +144,27 @@ export default function AdminUsers() {
                         {u.role ? ROLES[u.role] : "–"}
                         {u.recipient_group && <span className="muted"> · {RECIPIENT_GROUPS[u.recipient_group]}</span>}
                       </td>
+                      <td data-label="알림 메일">
+                        {u.role === "recipient" && u.status === "ACTIVE" ? (
+                          <label className="check">
+                            <input type="checkbox" checked={mailOn(u)} disabled={busyId === u.id} onChange={(e) => setMail(u, e.target.checked)} />
+                            <span>{mailOn(u) ? "받음" : "받지 않음"}</span>
+                          </label>
+                        ) : (
+                          <span className="muted">–</span>
+                        )}
+                      </td>
                       <td data-label="상태"><span className={`badge ${BADGE[u.status] ?? ""}`}>{USER_STATUS[u.status]}</span></td>
                       <td className="actions-cell">
                         <span className="row-actions">
                           {u.status === "ACTIVE" && (
                             <button type="button" className="btn btn-sm btn-ghost" disabled={busyId === u.id} onClick={() => setToEdit(u)}>
                               역할·소속 변경
+                            </button>
+                          )}
+                          {deleted && (
+                            <button type="button" className="btn btn-sm btn-ghost danger" disabled={busyId === u.id} onClick={() => setToPurge(u)}>
+                              목록에서 지우기
                             </button>
                           )}
                           {(ACTIONS[u.status] ?? []).map(([status, label]) => (
@@ -153,7 +189,7 @@ export default function AdminUsers() {
         )}
       </div>
 
-      <RecipientList key={recipientsKey} />
+      <RecipientList key={recipientsKey} accountEmails={alive.map((u) => u.email)} onSaved={load} />
       <datalist id="department-list">
         {["CS팀", "상품·물류", "경영진"].map((d) => <option key={d} value={d} />)}
       </datalist>
@@ -173,6 +209,24 @@ export default function AdminUsers() {
           <p>
             <strong>{toDelete.name}</strong> ({toDelete.email}) 계정을 삭제합니다. 되돌릴 수 없고, 이 주소로는 메일이 가지 않습니다.
             열람 기록과 조치 기록은 남습니다.
+          </p>
+        </Dialog>
+      )}
+      {toPurge && (
+        <Dialog
+          title="목록에서 지울까요?"
+          confirmLabel="지우기"
+          danger
+          onClose={() => setToPurge(null)}
+          onConfirm={() => {
+            const user = toPurge;
+            setToPurge(null);
+            purge(user);
+          }}
+        >
+          <p>
+            삭제된 계정을 이 목록에서 지웁니다. 다시 보이게 할 수 없습니다. 이름과 이메일은 삭제할 때 이미 지워졌고,
+            이 계정이 남긴 열람 기록과 조치 기록은 그대로 남습니다.
           </p>
         </Dialog>
       )}
@@ -291,7 +345,7 @@ function PendingRow({ user, busy, run }) {
 
 // 메일 수신자 목록(API-11). 게시 알림은 이 목록에서 '발송'으로 켜진 주소로만 간다.
 // 수신자로 승인하면 자동으로 들어온다. 계정이 없는 주소(공용 메일함 등)는 여기서 직접 넣는다.
-function RecipientList() {
+function RecipientList({ accountEmails = [], onSaved }) {
   const [rows, setRows] = useState(null);
   const [draft, setDraft] = useState({ recipient_group: "cs", name: "", email: "" });
   const [dirty, setDirty] = useState(false);
@@ -327,25 +381,27 @@ function RecipientList() {
       setRows((await api("/recipients", { method: "PUT", body: { items } })).items);
       setDirty(false);
       setSaved(true);
+      onSaved?.();
     } catch (e) {
       setError(e.errors?.map((x) => x.reason.replace(/^Value error, /, "")).join(" ") || e.message);
     }
     setBusy(false);
   };
 
+  // 가입한 수신자는 위 사용자 표의 '알림 메일' 칸에서 켜고 끈다. 여기에는 계정이 없는 주소만 보여 준다
+  const shownRows = (rows ?? []).filter((r) => !accountEmails.includes(r.email));
   return (
-    <div className="section">
+    <details className="section rule-legend" open={dirty || shownRows.length > 0}>
+      <summary>계정 없이 알림 메일만 받는 주소 {rows && `(${shownRows.filter((r) => r.active).length})`}</summary>
       <div className="section-head">
-        <h2>메일 수신자 목록{rows && <span className="count">{rows.filter((r) => r.active).length}</span>}</h2>
+        <p className="muted small" style={{ margin: 0 }}>
+          가입한 수신자는 위 사용자 표의 ‘알림 메일’ 칸에서 켜고 끕니다. 여기는 공용 메일함처럼 계정이 없는 주소를 넣는 곳입니다.
+          자동 게시는 CS팀과 상품·물류, 승인 후 게시는 경영진까지 받습니다. 계정이 없는 주소는 열람 확인에 집계되지 않습니다.
+        </p>
         <button type="button" className="btn btn-sm btn-primary" onClick={save} disabled={!dirty || busy}>
           {busy ? "저장하는 중…" : "변경 저장"}
         </button>
       </div>
-      <p className="muted small" style={{ marginTop: 0 }}>
-        보고서 게시 알림은 여기서 ‘발송’이 켜진 주소로만 갑니다. 자동 게시는 CS팀과 상품·물류, 승인 후 게시는 경영진까지 받습니다.
-        수신자로 승인한 계정은 자동으로 들어옵니다. 담당자가 바뀌면 이전 주소의 발송을 끄고 새 주소를 넣으십시오.
-        열람 확인(누가 읽었는지)은 같은 이메일로 가입해 수신자로 승인된 계정만 집계됩니다.
-      </p>
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {saved && !dirty && <p className="alert alert-ok" role="status">저장했습니다.</p>}
       {!rows ? (
@@ -357,7 +413,7 @@ function RecipientList() {
               <tr><th>수신 그룹(팀)</th><th>이름</th><th>이메일</th><th>발송</th></tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {shownRows.map((r) => (
                 <tr key={r.email} className={r.active ? "" : "muted"}>
                   <td data-label="수신 그룹">
                     <select className="select-sm" aria-label={`${r.email} 수신 그룹`} value={r.recipient_group} onChange={(e) => change(r.email, { recipient_group: e.target.value })}>
@@ -376,7 +432,7 @@ function RecipientList() {
                   </td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={4} className="muted">수신자가 없습니다.</td></tr>}
+              {shownRows.length === 0 && <tr><td colSpan={4} className="muted">계정 없이 받는 주소가 없습니다.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -404,6 +460,6 @@ function RecipientList() {
           <span className="muted small">추가한 뒤 위의 ‘변경 저장’을 눌러야 반영됩니다.</span>
         </div>
       </form>
-    </div>
+    </details>
   );
 }
