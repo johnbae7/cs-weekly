@@ -36,7 +36,7 @@
 | 계정 상태 | 6개 |
 | 보고서 상태 | 8개 |
 | 이슈 상태 | 3개 |
-| 화면 | 7개 + 추가 화면 5개(9장), PC·휴대폰 겸용, 공통 메뉴 |
+| 화면 | 7개 + 추가 화면 4종(9장: 승인 대기 안내, 비밀번호 찾기·재설정, 주·월 비교, 사용 방법), PC·휴대폰 겸용, 공통 메뉴 |
 | API | 28개 + 시트 밖 추가 14개(8.7) |
 | 테이블 | 9개 |
 
@@ -60,12 +60,12 @@ backend/app/
   routers/     auth, admin_users, uploads, reports, deliveries(전달·열람·재알림), recipients, issues, trends,
                period_compare(주 비교·월 비교), health
   services/    upload_parser, uploads, aggregator, compare, guardrails, prompting, llm_client, generation,
-               review_rules, review, report_builder, reports, delivery, mailer, reads, recipients, issues, trends,
+               review_rules, risk_score(위험도 수식, 7.3.1), review, report_builder, reports, delivery, mailer, reads, recipients, issues, trends,
                period_compare, accounts, mfa(검토자 2단계 인증), google_oauth, security_log
   models/      테이블 9개
   schemas/     요청·응답 형식(Pydantic)
   templates/   보고서 HTML, 메일 HTML(Jinja2)
-backend/migrations/   Alembic (0001 테이블 9개 ~ 0005)
+backend/migrations/   Alembic (0001 테이블 9개 ~ 0006)
 backend/scripts/      seed.py, generate_consults.py, load_samples.py, backfill_reports.py, db_roles.sql(앱 DB 계정 권한),
                       set_password.py(비상 복구), experiment_risk_score*.py(위험도 실험, 서비스에서 쓰지 않음)
 backend/tests/
@@ -557,7 +557,7 @@ cd backend
 uv venv --python 3.11 .venv && source .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 cp ../.env.example ../.env        # 값 채우기(DB 계정 2개, JWT_SECRET, SEED_PASSWORD 등)
-alembic upgrade head              # 소유자 계정(MIGRATION_DATABASE_URL)으로 적용, 0001~0005
+alembic upgrade head              # 소유자 계정(MIGRATION_DATABASE_URL)으로 적용, 0001~0006
 psql "<소유자 연결 문자열>" -v ON_ERROR_STOP=1 -f scripts/db_roles.sql   # 앱 계정(cs_app) 권한
 python -m scripts.seed            # 시험 계정 6개 + 수신자 3개
 python -m scripts.load_samples    # 가상 상담 데이터(오늘 이전 주까지)
@@ -577,7 +577,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 ```
 
 - 로컬 DB: PostgreSQL을 로컬에 띄운다(Docker 또는 설치형). 공용 개발 DB(Supabase)에는 연결하지 않는다. 각자 구현이 서로의 테이블을 바꾸지 않게 하기 위해서다.
-- LLM 키가 없을 때: pytest에서는 `llm_client` 호출을 가짜 함수로 바꾼다. 화면 확인용으로 `LLM_PROVIDER_ORDER=mock`을 쓸 수 있게 한다(제안, 정해진 문장과 점수를 돌려준다).
+- LLM 키가 없을 때: pytest에서는 `llm_client` 호출을 가짜 함수로 바꾼다. 화면 확인용으로 `LLM_PROVIDER_ORDER=mock`을 쓸 수 있게 한다(제안, 집계값과 코드 위험도로 정해진 문장을 돌려준다. 점수는 매기지 않는다).
 - 메일: 로컬에서는 `MAIL_PROVIDER=console`로 둔다(인증 코드·재설정 링크는 서버 로그에 찍힌다). 실제 발송은 테스트 주소로만 한다. 2026-12-01 현재 로컬 `.env`는 `smtp`로 실제 발송 중이다.
 - 로컬 DB: 개발 `cs_weekly`, 시험 `cs_weekly_test`(brew PostgreSQL 18). 계정은 소유자와 앱 계정 `cs_app` 2개다.
 
@@ -601,7 +601,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 인증 보완 | IP별 로그인·가입 횟수 제한 429. 검토자 2단계 인증(코드 오류·재사용·횟수 초과·메일 실패). 로그아웃·비밀번호 변경·중지 뒤 예전 토큰 401. 비밀번호 찾기(계정 유무와 같은 응답, 1회용 링크). 탈퇴 실패 반복 429. 이름 중복 409. 역할 변경과 수신자 목록 맞춤. 삭제된 계정 목록에서 지우기 |
 | 비교·알림 | 주 비교·월 비교의 기간 범위(역할·그룹별). 직전 기간이 아닌 비교 기준은 R3를 판정하지 않음. 작성자 결과 알림(게시·반려·실패). 예전 형식 보고서도 상세가 열림 |
 
-2026-12-01 기준 pytest 554개 통과, ruff 통과.
+2026-12-02 기준 pytest 573개 통과, ruff 통과.
 
 ### 12.2 수동 확인 (PC와 휴대폰 화면 폭)
 
@@ -636,7 +636,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | Q-6 | R2·R3 기준값 | 5건, 30%·10건 |
 | Q-9 | 외부 접속 주소·HTTPS | `APP_BASE_URL` |
 | Q-14 | 링크 메일 범위·유효 기간 | 유효 기간 없음, 본문은 7.4 |
-| Q-15 | 위험도 기준값 | 70(제안) |
+| Q-15 | 위험도 기준값 | 80(잠정, 7.3.1 코드 수식. 2026-12-01 70→80) |
 | Q-16 | 자동 게시 허용 여부 | 켬. `AUTO_PUBLISH_ENABLED`로 끌 수 있다 |
 | 협의 1·3·5 | 경로 접두사, 오류 형식, 토큰 유효 시간 | `/api`, `{code, message}`, 480분 |
 | 협의 32 | 열람 승인 단위 | 계정 단위(그룹 1개) |
@@ -665,7 +665,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 
 | 번호 | 시트 | 이 문서 | 구현 처리 |
 |---|---|---|---|
-| A-1 | T1-3-1, S1-3: "JWT에 역할·그룹" | 4.2: 역할·그룹은 요청마다 DB에서 읽음(협의 37 제안) | 토큰에는 `sub`(사용자 id)와 만료만 넣는다. 로그인 응답 `user{}`에 역할·그룹을 주어 화면에 쓴다. 권한 판단은 DB 값으로 한다 |
+| A-1 | T1-3-1, S1-3: "JWT에 역할·그룹" | 4.2: 역할·그룹은 요청마다 DB에서 읽음(협의 37 제안) | 토큰에는 `sub`(사용자 id)·`ver`(토큰 버전)·`typ`·`iat`·`exp`만 넣는다(4.2). 로그인 응답 `user{}`에 역할·그룹을 주어 화면에 쓴다. 권한 판단은 DB 값으로 한다 |
 | A-2 | S1-4, T1-4-1, T1-5-1: 삭제·탈퇴 시 "이름·이메일을 지운다" | 4.4: `email`을 `deleted-{id}`로 바꿈 | email이 UNIQUE·NOT NULL이라 빈 값 대신 `deleted-{id}`로 바꾼다. 원래 이메일은 남지 않으므로 시트 뜻과 같다 |
 | A-3 | T7-1-3: 시드 비밀번호는 환경 변수에서 읽음 | 3장 설정값에 변수 없음 | `SEED_PASSWORD`(제안)를 추가한다. 비어 있으면 seed.py가 실행되지 않는다 |
 | A-4 | T3-1-2: "서버를 재시작할 때 오래된 GENERATING을 실패로" | 7.1: 시작 때 전부 실패 처리하지 않음, 주기 정리 | T3-1-4와 `docs/contract.md` 9절을 따른다(이 문서와 같음). T3-1-2 문구는 시트에서 T3-1-4에 맞춰 고칠 대상 |
@@ -698,6 +698,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-11-30 | 가상 데이터 범위 | 2026-01-01 ~ 2026-12-27(W01~W52) 주별 생성. 기존 W45~W48 표본은 그대로 둔다 |
 | 2026-11-30 | 기록용 원격 저장소 | 기록 관리가 필요할 때 ksunnyoo/cs-weekly(공개 포크)의 `local/kimsun-fullstack` 브랜치에 push한다. 팀 저장소에는 올리지 않는다. 최종본은 완성 뒤 다른 곳에 올린다 |
 | 2026-12-02 | 저장소·브랜치 하나로 정리 | ksunnyoo/cs-weekly의 `main` 하나만 쓴다. `local/kimsun-fullstack` 브랜치와 팀 저장소 연결은 없앤다. 팀 저장소의 기록은 끌어오지 않는다 |
+| 2026-12-02 | 반영본 시트 정리 | 반영본 시트의 `반영_` 탭 5개 내용을 안내·요구사항_개요·요구사항 정의서·SDD_설계·API_목록·API_정의서·API_상세 탭에 옮기고 그 탭들은 지웠다(팀장 지시). 위험도는 옮기면서 코드 수식·80점 기준으로 맞췄다. PRD_에픽·스토리·태스크는 시트 안내 5번 1항(작성 후 수정하지 않음)에 따라 그대로 두었다 |
 | 2026-11-30 | 비밀번호 규칙 (협의 16 잠정값 변경) | 10자 이상(`PASSWORD_MIN_LENGTH`), 영문·숫자·특수문자 중 2종류 이상, 같은 문자 4번 연속·연속된 문자 4개 금지, 흔한 비밀번호 금지, 이메일 아이디·이름 포함 금지. 규칙은 `backend/app/core/password_policy.py` 한 곳 |
 | 2026-11-30 | 로그인 시도 제한 (협의 35 잠정값 변경) | 비밀번호 연속 5회 실패(`LOGIN_MAX_FAILURES`) 시 계정을 15분(`LOGIN_LOCK_MINUTES`) 잠금. 잠긴 동안 응답은 다른 실패와 같은 401. `users`에 `failed_login_count`, `locked_until` 열 추가(마이그레이션 0002, 시트 DB 설계에 없는 열). 없는 이메일·IP 단위 제한은 Ingress에서 한다 |
 | 2026-11-30 | 보안 응답 헤더 | API 응답에 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`, `/api`에는 `Cache-Control: no-store`. HSTS는 Ingress(Q-9) |
@@ -758,7 +759,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 
 ## 부록 D. 시트(API 28개) 밖에 추가한 것 요약 (2026-12-01 기준)
 
-상세 경위는 부록 C에 날짜별로 있다. 팀 공유용 정리는 스프레드시트 「CS처리 위클리 요구사항·API·SDD·PRD — 풀스택 구현 반영본 (2026-12-01)」의 `반영_` 탭에 있다(원본 시트의 사본에 덧붙인 것, 원본은 고치지 않음).
+상세 경위는 부록 C에 날짜별로 있다. 팀 공유용 정리는 스프레드시트 「CS처리 위클리 요구사항·API·SDD·PRD — 풀스택 구현 반영본 (2026-12-01)」에 있다. 원본 시트의 사본이며, 2026-12-02에 구현 내용을 안내~과정 요구사항 대조 탭에 직접 반영하고 `반영_` 탭 5개(API변경·DB·화면·환경변수·위협대응·준비·전달)는 지웠다. 변경 목록은 그 시트의 '안내' 탭 6번(2026-12-02 행)에 있다. 원본 시트는 고치지 않았다.
 
 ### D.1 추가 API 14개
 
@@ -800,12 +801,13 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 0003 | `users.google_sub` |
 | 0004 | `users.token_version` |
 | 0005 | `users.purged_at` |
+| 0006 | `reports.risk_score` SMALLINT → NUMERIC(4,1) (위험도 소수 한 자리) |
 
 ### D.4 응답 코드 추가
 
 | 코드 | 상황 |
 |---|---|
-| 429 `TOO_MANY_REQUESTS` | 로그인·가입·보고서 생성·재알림·탈퇴 시도 횟수 초과 |
+| 429 `TOO_MANY_REQUESTS` | 로그인·가입·보고서 생성·재알림·탈퇴·인증 코드·비밀번호 찾기·재설정 시도 횟수 초과 |
 | 409 `NAME_EXISTS` | 가입 때 같은 이름이 이미 있음 |
 | 401 `MFA_FAILED`, 503 `MFA_MAIL_FAILED` | 2단계 인증 코드 오류·만료, 코드 메일 발송 실패 |
 | 400 `DOMAIN_NOT_ALLOWED` | 허용 도메인 밖의 수신자 주소 |
