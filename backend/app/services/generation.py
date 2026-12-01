@@ -1,0 +1,190 @@
+"""보고서 생성 흐름 (docs/prd.md 7.1 / T3-1-1, T3-1-2, T3-1-4).
+
+요청(202, GENERATING) → 백그라운드: 집계 → 입력 가드레일 → LLM(실패 전환) → 출력 가드레일 → 판정 → 저장
+
+- 백엔드는 여러 개가 동시에 떠 있다고 본다. 상태는 DB에만 두고, 전환은 조건부 UPDATE로 한다.
+- 완료 기록은 status가 GENERATING일 때만 한다(이미 실패 처리된 보고서를 덮어쓰지 않는다).
+- 끊긴 보고서: created_at에서 GENERATION_MAX_SECONDS를 넘긴 GENERATING만 주기적으로 실패 처리한다.
+  서버 시작 때 전부 실패 처리하지 않는다(다른 서버가 생성 중일 수 있다).
+- 다시 생성은 새 보고서(새 행)다.
+- LLM에는 상담ID·문의유형·상품명·문의내용·처리내용만 보낸다. 개인정보 열은 DB에서 읽지도 않는다.
+"""
+
+import logging
+from datetime import timedelta
+
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from app.core import database
+from app.core.config import get_settings
+from app.models import Consult, Report, Upload
+from app.services import aggregator, delivery, guardrails, llm_client, prompting, review_rules, security_log
+from app.services import issues as issue_service
+from app.services.compare import build_metrics
+
+logger = logging.getLogger(__name__)
+
+
+def create_report(
+    db: Session, *, requested_by: int, upload: Upload, compare_upload: Upload | None, extra_request: str | None
+) -> Report:
+    report = Report(
+        upload_id=upload.id,
+        compare_upload_id=compare_upload.id if compare_upload else None,
+        requested_by=requested_by,
+        status="GENERATING",
+        extra_request=extra_request or None,
+    )
+    db.add(report)
+    db.commit()
+    return report
+
+
+def _llm_rows(db: Session, upload_id: int) -> list[dict]:
+    """LLM에 보낼 열만 읽는다. 상한을 넘으면 접수 순서대로 고르게 뽑는다."""
+    rows = db.execute(
+        select(Consult.consult_id, Consult.inquiry_type, Consult.product_name, Consult.content, Consult.resolution)
+        .where(Consult.upload_id == upload_id)
+        .order_by(Consult.received_at, Consult.id)
+    ).all()
+    limit = max(1, get_settings().llm_max_rows)
+    if len(rows) > limit:
+        step = len(rows) / limit
+        rows = [rows[int(i * step)] for i in range(limit)]
+    return [dict(row._mapping) for row in rows]
+
+
+def _finish(db: Session, report_id: int, values: dict) -> bool:
+    """GENERATING일 때만 결과를 기록한다. 이미 다른 상태면 아무것도 바꾸지 않는다."""
+    result = db.execute(
+        update(Report).where(Report.id == report_id, Report.status == "GENERATING").values(**values)
+    )
+    db.commit()
+    return result.rowcount == 1
+
+
+def _fail(db: Session, report_id: int) -> None:
+    db.rollback()
+    _finish(db, report_id, {"status": "GENERATION_FAILED"})
+
+
+def run_generation(report_id: int, request_review: bool = False) -> None:
+    """백그라운드 작업. 요청과 다른 DB 세션을 쓴다. 예외를 밖으로 내보내지 않는다."""
+    database.get_engine()
+    with database.SessionLocal() as db:
+        try:
+            _generate(db, report_id, request_review)
+        except llm_client.LLMUnavailable:
+            logger.warning("보고서 생성 실패: report=%s LLM 업체 모두 실패", report_id)
+            _fail(db, report_id)
+        except Exception:
+            logger.exception("보고서 생성 실패: report=%s", report_id)
+            _fail(db, report_id)
+
+
+def _generate(db: Session, report_id: int, request_review: bool, notify: bool = True) -> None:
+    report = db.get(Report, report_id)
+    if report is None or report.status != "GENERATING":
+        return
+    upload = db.get(Upload, report.upload_id)
+    compare_upload = db.get(Upload, report.compare_upload_id) if report.compare_upload_id else None
+    target = f"report:{report_id}"
+
+    # 3) 집계 (숫자는 여기서만 나온다)
+    metrics = build_metrics(db, upload, compare_upload)
+    metrics["followups"] = issue_service.followups(db)  # 8절: 지난 이슈 후속 상태(코드가 채운다)
+
+    # 4) 입력 가드레일
+    checked = guardrails.check_input(_llm_rows(db, upload.id), report.extra_request)
+    if checked.extra_request_blocked:
+        security_log.record(
+            db, "guardrail_input", security_log.BLOCKED, user_id=report.requested_by, target=target,
+            reason="extra_request:" + ",".join(checked.extra_request_blocked), commit=False,
+        )
+    if checked.injection_consult_ids:
+        security_log.record(
+            db, "guardrail_input", security_log.BLOCKED, user_id=report.requested_by, target=target,
+            reason=f"content:{','.join(checked.injection_rules)} rows={len(checked.injection_consult_ids)}", commit=False,
+        )
+    if checked.pii_kinds:
+        security_log.record(
+            db, "guardrail_mask", security_log.BLOCKED, user_id=report.requested_by, target=target,
+            reason=f"input:{','.join(checked.pii_kinds)} rows={len(checked.pii_consult_ids)}", commit=False,
+        )
+    db.commit()
+
+    # 5) LLM 호출 (실패 전환)
+    user_prompt = prompting.build_user_prompt(metrics, checked.rows, checked.extra_request)
+    provider, raw = llm_client.generate(user_prompt, {"metrics": metrics, "rows": checked.rows})
+
+    # 6) 출력 가드레일
+    valid_ids = set(db.scalars(select(Consult.consult_id).where(Consult.upload_id == upload.id)))
+    output = guardrails.check_output(raw, valid_ids, metrics)
+    if output.pii_kinds:
+        security_log.record(
+            db, "guardrail_mask", security_log.BLOCKED, user_id=report.requested_by, target=target,
+            reason="output:" + ",".join(output.pii_kinds), commit=False,
+        )
+    if output.invalid_evidence_ids or output.number_mismatches:
+        security_log.record(
+            db, "guardrail_output", security_log.BLOCKED, user_id=report.requested_by, target=target,
+            reason=f"evidence={len(output.invalid_evidence_ids)} numbers={len(output.number_mismatches)}", commit=False,
+        )
+
+    # 7) 판정·트랙
+    decision = review_rules.judge(
+        input_pii=checked.pii_kinds,
+        output_pii=output.pii_kinds,
+        request_review=request_review,
+        invalid_evidence=len(output.invalid_evidence_ids),
+        number_mismatches=len(output.number_mismatches),
+        risk_score=output.risk_score,
+        defects_by_product=aggregator.defects_by_product(db, upload.id),
+        compare=metrics["compare"],
+        injection_found=bool(checked.injection_consult_ids or checked.extra_request_blocked),
+    )
+    # 보고서 완료 기록과 이슈 등록을 한 트랜잭션으로 한다(완료 기록이 안 되면 이슈도 만들지 않는다)
+    result = db.execute(
+        update(Report)
+        .where(Report.id == report_id, Report.status == "GENERATING")
+        .values(
+            status=decision.status,
+            track=decision.track,
+            review_reasons=decision.reasons,
+            metrics_json=metrics,
+            sections_json=output.sections,
+            risk_score=output.risk_score,
+            risk_reasons=output.risk_reasons,
+            llm_provider=provider,
+        )
+    )
+    saved = result.rowcount == 1
+    if not saved:
+        db.rollback()
+    else:
+        issue_service.register(db, report_id, decision.issues)
+        db.commit()
+        # 8) 1트랙은 팀장에게 검토·승인 요청 메일, 2트랙은 승인 없이 게시. 메일 실패는 생성 결과를 되돌리지 않는다
+        try:
+            if decision.track == "AUTO":
+                delivery.publish(db, report_id, send_mail=notify)
+            elif notify:
+                delivery.notify_review_request(db, report_id)
+        except Exception:
+            logger.exception("생성 뒤 메일·게시 실패: report=%s", report_id)
+            db.rollback()
+    if not saved:  # 그 사이 정리 작업이 실패 처리했다. 결과를 버린다
+        logger.warning("보고서 생성 결과를 버림: report=%s (이미 GENERATING이 아님)", report_id)
+
+
+def sweep_stale(db: Session) -> int:
+    """기준 시간을 넘긴 GENERATING을 GENERATION_FAILED로 바꾼다. 바꾼 건수를 돌려준다."""
+    limit = timedelta(seconds=get_settings().generation_max_seconds)
+    result = db.execute(
+        update(Report)
+        .where(Report.status == "GENERATING", Report.created_at < func.now() - limit)
+        .values(status="GENERATION_FAILED")
+    )
+    db.commit()
+    return result.rowcount

@@ -1,0 +1,59 @@
+"""이슈·추이 API 형식 (API-25, 26, 27)."""
+
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class IssueOut(BaseModel):
+    id: int
+    report_id: int
+    rule: str
+    title: str
+    product_or_type: str
+    department: str
+    status: str
+    action_note: str | None
+    action_result: str | None
+    recurrence_of: int | None
+    note: str | None
+    updated_by: int | None
+    updated_at: datetime
+    resolved_at: datetime | None
+    # 화면 표시용 추가 필드
+    updated_by_name: str | None = None
+    previous_title: str | None = None
+    previous_action_result: str | None = None
+
+
+class IssueList(BaseModel):
+    items: list[IssueOut]
+    # 화면 안내용: 이슈가 어느 부서에 배정되는지(설정값)
+    department_default: str = "ops"
+    department_overrides: dict[str, str] = Field(default_factory=dict)
+
+
+class IssuePatch(BaseModel):
+    status: Literal["OPEN", "IN_PROGRESS", "RESOLVED"] | None = None
+    action_note: str | None = Field(default=None, max_length=1000)
+    action_result: str | None = Field(default=None, max_length=1000)
+    note: str | None = Field(default=None, max_length=1000)  # 검토자만
+
+
+class Rank(BaseModel):
+    rank: int
+    name: str
+    count: int
+
+
+class TrendWeek(BaseModel):
+    week_key: str
+    period_start: date
+    period_end: date
+    type_ranks: list[Rank]
+    product_ranks: list[Rank]
+
+
+class Trends(BaseModel):
+    weeks: list[TrendWeek]

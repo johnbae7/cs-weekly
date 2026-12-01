@@ -1,0 +1,108 @@
+"""환경 변수 읽기. 변수 목록·기본값·확정 여부는 docs/prd.md 3장, .env.example과 같아야 합니다.
+
+잠정값(인프라·보안이 확정하기 전 값)은 모두 여기서 읽고, 코드에 직접 쓰지 않습니다.
+"""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
+
+    # 업무 API 접두사 (/health, /health/ready, /metrics에는 붙지 않음). 잠정(협의 1)
+    api_prefix: str = "/api"
+
+    # DB 계정 2개 (scripts/db_roles.sql)
+    # - database_url: 앱 계정(SELECT·INSERT·UPDATE만). 서버 실행에 쓴다
+    # - migration_database_url: 소유자 계정. 마이그레이션·시드에만 쓴다. 비면 database_url을 쓴다
+    database_url: str = ""
+    migration_database_url: str = ""
+    # pytest 전용(시험 DB). 비면 DB가 필요한 테스트를 건너뜀
+    test_database_url: str = ""
+    test_migration_database_url: str = ""
+    jwt_secret: str = ""  # 비어 있거나 changeme이면 앱 시작 실패 (check_required_secrets)
+    jwt_expire_minutes: int = 480  # 잠정(협의 5)
+
+    # 비밀번호 규칙·로그인 시도 제한 (잠정: 협의 16·35, 보안 확정 전). 규칙 내용은 core/password_policy.py
+    password_min_length: int = 10
+    login_max_failures: int = 5  # 연속 실패가 이 횟수에 이르면 계정을 잠근다. 0이면 잠그지 않는다
+    login_lock_minutes: int = 15
+
+    # LLM 실패 전환 (AD-1): 쉼표로 구분한 순서. 앞 업체 실패 시 다음 업체. 로컬은 mock 가능
+    llm_provider_order: str = "claude,gemini,groq"
+    claude_model: str = ""
+    gemini_model: str = ""
+    groq_model: str = ""
+    anthropic_api_key: str = ""
+    gemini_api_key: str = ""
+    groq_api_key: str = ""
+    llm_timeout: int = 60
+    llm_max_rows: int = 400  # LLM에 보내는 상담 행 수 상한(제안). 넘으면 접수 순서대로 고르게 뽑는다
+
+    # Google 로그인(OAuth 2.0 / OpenID Connect). 클라이언트 ID·비밀값이 비어 있으면 기능이 꺼진다
+    # Google Cloud 콘솔에 등록할 리디렉션 URI: {APP_BASE_URL}/api/auth/google/callback
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_allowed_domains: str = ""  # 허용할 이메일 도메인(쉼표 구분). 비면 모든 Google 계정
+
+    # 메일: smtp(Gmail SMTP) 또는 console(로컬, 보내지 않고 수신자 수만 로그)
+    mail_provider: str = "smtp"
+    mail_from: str = ""
+    smtp_user: str = ""
+    smtp_password: str = ""
+
+    app_base_url: str = "http://localhost:5173"  # 메일 링크 주소 (Q-9)
+
+    # 업로드 제한 (잠정)
+    upload_max_bytes: int = 5 * 1024 * 1024
+    upload_max_rows: int = 5000
+
+    # 끊긴 보고서 정리 (AD-2, docs/contract.md 9절). 잠정(협의 22)
+    generation_max_seconds: int = 300
+    generation_sweep_seconds: int = 60
+
+    # 판정 기준 (Q-6, Q-15, Q-16)
+    r2_min_count: int = 5
+    r3_increase_rate: float = 30
+    r3_min_count: int = 10
+    risk_score_threshold: int = 70
+    auto_publish_enabled: bool = True
+
+    # 이슈 담당 부서 (시트에 대응표 없음, 제안). 기본 부서와 '상품·문의유형:부서' 예외 목록
+    issue_department_default: str = "ops"
+    issue_department_overrides: str = ""  # 예: "결제:cs,기타:cs"
+
+    # 원본 행 조회의 개인정보 표시 (보안 확정 전 잠정)
+    show_pii_in_raw_rows: bool = True
+
+    # seed.py 테스트 계정 공통 비밀번호 (로컬·개발 전용)
+    seed_password: str = ""
+
+    @property
+    def owner_database_url(self) -> str:
+        """마이그레이션·시드에 쓰는 연결 문자열(소유자 계정)."""
+        return self.migration_database_url or self.database_url
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.google_client_id.strip() and self.google_client_secret.strip())
+
+    @property
+    def llm_providers(self) -> list[str]:
+        return [p.strip() for p in self.llm_provider_order.split(",") if p.strip()]
+
+
+# 배포 때 Secret 주입이 빠졌는지 시작 시점에 바로 알기 위한 검사
+WEAK_SECRETS = {"", "changeme"}
+
+
+def check_required_secrets(settings: "Settings") -> None:
+    if settings.jwt_secret.strip() in WEAK_SECRETS:
+        raise RuntimeError("JWT_SECRET이 비어 있거나 기본값(changeme)입니다. 임의의 긴 문자열로 설정하십시오.")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,163 @@
+"""검토 필요 판정 R1~R4, 위험도, 트랙 분기 (docs/prd.md 7.3 / T4-1-1, T4-2-1, T4-3-1). 판정은 코드가 한다.
+
+기준값(R2_MIN_COUNT, R3_INCREASE_RATE, R3_MIN_COUNT, RISK_SCORE_THRESHOLD, AUTO_PUBLISH_ENABLED)은
+core/config.py에서 읽는다(Q-6, Q-15, Q-16). 이 파일에 숫자를 쓰지 않는다.
+
+  R1 문의내용 또는 AI 출력에서 민감정보 형태 발견            → 검토 필요
+  R2 같은 상품의 불량 키워드 문의가 R2_MIN_COUNT건 이상       → 검토 필요, 이슈 등록
+  R3 문의 유형이 비교 기준보다 R3_INCREASE_RATE% 이상이면서
+     R3_MIN_COUNT건 이상 증가(기간이 다르면 일평균 환산)      → 검토 필요, 이슈 등록. 비교 기준이 없으면 생략
+  R4 작성자가 팀장 검토 요청                                  → 검토 필요
+  위험도가 RISK_SCORE_THRESHOLD 이상                          → 1트랙
+
+위험도(AI 위험도 점수): 0~100점. 채점 구간은 prompting.SYSTEM_PROMPT에 있다.
+  0~19 평소 / 20~39 낮음 / 40~69 주의 / 70~84 높음 / 85~100 매우 높음
+  기본 기준값 70은 '높음' 구간의 시작이다(Q-15 잠정). 화면에는 "점수/100"과 기준값을 함께 보여 준다.
+
+트랙: 사유가 하나도 없고 AUTO_PUBLISH_ENABLED가 켜져 있으면 2트랙(AUTO, AUTO_APPROVED),
+그 외는 1트랙(REVIEW, PENDING_APPROVAL). AI가 위험도를 낮게 매겨도 R1~R4에 해당하면 1트랙이다.
+
+R 규칙 밖의 1트랙 사유(잠정): 위험도 점수 없음(협의 29), 근거 상담ID·숫자 불일치(협의 30),
+지시문 형태 발견(제안: 조작 시도가 있던 보고서를 승인 없이 게시하지 않는다).
+"""
+
+from dataclasses import dataclass, field
+from fractions import Fraction
+
+from app.core.config import get_settings
+
+RISK_MAX = 100  # 위험도 만점
+
+R1_LABELS = {"phone": "전화번호", "rrn": "주민번호", "card": "카드번호", "account": "계좌번호", "api_key": "API 키"}
+
+
+@dataclass
+class IssueDraft:
+    rule: str  # R2 / R3
+    title: str
+    product_or_type: str
+
+
+@dataclass
+class Decision:
+    track: str
+    status: str
+    reasons: list[dict] = field(default_factory=list)  # [{"rule": "R1", "detail": "..."}]
+    issues: list[IssueDraft] = field(default_factory=list)
+
+
+def _r2(defects_by_product: dict[str, int], min_count: int) -> list[tuple[str, int]]:
+    return [(product, count) for product, count in sorted(defects_by_product.items()) if count >= min_count]
+
+
+def _r3(compare: dict | None, rate_min: float, count_min: int) -> list[dict]:
+    """비교 기준 대비 급증한 문의 유형. 일평균으로 환산해 본다(기간 길이가 같으면 건수와 같다)."""
+    if not compare:
+        return []
+    curr_days, prev_days = compare["current"]["days"], compare["previous"]["days"]
+    hits = []
+    for line in compare["by_type"]:
+        # 증가 건수 = 일평균 증가 × 이번 기간 일수 (분수로 정확히 계산)
+        increase = Fraction(line["curr"]) - Fraction(line["prev"] * curr_days, prev_days)
+        if increase < count_min:
+            continue
+        # 비교 기준이 0건이면 비율은 없지만(None) 건수 기준을 넘은 새 급증으로 본다
+        if line["rate_pct"] is None or line["rate_pct"] >= rate_min:
+            hits.append(line)
+    return hits
+
+
+def judge(
+    *,
+    input_pii: list[str],
+    output_pii: list[str],
+    request_review: bool,
+    invalid_evidence: int,
+    number_mismatches: int,
+    risk_score: int | None,
+    defects_by_product: dict[str, int] | None = None,
+    compare: dict | None = None,
+    injection_found: bool = False,
+) -> Decision:
+    settings = get_settings()
+    reasons: list[dict] = []
+    issues: list[IssueDraft] = []
+
+    if input_pii or output_pii:
+        where = []
+        if input_pii:
+            where.append("문의내용에서 " + "·".join(R1_LABELS.get(k, k) for k in input_pii) + " 형태 발견")
+        if output_pii:
+            where.append("AI 문장에서 " + "·".join(R1_LABELS.get(k, k) for k in output_pii) + " 형태 발견(가림)")
+        reasons.append({"rule": "R1", "detail": ", ".join(where)})
+
+    for product, count in _r2(defects_by_product or {}, settings.r2_min_count):
+        title = f"{product} 불량 문의 {count}건"
+        reasons.append({"rule": "R2", "detail": f"{title} (기준 {settings.r2_min_count}건 이상)"})
+        issues.append(IssueDraft("R2", title, product))
+
+    for line in _r3(compare, settings.r3_increase_rate, settings.r3_min_count):
+        rate = f"+{line['rate_pct']}%" if line["rate_pct"] is not None else "비교 기준 0건"
+        basis = "" if compare["same_length"] else f", 일평균 {line['prev_daily']}→{line['curr_daily']}건"
+        title = f"{line['name']} 문의 급증 ({line['prev']}→{line['curr']}건, {rate})"
+        reasons.append({
+            "rule": "R3",
+            "detail": f"{title}{basis} (기준 {settings.r3_increase_rate:g}%·{settings.r3_min_count}건 이상)",
+        })
+        issues.append(IssueDraft("R3", title, line["name"]))
+
+    if request_review:
+        reasons.append({"rule": "R4", "detail": "작성자가 팀장 검토를 요청"})
+
+    if risk_score is None:
+        reasons.append({"rule": "CHECK", "detail": "AI 위험도 점수를 받지 못함"})
+    elif risk_score >= settings.risk_score_threshold:
+        reasons.append(
+            {"rule": "RISK", "detail": f"AI 위험도 {risk_score}/{RISK_MAX}점 (기준 {settings.risk_score_threshold}점 이상)"}
+        )
+    if invalid_evidence:
+        reasons.append({"rule": "CHECK", "detail": f"AI가 낸 근거 상담ID {invalid_evidence}개가 업로드에 없어 제외"})
+    if number_mismatches:
+        reasons.append({"rule": "CHECK", "detail": f"AI 문장 속 숫자 {number_mismatches}개가 집계값과 다름"})
+    if injection_found:
+        reasons.append({"rule": "CHECK", "detail": "추가 요청 또는 문의내용에서 지시문 형태 발견(AI에 보내지 않음)"})
+
+    if not reasons and settings.auto_publish_enabled:
+        return Decision(track="AUTO", status="AUTO_APPROVED")
+    if not reasons:  # 자동 게시가 꺼져 있으면 모든 보고서가 1트랙
+        reasons.append({"rule": "POLICY", "detail": "자동 게시를 쓰지 않아 팀장 승인이 필요"})
+    return Decision(track="REVIEW", status="PENDING_APPROVAL", reasons=reasons, issues=issues)
+
+
+def department_for(product_or_type: str) -> str:
+    """이슈 담당 부서. 기본 부서와 예외 목록은 설정에서 읽는다(시트에 대응표가 없어 잠정)."""
+    settings = get_settings()
+    for pair in settings.issue_department_overrides.split(","):
+        name, _, department = pair.partition(":")
+        if name.strip() == product_or_type and department.strip():
+            return department.strip()
+    return settings.issue_department_default
+
+
+# R2 불량 키워드 (규칙 목록 한 곳). 문의내용에 하나라도 있으면 '불량 문의'로 센다.
+# 초기값은 가상 데이터(scripts/generate_consults.py)를 보고 정했다(docs/prd.md 7.3 잠정 처리).
+# 바꾸면 가상 데이터를 다시 만들고 정답 파일(data/samples/answers.json)을 갱신한다.
+DEFECT_KEYWORDS: tuple[str, ...] = (
+    "불량",
+    "고장",
+    "파손",
+    "작동하지 않",
+    "작동이 안",
+    "전원이 안",
+    "안 켜",
+    "충전이 안",
+    "깨져",
+    "찢어",
+    "소리가 끊",
+)
+
+
+def is_defect_text(text: str | None) -> bool:
+    if not text:
+        return False
+    return any(keyword in text for keyword in DEFECT_KEYWORDS)

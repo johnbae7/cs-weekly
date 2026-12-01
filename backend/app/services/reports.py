@@ -1,0 +1,68 @@
+"""보고서 조회 범위 (API-05, 06 / S5-1, S5-3).
+
+- 작성자: 본인이 요청한 보고서
+- 검토자: 전체
+- 수신자: 게시된(published_at 있음) 보고서 중 자기 그룹이 받는 것. 1트랙은 cs·ops·exec, 2트랙은 cs·ops
+"""
+
+from sqlalchemy import and_, case, func, literal, or_, select
+from sqlalchemy.orm import Session, aliased
+
+from app.models import Report, ReportRead, Upload, User
+
+GROUPS_BY_TRACK = {"REVIEW": ("cs", "ops", "exec"), "AUTO": ("cs", "ops")}  # docs/prd.md 7.4
+
+
+def _visible(user: User):
+    if user.role == "reviewer":
+        return literal(True)
+    if user.role == "uploader":
+        return Report.requested_by == user.id
+    tracks = [track for track, groups in GROUPS_BY_TRACK.items() if user.recipient_group in groups]
+    return and_(Report.published_at.is_not(None), Report.track.in_(tracks))
+
+
+def can_view(user: User, report: Report) -> bool:
+    if user.role == "reviewer":
+        return True
+    if user.role == "uploader":
+        return report.requested_by == user.id
+    return report.published_at is not None and user.recipient_group in GROUPS_BY_TRACK.get(report.track or "", ())
+
+
+def list_reports(
+    db: Session, user: User, *, status: str | None, track: str | None, review_required: bool | None, sort: str
+) -> list[dict]:
+    read = aliased(ReportRead)
+    query = (
+        select(Report, Upload.period_start, Upload.period_end, read.id.is_not(None).label("is_read"))
+        .join(Upload, Upload.id == Report.upload_id)
+        .outerjoin(read, and_(read.report_id == Report.id, read.user_id == user.id))
+        .where(_visible(user))
+    )
+    if status:
+        query = query.where(Report.status == status)
+    if track:
+        query = query.where(Report.track == track)
+    if review_required is not None:
+        is_review = Report.track == "REVIEW"
+        query = query.where(is_review if review_required else or_(Report.track.is_(None), Report.track != "REVIEW"))
+    if sort == "risk_desc":
+        query = query.order_by(case((Report.risk_score.is_(None), 1), else_=0), Report.risk_score.desc(), Report.id.desc())
+    elif sort == "period_desc":  # 보고서가 다루는 기간이 최근인 것부터(지난 달 보고서를 찾아볼 때)
+        query = query.order_by(Upload.period_start.desc(), Report.id.desc())
+    else:
+        query = query.order_by(Report.created_at.desc(), Report.id.desc())
+    return [
+        {
+            "id": r.id, "period_start": start, "period_end": end, "status": r.status, "track": r.track,
+            "review_required": r.track == "REVIEW", "risk_score": r.risk_score, "published_at": r.published_at,
+            "is_read": bool(is_read), "rejected_reason": r.rejected_reason,
+            "review_rules": list(dict.fromkeys(x["rule"] for x in (r.review_reasons or []) if isinstance(x, dict))),
+        }
+        for r, start, end, is_read in db.execute(query).all()
+    ]
+
+
+def count_generating(db: Session) -> int:
+    return db.scalar(select(func.count()).select_from(Report).where(Report.status == "GENERATING"))

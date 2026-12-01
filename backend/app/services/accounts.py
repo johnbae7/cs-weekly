@@ -1,0 +1,266 @@
+"""계정: 가입, 로그인, 열람 승인·거절, 상태 변경, 탈퇴·삭제 (docs/prd.md 4장, S1-1~S1-5).
+
+- 상태 전환은 UPDATE … WHERE status = :expected 로 하고 영향 행이 0이면 409(다른 요청이 먼저 바꾼 경우).
+- 계정 조치는 누가·대상·전후 상태를 security_events에 남기고, 상태 변경과 한 번에 커밋한다.
+- 행은 지우지 않는다(앱 DB 계정에 DELETE 권한 없음).
+"""
+
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.errors import AppError
+from app.core.security import burn_password_check, hash_password, verify_password
+from app.models import Recipient, User
+from app.services import security_log
+
+LOGIN_FAILED_MESSAGE = "이메일 또는 비밀번호가 올바르지 않습니다."
+
+# API-21에서 허용하는 전환 (docs/prd.md 4.1). PENDING은 승인·거절 API로만 바뀐다
+STATUS_TRANSITIONS: dict[str, set[str]] = {
+    "ACTIVE": {"DISABLED", "SUSPENDED", "DELETED"},
+    "DISABLED": {"ACTIVE", "DELETED"},
+    "SUSPENDED": {"ACTIVE", "DELETED"},
+}
+
+
+def _conflict(message: str = "현재 계정 상태에서는 할 수 없는 동작입니다.") -> AppError:
+    return AppError(409, "STATE_CONFLICT", message)
+
+
+def signup(db: Session, *, name: str, email: str, password: str, department: str | None, extra_fields: bool) -> User:
+    if db.scalar(select(User.id).where(User.email == email)) is not None:
+        raise AppError(409, "EMAIL_EXISTS", "이미 가입된 이메일입니다.")
+    user = User(email=email, password_hash=hash_password(password), name=name, department=department or None)
+    db.add(user)
+    try:
+        db.flush()
+    except IntegrityError:  # 같은 이메일이 동시에 가입한 경우
+        db.rollback()
+        raise AppError(409, "EMAIL_EXISTS", "이미 가입된 이메일입니다.") from None
+    security_log.record(db, "signup", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}", commit=False)
+    if extra_fields:
+        security_log.record(
+            db, "signup_role_ignored", security_log.BLOCKED, user_id=user.id, target=f"user:{user.id}",
+            reason="role_in_request", commit=False,
+        )
+    db.commit()
+    return user
+
+
+def login(db: Session, *, email: str, password: str) -> User:
+    """실패 사유(없는 계정·비밀번호 오류·잠금·중지·삭제)를 구분하지 않고 같은 401을 낸다.
+
+    로그인 시도 제한: 비밀번호가 연속 LOGIN_MAX_FAILURES번 틀리면 계정을 LOGIN_LOCK_MINUTES분 동안 잠근다.
+    잠긴 동안에는 맞는 비밀번호도 받지 않는다. 횟수와 잠금 시각은 DB에 둔다(백엔드가 여러 개 떠 있으므로).
+    """
+    settings = get_settings()
+    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    now = datetime.now(UTC)
+    if user is None:
+        burn_password_check(password)
+        reason = "unknown_account"
+    elif user.locked_until is not None and user.locked_until > now:
+        burn_password_check(password)
+        reason = "account_locked"
+    elif not verify_password(password, user.password_hash):
+        reason = "bad_password"
+        if settings.login_max_failures > 0 and user.status not in ("SUSPENDED", "DELETED"):
+            # 동시에 여러 요청이 와도 세어지도록 DB에서 더한다
+            count = db.execute(
+                update(User)
+                .where(User.id == user.id)
+                .values(failed_login_count=User.failed_login_count + 1)
+                .returning(User.failed_login_count)
+            ).scalar_one()
+            if count >= settings.login_max_failures:
+                db.execute(
+                    update(User)
+                    .where(User.id == user.id)
+                    .values(failed_login_count=0, locked_until=now + timedelta(minutes=settings.login_lock_minutes))
+                )
+                security_log.record(
+                    db, "login_locked", security_log.BLOCKED, user_id=user.id, target=f"user:{user.id}",
+                    reason=f"failures={count}", commit=False,
+                )
+    elif user.status in ("SUSPENDED", "DELETED"):
+        reason = f"account_{user.status.lower()}"
+    else:
+        if user.failed_login_count or user.locked_until is not None:
+            db.execute(update(User).where(User.id == user.id).values(failed_login_count=0, locked_until=None))
+        security_log.record(db, "login", security_log.ALLOWED, user_id=user.id)
+        return user
+    security_log.record(db, "login", security_log.BLOCKED, user_id=user.id if user else None, reason=reason)
+    raise AppError(401, "LOGIN_FAILED", LOGIN_FAILED_MESSAGE)
+
+
+def _is_last_active_reviewer(db: Session, target: User) -> bool:
+    """대상이 하나 남은 활성 검토자인지. 활성 검토자 행을 잠가 동시에 서로를 내리는 일을 막는다."""
+    if target.role != "reviewer" or target.status != "ACTIVE":
+        return False
+    ids = db.scalars(
+        select(User.id).where(User.role == "reviewer", User.status == "ACTIVE").with_for_update()
+    ).all()
+    return len(ids) <= 1
+
+
+def _guard_last_reviewer(db: Session, actor: User, target: User, action: str) -> None:
+    if _is_last_active_reviewer(db, target):
+        db.rollback()
+        security_log.record(
+            db, action, security_log.BLOCKED, user_id=actor.id, target=f"user:{target.id}", reason="last_reviewer"
+        )
+        raise AppError(409, "LAST_REVIEWER", "활성 검토자가 1명뿐이라 이 계정은 바꿀 수 없습니다.")
+
+
+def _transition(db: Session, target: User, expected: str, values: dict) -> None:
+    result = db.execute(update(User).where(User.id == target.id, User.status == expected).values(**values))
+    if result.rowcount == 0:
+        db.rollback()
+        raise _conflict()
+
+
+def _mark_deleted(db: Session, target: User, expected: str) -> None:
+    """탈퇴·삭제: 이름을 비우고 이메일을 겹치지 않는 값으로 바꾼다. 같은 이메일로 다시 가입할 수 있다."""
+    old_email = target.email
+    _transition(
+        db, target, expected,
+        {"status": "DELETED", "name": None, "department": None, "email": f"deleted-{target.id}", "password_hash": ""},
+    )
+    # 통제 2: 같은 이메일의 수신자 행은 발송에서 뺀다
+    db.execute(update(Recipient).where(Recipient.email == old_email).values(active=False))
+
+
+def approve(db: Session, actor: User, target: User, *, role: str, recipient_group: str | None) -> User:
+    if role == "recipient" and not recipient_group:
+        raise AppError(400, "GROUP_REQUIRED", "수신자는 수신 그룹을 지정해야 합니다.")
+    group = recipient_group if role == "recipient" else None
+    _transition(
+        db, target, "PENDING", {"status": "ACTIVE", "role": role, "recipient_group": group, "approved_by": actor.id}
+    )
+    security_log.record(
+        db, "user_approve", security_log.ALLOWED, user_id=actor.id, target=f"user:{target.id}",
+        reason=f"PENDING->ACTIVE role={role} group={group or '-'}", commit=False,
+    )
+    db.commit()
+    db.refresh(target)
+    return target
+
+
+def reject(db: Session, actor: User, target: User) -> User:
+    _transition(db, target, "PENDING", {"status": "REJECTED"})
+    security_log.record(
+        db, "user_reject", security_log.ALLOWED, user_id=actor.id, target=f"user:{target.id}",
+        reason="PENDING->REJECTED", commit=False,
+    )
+    db.commit()
+    db.refresh(target)
+    return target
+
+
+def change_status(db: Session, actor: User, target: User, new_status: str) -> User:
+    old = target.status
+    if new_status not in STATUS_TRANSITIONS.get(old, set()):
+        security_log.record(
+            db, "user_status", security_log.BLOCKED, user_id=actor.id, target=f"user:{target.id}",
+            reason=f"transition {old}->{new_status}",
+        )
+        raise _conflict("허용되지 않는 상태 전환입니다.")
+    _guard_last_reviewer(db, actor, target, "user_status")
+    if new_status == "DELETED":
+        _mark_deleted(db, target, old)
+    else:
+        values = {"status": new_status}
+        if new_status == "ACTIVE":  # 복구·활성화하면 로그인 잠금도 푼다
+            values |= {"failed_login_count": 0, "locked_until": None}
+        _transition(db, target, old, values)
+    security_log.record(
+        db, "user_status", security_log.ALLOWED, user_id=actor.id, target=f"user:{target.id}",
+        reason=f"{old}->{new_status}", commit=False,
+    )
+    db.commit()
+    db.refresh(target)
+    return target
+
+
+RECENT_LOGIN_SECONDS = 600  # 비밀번호가 없는 계정의 탈퇴: 로그인한 지 이 시간 안이어야 한다
+
+
+def withdraw(db: Session, user: User, password: str, token_issued_at: int | None = None) -> User:
+    """본인 탈퇴. 현재 비밀번호를 다시 확인한다(통제 4).
+
+    Google로만 로그인하는 계정은 비밀번호가 없다. 대신 방금 로그인한 토큰인지 본다
+    (오래된 토큰을 훔쳐도 탈퇴시킬 수 없게). 지났으면 다시 로그인한 뒤 탈퇴한다.
+    """
+    target = f"user:{user.id}"
+    if user.password_hash:
+        if not verify_password(password, user.password_hash):
+            security_log.record(db, "withdraw", security_log.BLOCKED, user_id=user.id, target=target, reason="bad_password")
+            raise AppError(400, "PASSWORD_MISMATCH", "비밀번호가 올바르지 않습니다.")
+    else:
+        age = datetime.now(UTC).timestamp() - (token_issued_at or 0)
+        if age > RECENT_LOGIN_SECONDS:
+            security_log.record(db, "withdraw", security_log.BLOCKED, user_id=user.id, target=target, reason="stale_login")
+            raise AppError(400, "RELOGIN_REQUIRED", "다시 로그인한 뒤 10분 안에 탈퇴해 주십시오.")
+    _guard_last_reviewer(db, user, user, "withdraw")
+    old = user.status
+    _mark_deleted(db, user, old)
+    security_log.record(
+        db, "withdraw", security_log.ALLOWED, user_id=user.id, target=target, reason=f"{old}->DELETED", commit=False
+    )
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def login_with_google(db: Session, *, sub: str, email: str, name: str | None) -> User:
+    """Google이 확인한 계정으로 로그인한다. 처음이면 PENDING(열람 승인 대기) 계정을 만든다.
+
+    - 역할·수신 그룹은 주지 않는다. 비밀번호 가입과 똑같이 팀장의 열람 승인을 거친다.
+    - 중지·삭제 계정은 거부한다(비밀번호 로그인과 같은 규칙).
+    - 같은 이메일의 계정이 이미 있으면 그 계정에 연결한다. 그 계정이 아직 승인 전(PENDING)이면 비밀번호를 지운다:
+      가입 때 이메일 소유를 확인하지 않으므로, 다른 사람이 그 이메일로 먼저 가입해 둔 비밀번호가 남지 않게 한다.
+    """
+    email = email.strip().lower()
+    user = db.scalar(select(User).where(User.google_sub == sub))
+    if user is None:
+        user = db.scalar(select(User).where(User.email == email))
+        if user is not None and user.google_sub not in (None, sub):
+            security_log.record(db, "oauth_login", security_log.BLOCKED, user_id=user.id, reason="sub_mismatch")
+            raise AppError(401, "LOGIN_FAILED", LOGIN_FAILED_MESSAGE)
+    if user is None:
+        user = User(email=email, password_hash="", name=(name or email.split("@")[0])[:50], google_sub=sub)
+        db.add(user)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            raise AppError(401, "LOGIN_FAILED", LOGIN_FAILED_MESSAGE) from None
+        security_log.record(db, "signup", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}", reason="google", commit=False)
+    elif user.status in ("SUSPENDED", "DELETED"):
+        security_log.record(db, "oauth_login", security_log.BLOCKED, user_id=user.id, reason=f"account_{user.status.lower()}")
+        raise AppError(401, "LOGIN_FAILED", LOGIN_FAILED_MESSAGE)
+    elif user.google_sub is None:
+        values = {"google_sub": sub}
+        if user.status == "PENDING":
+            values["password_hash"] = ""
+        db.execute(update(User).where(User.id == user.id).values(**values))
+        security_log.record(db, "oauth_link", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}", commit=False)
+    security_log.record(db, "oauth_login", security_log.ALLOWED, user_id=user.id, commit=False)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def list_users(db: Session, status: str | None) -> list[User]:
+    query = select(User).order_by(User.created_at.desc(), User.id.desc())
+    if status:
+        query = query.where(User.status == status)
+    return list(db.scalars(query))
+
+
+def count_active_reviewers(db: Session) -> int:
+    return db.scalar(select(func.count()).select_from(User).where(User.role == "reviewer", User.status == "ACTIVE"))

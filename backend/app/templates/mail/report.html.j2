@@ -1,0 +1,6 @@
+{#- 수신자에게 보내는 링크 메일 (T5-2-2). 본문 전체는 넣지 않고 요약과 링크만 보낸다 -#}
+{% extends "mail/_layout.html.j2" %}
+{% block body %}
+{% if reminder %}<p style="margin:0 0 12px;">아직 읽지 않은 보고서가 있어 다시 알려 드립니다.</p>{% endif %}
+{% include "mail/_summary.html.j2" %}
+{% endblock %}

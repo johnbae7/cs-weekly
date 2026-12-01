@@ -1,0 +1,125 @@
+"""인증·본인 계정: API-17 가입, API-01 로그인, API-28 탈퇴, Google 로그인 (S1-1, S1-3, S1-5)."""
+
+from urllib.parse import quote
+
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
+
+from app.core.config import get_settings
+from app.core.errors import AppError
+from app.core.permissions import DbDep, UserDep, check_access
+from app.core.security import create_access_token
+from app.models import User
+from app.schemas.auth import (
+    LoginRequest,
+    LoginResponse,
+    Providers,
+    SignupRequest,
+    SignupResponse,
+    TicketExchange,
+    UserBrief,
+    UserStatusResponse,
+    WithdrawRequest,
+)
+from app.services import accounts, google_oauth, security_log
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _login_response(user: User) -> LoginResponse:
+    return LoginResponse(
+        access_token=create_access_token(user.id), user=UserBrief.model_validate(user), has_password=bool(user.password_hash)
+    )
+
+
+@router.post("/signup", status_code=201, response_model=SignupResponse, summary="API-17 회원가입")
+def signup(body: SignupRequest, db: DbDep):
+    """가입하면 PENDING(열람 승인 대기)으로 만들어진다. 요청에 든 role·recipient_group은 쓰지 않는다."""
+    user = accounts.signup(
+        db,
+        name=body.name,
+        email=body.email,
+        password=body.password,
+        department=body.department,
+        extra_fields=body.role is not None or body.recipient_group is not None,
+    )
+    return SignupResponse(id=user.id, status=user.status)
+
+
+@router.post("/login", response_model=LoginResponse, summary="API-01 로그인")
+def login(body: LoginRequest, db: DbDep):
+    """열람 승인 전 계정도 로그인된다. 실패 응답은 사유와 상관없이 하나다."""
+    user = accounts.login(db, email=body.email, password=body.password)
+    return _login_response(user)
+
+
+@router.delete("/me", response_model=UserStatusResponse, summary="API-28 본인 탈퇴")
+def withdraw(body: WithdrawRequest, request: Request, user: UserDep, db: DbDep):
+    """열람 승인 전·거절·비활성 계정도 부를 수 있는 유일한 보호 대상 API."""
+    check_access(db, user, "withdraw", target=f"user:{user.id}", allow_unapproved=True)
+    accounts.withdraw(db, user, body.password, getattr(request.state, "token_issued_at", None))
+    return UserStatusResponse(id=user.id, status="DELETED")
+
+
+# ── Google 로그인 (시트의 API 28개 밖. docs/prd.md 부록 C) ──────────────────────────────
+
+
+@router.get("/providers", response_model=Providers, summary="로그인 방법(Google 사용 여부)")
+def providers():
+    """로그인 화면이 Google 버튼을 보여 줄지 정할 때 쓴다. 비밀값은 내보내지 않는다."""
+    return Providers(google=get_settings().google_enabled)
+
+
+def _front(path: str) -> str:
+    return f"{get_settings().app_base_url.rstrip('/')}{path}"
+
+
+def _cookie_args() -> dict:
+    return {
+        "httponly": True,
+        "samesite": "lax",  # Google에서 돌아오는 최상위 이동(GET)에는 쿠키가 실린다
+        "secure": get_settings().app_base_url.startswith("https://"),
+        "path": f"{get_settings().api_prefix}/auth/google",
+    }
+
+
+@router.get("/google/start", summary="Google 로그인 시작")
+def google_start(next: str | None = None):
+    if not get_settings().google_enabled:
+        raise AppError(404, "NOT_FOUND", "Google 로그인을 쓰지 않습니다.")
+    url, cookie = google_oauth.build_start(next)
+    response = RedirectResponse(url, status_code=302)
+    response.set_cookie(google_oauth.STATE_COOKIE, cookie, max_age=google_oauth.STATE_SECONDS, **_cookie_args())
+    return response
+
+
+@router.get("/google/callback", summary="Google 로그인 콜백")
+def google_callback(request: Request, db: DbDep, code: str | None = None, state: str | None = None):
+    """Google이 돌려보내는 주소. 성공하면 60초짜리 교환권을 화면에 넘기고, 실패하면 로그인 화면으로 보낸다.
+
+    실패 사유는 화면에 구분해 알리지 않는다(보안 이벤트에만 남긴다).
+    """
+    if not get_settings().google_enabled:
+        raise AppError(404, "NOT_FOUND", "Google 로그인을 쓰지 않습니다.")
+    try:
+        claims, next_path = google_oauth.finish(code, state, request.cookies.get(google_oauth.STATE_COOKIE))
+        user = accounts.login_with_google(db, sub=str(claims["sub"]), email=claims["email"], name=claims.get("name"))
+        target = _front(f"/oauth/callback#ticket={google_oauth.make_ticket(user.id)}&next={quote(next_path, safe='')}")
+    except google_oauth.OAuthError as exc:
+        security_log.record(db, "oauth_login", security_log.BLOCKED, reason=exc.reason)
+        target = _front("/login?oauth_error=1")
+    except AppError:
+        target = _front("/login?oauth_error=1")
+    response = RedirectResponse(target, status_code=302)
+    response.delete_cookie(google_oauth.STATE_COOKIE, path=_cookie_args()["path"])
+    return response
+
+
+@router.post("/google/exchange", response_model=LoginResponse, summary="Google 로그인 교환권 → 접근 토큰")
+def google_exchange(body: TicketExchange, db: DbDep):
+    user_id = google_oauth.read_ticket(body.ticket)
+    user = db.get(User, user_id) if user_id is not None else None
+    if user is None or user.status in ("SUSPENDED", "DELETED"):
+        security_log.record(db, "oauth_login", security_log.BLOCKED, reason="bad_ticket")
+        raise AppError(401, "LOGIN_FAILED", accounts.LOGIN_FAILED_MESSAGE)
+    return _login_response(user)

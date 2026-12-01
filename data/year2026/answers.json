@@ -1,0 +1,6522 @@
+{
+  "note": "2026년 가상 데이터 정답 파일(V-1). 기준값 R2 5건, R3 30%·10건, 비교 기준은 직전 주. track은 R4 미체크·위험도 기준 미만 가정",
+  "events": {
+    "2026-W12": "스피커 불량 집중",
+    "2026-W20": "결제 오류 장애로 결제 문의 급증",
+    "2026-W30": "장마로 배송 지연 문의 급증",
+    "2026-W48": "시연 D-2: R2 T5 불량 12건, R3 배송 38→52 (시연 표본과 같음)",
+    "2026-W51": "T5 불량 재발. W48 이슈를 해결(RESOLVED)한 뒤 생성하면 recurrence_of로 연결"
+  },
+  "weeks": {
+    "2026-W01": {
+      "week_key": "2026-W01",
+      "period_start": "2026-01-01",
+      "period_end": "2026-01-04",
+      "days": 4,
+      "row_count": 450,
+      "kpi": {
+        "total": 450,
+        "completed": 378,
+        "in_progress": 47,
+        "on_hold": 25,
+        "completion_rate": 84.0,
+        "satisfaction_count": 266,
+        "avg_satisfaction": 3.02
+      },
+      "by_type": {
+        "배송": 22,
+        "교환·반품": 147,
+        "환불": 89,
+        "상품 문의": 115,
+        "결제": 39,
+        "기타": 38
+      },
+      "by_channel": {
+        "채팅": 161,
+        "전화": 159,
+        "게시판": 78,
+        "이메일": 52
+      },
+      "top_products": [
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 51
+        },
+        {
+          "product": "무선 이어폰 T5",
+          "count": 46
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 42
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 40
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 33
+        }
+      ],
+      "defects_by_product": {
+        "무선 이어폰 T5": 1,
+        "보조배터리 P10": 1
+      },
+      "r2_products": [],
+      "expected": {
+        "compare_week": null,
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W02": {
+      "week_key": "2026-W02",
+      "period_start": "2026-01-05",
+      "period_end": "2026-01-11",
+      "days": 7,
+      "row_count": 788,
+      "kpi": {
+        "total": 788,
+        "completed": 689,
+        "in_progress": 62,
+        "on_hold": 37,
+        "completion_rate": 87.4,
+        "satisfaction_count": 478,
+        "avg_satisfaction": 2.96
+      },
+      "by_type": {
+        "배송": 38,
+        "교환·반품": 258,
+        "환불": 155,
+        "상품 문의": 201,
+        "결제": 69,
+        "기타": 67
+      },
+      "by_channel": {
+        "채팅": 296,
+        "전화": 244,
+        "게시판": 150,
+        "이메일": 98
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 95
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 83
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 73
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 62
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 60
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 2,
+        "무선 충전기 C5": 1,
+        "보조배터리 P10": 3,
+        "블루투스 스피커 S2": 3
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W01",
+        "by_type": {
+          "배송": {
+            "prev": 22,
+            "curr": 38,
+            "delta": 16,
+            "prev_daily": 5.5,
+            "curr_daily": 5.43,
+            "rate_pct": -1.3,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 147,
+            "curr": 258,
+            "delta": 111,
+            "prev_daily": 36.75,
+            "curr_daily": 36.86,
+            "rate_pct": 0.3,
+            "r3": false
+          },
+          "환불": {
+            "prev": 89,
+            "curr": 155,
+            "delta": 66,
+            "prev_daily": 22.25,
+            "curr_daily": 22.14,
+            "rate_pct": -0.5,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 115,
+            "curr": 201,
+            "delta": 86,
+            "prev_daily": 28.75,
+            "curr_daily": 28.71,
+            "rate_pct": -0.1,
+            "r3": false
+          },
+          "결제": {
+            "prev": 39,
+            "curr": 69,
+            "delta": 30,
+            "prev_daily": 9.75,
+            "curr_daily": 9.86,
+            "rate_pct": 1.1,
+            "r3": false
+          },
+          "기타": {
+            "prev": 38,
+            "curr": 67,
+            "delta": 29,
+            "prev_daily": 9.5,
+            "curr_daily": 9.57,
+            "rate_pct": 0.8,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W01",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W03": {
+      "week_key": "2026-W03",
+      "period_start": "2026-01-12",
+      "period_end": "2026-01-18",
+      "days": 7,
+      "row_count": 792,
+      "kpi": {
+        "total": 792,
+        "completed": 685,
+        "in_progress": 72,
+        "on_hold": 35,
+        "completion_rate": 86.5,
+        "satisfaction_count": 507,
+        "avg_satisfaction": 3.08
+      },
+      "by_type": {
+        "배송": 39,
+        "교환·반품": 261,
+        "환불": 152,
+        "상품 문의": 195,
+        "결제": 76,
+        "기타": 69
+      },
+      "by_channel": {
+        "채팅": 316,
+        "전화": 260,
+        "게시판": 114,
+        "이메일": 102
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 101
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 72
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 70
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 66
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 60
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W02",
+        "by_type": {
+          "배송": {
+            "prev": 38,
+            "curr": 39,
+            "delta": 1,
+            "prev_daily": 5.43,
+            "curr_daily": 5.57,
+            "rate_pct": 2.6,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 258,
+            "curr": 261,
+            "delta": 3,
+            "prev_daily": 36.86,
+            "curr_daily": 37.29,
+            "rate_pct": 1.2,
+            "r3": false
+          },
+          "환불": {
+            "prev": 155,
+            "curr": 152,
+            "delta": -3,
+            "prev_daily": 22.14,
+            "curr_daily": 21.71,
+            "rate_pct": -1.9,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 201,
+            "curr": 195,
+            "delta": -6,
+            "prev_daily": 28.71,
+            "curr_daily": 27.86,
+            "rate_pct": -3.0,
+            "r3": false
+          },
+          "결제": {
+            "prev": 69,
+            "curr": 76,
+            "delta": 7,
+            "prev_daily": 9.86,
+            "curr_daily": 10.86,
+            "rate_pct": 10.1,
+            "r3": false
+          },
+          "기타": {
+            "prev": 67,
+            "curr": 69,
+            "delta": 2,
+            "prev_daily": 9.57,
+            "curr_daily": 9.86,
+            "rate_pct": 3.0,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W02",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W04": {
+      "week_key": "2026-W04",
+      "period_start": "2026-01-19",
+      "period_end": "2026-01-25",
+      "days": 7,
+      "row_count": 762,
+      "kpi": {
+        "total": 762,
+        "completed": 656,
+        "in_progress": 70,
+        "on_hold": 36,
+        "completion_rate": 86.1,
+        "satisfaction_count": 441,
+        "avg_satisfaction": 2.96
+      },
+      "by_type": {
+        "배송": 42,
+        "교환·반품": 252,
+        "환불": 152,
+        "상품 문의": 183,
+        "결제": 70,
+        "기타": 63
+      },
+      "by_channel": {
+        "채팅": 316,
+        "전화": 239,
+        "게시판": 120,
+        "이메일": 87
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 92
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 67
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 66
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 64
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 58
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 2,
+        "기계식 키보드 K8": 3
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W03",
+        "by_type": {
+          "배송": {
+            "prev": 39,
+            "curr": 42,
+            "delta": 3,
+            "prev_daily": 5.57,
+            "curr_daily": 6.0,
+            "rate_pct": 7.7,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 261,
+            "curr": 252,
+            "delta": -9,
+            "prev_daily": 37.29,
+            "curr_daily": 36.0,
+            "rate_pct": -3.4,
+            "r3": false
+          },
+          "환불": {
+            "prev": 152,
+            "curr": 152,
+            "delta": 0,
+            "prev_daily": 21.71,
+            "curr_daily": 21.71,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 195,
+            "curr": 183,
+            "delta": -12,
+            "prev_daily": 27.86,
+            "curr_daily": 26.14,
+            "rate_pct": -6.2,
+            "r3": false
+          },
+          "결제": {
+            "prev": 76,
+            "curr": 70,
+            "delta": -6,
+            "prev_daily": 10.86,
+            "curr_daily": 10.0,
+            "rate_pct": -7.9,
+            "r3": false
+          },
+          "기타": {
+            "prev": 69,
+            "curr": 63,
+            "delta": -6,
+            "prev_daily": 9.86,
+            "curr_daily": 9.0,
+            "rate_pct": -8.7,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W03",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W05": {
+      "week_key": "2026-W05",
+      "period_start": "2026-01-26",
+      "period_end": "2026-02-01",
+      "days": 7,
+      "row_count": 758,
+      "kpi": {
+        "total": 758,
+        "completed": 649,
+        "in_progress": 72,
+        "on_hold": 37,
+        "completion_rate": 85.6,
+        "satisfaction_count": 449,
+        "avg_satisfaction": 3.01
+      },
+      "by_type": {
+        "배송": 43,
+        "교환·반품": 246,
+        "환불": 147,
+        "상품 문의": 191,
+        "결제": 69,
+        "기타": 62
+      },
+      "by_channel": {
+        "채팅": 296,
+        "전화": 244,
+        "게시판": 130,
+        "이메일": 88
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 89
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 72
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 66
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 65
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 57
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 1,
+        "블루투스 스피커 S2": 2,
+        "스마트워치 W3": 3
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W04",
+        "by_type": {
+          "배송": {
+            "prev": 42,
+            "curr": 43,
+            "delta": 1,
+            "prev_daily": 6.0,
+            "curr_daily": 6.14,
+            "rate_pct": 2.4,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 252,
+            "curr": 246,
+            "delta": -6,
+            "prev_daily": 36.0,
+            "curr_daily": 35.14,
+            "rate_pct": -2.4,
+            "r3": false
+          },
+          "환불": {
+            "prev": 152,
+            "curr": 147,
+            "delta": -5,
+            "prev_daily": 21.71,
+            "curr_daily": 21.0,
+            "rate_pct": -3.3,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 183,
+            "curr": 191,
+            "delta": 8,
+            "prev_daily": 26.14,
+            "curr_daily": 27.29,
+            "rate_pct": 4.4,
+            "r3": false
+          },
+          "결제": {
+            "prev": 70,
+            "curr": 69,
+            "delta": -1,
+            "prev_daily": 10.0,
+            "curr_daily": 9.86,
+            "rate_pct": -1.4,
+            "r3": false
+          },
+          "기타": {
+            "prev": 63,
+            "curr": 62,
+            "delta": -1,
+            "prev_daily": 9.0,
+            "curr_daily": 8.86,
+            "rate_pct": -1.6,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W04",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W06": {
+      "week_key": "2026-W06",
+      "period_start": "2026-02-02",
+      "period_end": "2026-02-08",
+      "days": 7,
+      "row_count": 779,
+      "kpi": {
+        "total": 779,
+        "completed": 657,
+        "in_progress": 76,
+        "on_hold": 46,
+        "completion_rate": 84.3,
+        "satisfaction_count": 453,
+        "avg_satisfaction": 2.98
+      },
+      "by_type": {
+        "배송": 44,
+        "교환·반품": 252,
+        "환불": 150,
+        "상품 문의": 202,
+        "결제": 68,
+        "기타": 63
+      },
+      "by_channel": {
+        "채팅": 309,
+        "전화": 242,
+        "게시판": 122,
+        "이메일": 106
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 88
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 82
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 70
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 69
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 60
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 3,
+        "무선 이어폰 T5": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W05",
+        "by_type": {
+          "배송": {
+            "prev": 43,
+            "curr": 44,
+            "delta": 1,
+            "prev_daily": 6.14,
+            "curr_daily": 6.29,
+            "rate_pct": 2.3,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 246,
+            "curr": 252,
+            "delta": 6,
+            "prev_daily": 35.14,
+            "curr_daily": 36.0,
+            "rate_pct": 2.4,
+            "r3": false
+          },
+          "환불": {
+            "prev": 147,
+            "curr": 150,
+            "delta": 3,
+            "prev_daily": 21.0,
+            "curr_daily": 21.43,
+            "rate_pct": 2.0,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 191,
+            "curr": 202,
+            "delta": 11,
+            "prev_daily": 27.29,
+            "curr_daily": 28.86,
+            "rate_pct": 5.8,
+            "r3": false
+          },
+          "결제": {
+            "prev": 69,
+            "curr": 68,
+            "delta": -1,
+            "prev_daily": 9.86,
+            "curr_daily": 9.71,
+            "rate_pct": -1.4,
+            "r3": false
+          },
+          "기타": {
+            "prev": 62,
+            "curr": 63,
+            "delta": 1,
+            "prev_daily": 8.86,
+            "curr_daily": 9.0,
+            "rate_pct": 1.6,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W05",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W07": {
+      "week_key": "2026-W07",
+      "period_start": "2026-02-09",
+      "period_end": "2026-02-15",
+      "days": 7,
+      "row_count": 741,
+      "kpi": {
+        "total": 741,
+        "completed": 622,
+        "in_progress": 80,
+        "on_hold": 39,
+        "completion_rate": 83.9,
+        "satisfaction_count": 465,
+        "avg_satisfaction": 3.0
+      },
+      "by_type": {
+        "배송": 36,
+        "교환·반품": 245,
+        "환불": 144,
+        "상품 문의": 182,
+        "결제": 70,
+        "기타": 64
+      },
+      "by_channel": {
+        "채팅": 305,
+        "전화": 233,
+        "게시판": 107,
+        "이메일": 96
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 81
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 79
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 67
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 58
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 54
+        }
+      ],
+      "defects_by_product": {
+        "블루투스 스피커 S2": 2,
+        "스마트워치 W3": 1,
+        "전기포트 K1": 3
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W06",
+        "by_type": {
+          "배송": {
+            "prev": 44,
+            "curr": 36,
+            "delta": -8,
+            "prev_daily": 6.29,
+            "curr_daily": 5.14,
+            "rate_pct": -18.2,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 252,
+            "curr": 245,
+            "delta": -7,
+            "prev_daily": 36.0,
+            "curr_daily": 35.0,
+            "rate_pct": -2.8,
+            "r3": false
+          },
+          "환불": {
+            "prev": 150,
+            "curr": 144,
+            "delta": -6,
+            "prev_daily": 21.43,
+            "curr_daily": 20.57,
+            "rate_pct": -4.0,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 202,
+            "curr": 182,
+            "delta": -20,
+            "prev_daily": 28.86,
+            "curr_daily": 26.0,
+            "rate_pct": -9.9,
+            "r3": false
+          },
+          "결제": {
+            "prev": 68,
+            "curr": 70,
+            "delta": 2,
+            "prev_daily": 9.71,
+            "curr_daily": 10.0,
+            "rate_pct": 2.9,
+            "r3": false
+          },
+          "기타": {
+            "prev": 63,
+            "curr": 64,
+            "delta": 1,
+            "prev_daily": 9.0,
+            "curr_daily": 9.14,
+            "rate_pct": 1.6,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W06",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W08": {
+      "week_key": "2026-W08",
+      "period_start": "2026-02-16",
+      "period_end": "2026-02-22",
+      "days": 7,
+      "row_count": 729,
+      "kpi": {
+        "total": 729,
+        "completed": 607,
+        "in_progress": 89,
+        "on_hold": 33,
+        "completion_rate": 83.3,
+        "satisfaction_count": 425,
+        "avg_satisfaction": 3.1
+      },
+      "by_type": {
+        "배송": 36,
+        "교환·반품": 229,
+        "환불": 142,
+        "상품 문의": 192,
+        "결제": 69,
+        "기타": 61
+      },
+      "by_channel": {
+        "채팅": 310,
+        "전화": 205,
+        "게시판": 128,
+        "이메일": 86
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 90
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 64
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 61
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 61
+        },
+        {
+          "product": "기계식 키보드 K8",
+          "count": 54
+        }
+      ],
+      "defects_by_product": {
+        "기계식 키보드 K8": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W07",
+        "by_type": {
+          "배송": {
+            "prev": 36,
+            "curr": 36,
+            "delta": 0,
+            "prev_daily": 5.14,
+            "curr_daily": 5.14,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 245,
+            "curr": 229,
+            "delta": -16,
+            "prev_daily": 35.0,
+            "curr_daily": 32.71,
+            "rate_pct": -6.5,
+            "r3": false
+          },
+          "환불": {
+            "prev": 144,
+            "curr": 142,
+            "delta": -2,
+            "prev_daily": 20.57,
+            "curr_daily": 20.29,
+            "rate_pct": -1.4,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 182,
+            "curr": 192,
+            "delta": 10,
+            "prev_daily": 26.0,
+            "curr_daily": 27.43,
+            "rate_pct": 5.5,
+            "r3": false
+          },
+          "결제": {
+            "prev": 70,
+            "curr": 69,
+            "delta": -1,
+            "prev_daily": 10.0,
+            "curr_daily": 9.86,
+            "rate_pct": -1.4,
+            "r3": false
+          },
+          "기타": {
+            "prev": 64,
+            "curr": 61,
+            "delta": -3,
+            "prev_daily": 9.14,
+            "curr_daily": 8.71,
+            "rate_pct": -4.7,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W07",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W09": {
+      "week_key": "2026-W09",
+      "period_start": "2026-02-23",
+      "period_end": "2026-03-01",
+      "days": 7,
+      "row_count": 736,
+      "kpi": {
+        "total": 736,
+        "completed": 622,
+        "in_progress": 63,
+        "on_hold": 51,
+        "completion_rate": 84.5,
+        "satisfaction_count": 447,
+        "avg_satisfaction": 2.92
+      },
+      "by_type": {
+        "배송": 38,
+        "교환·반품": 218,
+        "환불": 143,
+        "상품 문의": 198,
+        "결제": 74,
+        "기타": 65
+      },
+      "by_channel": {
+        "채팅": 300,
+        "전화": 203,
+        "게시판": 132,
+        "이메일": 101
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 104
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 75
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 59
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 57
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 51
+        }
+      ],
+      "defects_by_product": {
+        "블루투스 스피커 S2": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W08",
+        "by_type": {
+          "배송": {
+            "prev": 36,
+            "curr": 38,
+            "delta": 2,
+            "prev_daily": 5.14,
+            "curr_daily": 5.43,
+            "rate_pct": 5.6,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 229,
+            "curr": 218,
+            "delta": -11,
+            "prev_daily": 32.71,
+            "curr_daily": 31.14,
+            "rate_pct": -4.8,
+            "r3": false
+          },
+          "환불": {
+            "prev": 142,
+            "curr": 143,
+            "delta": 1,
+            "prev_daily": 20.29,
+            "curr_daily": 20.43,
+            "rate_pct": 0.7,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 192,
+            "curr": 198,
+            "delta": 6,
+            "prev_daily": 27.43,
+            "curr_daily": 28.29,
+            "rate_pct": 3.1,
+            "r3": false
+          },
+          "결제": {
+            "prev": 69,
+            "curr": 74,
+            "delta": 5,
+            "prev_daily": 9.86,
+            "curr_daily": 10.57,
+            "rate_pct": 7.2,
+            "r3": false
+          },
+          "기타": {
+            "prev": 61,
+            "curr": 65,
+            "delta": 4,
+            "prev_daily": 8.71,
+            "curr_daily": 9.29,
+            "rate_pct": 6.6,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W08",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W10": {
+      "week_key": "2026-W10",
+      "period_start": "2026-03-02",
+      "period_end": "2026-03-08",
+      "days": 7,
+      "row_count": 771,
+      "kpi": {
+        "total": 771,
+        "completed": 662,
+        "in_progress": 75,
+        "on_hold": 34,
+        "completion_rate": 85.9,
+        "satisfaction_count": 487,
+        "avg_satisfaction": 2.95
+      },
+      "by_type": {
+        "배송": 42,
+        "교환·반품": 216,
+        "환불": 149,
+        "상품 문의": 217,
+        "결제": 76,
+        "기타": 71
+      },
+      "by_channel": {
+        "채팅": 323,
+        "전화": 220,
+        "게시판": 132,
+        "이메일": 96
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 93
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 75
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 69
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 64
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 52
+        }
+      ],
+      "defects_by_product": {
+        "블루투스 스피커 S2": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W09",
+        "by_type": {
+          "배송": {
+            "prev": 38,
+            "curr": 42,
+            "delta": 4,
+            "prev_daily": 5.43,
+            "curr_daily": 6.0,
+            "rate_pct": 10.5,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 218,
+            "curr": 216,
+            "delta": -2,
+            "prev_daily": 31.14,
+            "curr_daily": 30.86,
+            "rate_pct": -0.9,
+            "r3": false
+          },
+          "환불": {
+            "prev": 143,
+            "curr": 149,
+            "delta": 6,
+            "prev_daily": 20.43,
+            "curr_daily": 21.29,
+            "rate_pct": 4.2,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 198,
+            "curr": 217,
+            "delta": 19,
+            "prev_daily": 28.29,
+            "curr_daily": 31.0,
+            "rate_pct": 9.6,
+            "r3": false
+          },
+          "결제": {
+            "prev": 74,
+            "curr": 76,
+            "delta": 2,
+            "prev_daily": 10.57,
+            "curr_daily": 10.86,
+            "rate_pct": 2.7,
+            "r3": false
+          },
+          "기타": {
+            "prev": 65,
+            "curr": 71,
+            "delta": 6,
+            "prev_daily": 9.29,
+            "curr_daily": 10.14,
+            "rate_pct": 9.2,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W09",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W11": {
+      "week_key": "2026-W11",
+      "period_start": "2026-03-09",
+      "period_end": "2026-03-15",
+      "days": 7,
+      "row_count": 788,
+      "kpi": {
+        "total": 788,
+        "completed": 664,
+        "in_progress": 82,
+        "on_hold": 42,
+        "completion_rate": 84.3,
+        "satisfaction_count": 475,
+        "avg_satisfaction": 3.01
+      },
+      "by_type": {
+        "배송": 37,
+        "교환·반품": 204,
+        "환불": 154,
+        "상품 문의": 233,
+        "결제": 82,
+        "기타": 78
+      },
+      "by_channel": {
+        "채팅": 324,
+        "전화": 246,
+        "게시판": 127,
+        "이메일": 91
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 109
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 84
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 70
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 50
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 50
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 1,
+        "기계식 키보드 K8": 1,
+        "무선 이어폰 T5": 2,
+        "블루투스 스피커 S2": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W10",
+        "by_type": {
+          "배송": {
+            "prev": 42,
+            "curr": 37,
+            "delta": -5,
+            "prev_daily": 6.0,
+            "curr_daily": 5.29,
+            "rate_pct": -11.9,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 216,
+            "curr": 204,
+            "delta": -12,
+            "prev_daily": 30.86,
+            "curr_daily": 29.14,
+            "rate_pct": -5.6,
+            "r3": false
+          },
+          "환불": {
+            "prev": 149,
+            "curr": 154,
+            "delta": 5,
+            "prev_daily": 21.29,
+            "curr_daily": 22.0,
+            "rate_pct": 3.4,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 217,
+            "curr": 233,
+            "delta": 16,
+            "prev_daily": 31.0,
+            "curr_daily": 33.29,
+            "rate_pct": 7.4,
+            "r3": false
+          },
+          "결제": {
+            "prev": 76,
+            "curr": 82,
+            "delta": 6,
+            "prev_daily": 10.86,
+            "curr_daily": 11.71,
+            "rate_pct": 7.9,
+            "r3": false
+          },
+          "기타": {
+            "prev": 71,
+            "curr": 78,
+            "delta": 7,
+            "prev_daily": 10.14,
+            "curr_daily": 11.14,
+            "rate_pct": 9.9,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W10",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W12": {
+      "week_key": "2026-W12",
+      "period_start": "2026-03-16",
+      "period_end": "2026-03-22",
+      "days": 7,
+      "row_count": 791,
+      "kpi": {
+        "total": 791,
+        "completed": 688,
+        "in_progress": 68,
+        "on_hold": 35,
+        "completion_rate": 87.0,
+        "satisfaction_count": 482,
+        "avg_satisfaction": 2.98
+      },
+      "by_type": {
+        "배송": 40,
+        "교환·반품": 195,
+        "환불": 150,
+        "상품 문의": 242,
+        "결제": 84,
+        "기타": 80
+      },
+      "by_channel": {
+        "채팅": 304,
+        "전화": 243,
+        "게시판": 133,
+        "이메일": 111
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 92
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 89
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 69
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 64
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 63
+        }
+      ],
+      "defects_by_product": {
+        "무선 충전기 C5": 2,
+        "블루투스 스피커 S2": 8,
+        "스마트워치 W3": 1
+      },
+      "r2_products": [
+        "블루투스 스피커 S2"
+      ],
+      "compare_with_previous": {
+        "compare_week": "2026-W11",
+        "by_type": {
+          "배송": {
+            "prev": 37,
+            "curr": 40,
+            "delta": 3,
+            "prev_daily": 5.29,
+            "curr_daily": 5.71,
+            "rate_pct": 8.1,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 204,
+            "curr": 195,
+            "delta": -9,
+            "prev_daily": 29.14,
+            "curr_daily": 27.86,
+            "rate_pct": -4.4,
+            "r3": false
+          },
+          "환불": {
+            "prev": 154,
+            "curr": 150,
+            "delta": -4,
+            "prev_daily": 22.0,
+            "curr_daily": 21.43,
+            "rate_pct": -2.6,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 233,
+            "curr": 242,
+            "delta": 9,
+            "prev_daily": 33.29,
+            "curr_daily": 34.57,
+            "rate_pct": 3.9,
+            "r3": false
+          },
+          "결제": {
+            "prev": 82,
+            "curr": 84,
+            "delta": 2,
+            "prev_daily": 11.71,
+            "curr_daily": 12.0,
+            "rate_pct": 2.4,
+            "r3": false
+          },
+          "기타": {
+            "prev": 78,
+            "curr": 80,
+            "delta": 2,
+            "prev_daily": 11.14,
+            "curr_daily": 11.43,
+            "rate_pct": 2.6,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W11",
+        "review_reasons": [
+          "R2"
+        ],
+        "track": "REVIEW",
+        "issues": 1,
+        "r2_products": [
+          "블루투스 스피커 S2"
+        ],
+        "r3_types": []
+      }
+    },
+    "2026-W13": {
+      "week_key": "2026-W13",
+      "period_start": "2026-03-23",
+      "period_end": "2026-03-29",
+      "days": 7,
+      "row_count": 772,
+      "kpi": {
+        "total": 772,
+        "completed": 665,
+        "in_progress": 74,
+        "on_hold": 33,
+        "completion_rate": 86.1,
+        "satisfaction_count": 493,
+        "avg_satisfaction": 3.09
+      },
+      "by_type": {
+        "배송": 34,
+        "교환·반품": 175,
+        "환불": 147,
+        "상품 문의": 249,
+        "결제": 85,
+        "기타": 82
+      },
+      "by_channel": {
+        "채팅": 312,
+        "전화": 232,
+        "게시판": 131,
+        "이메일": 97
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 93
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 85
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 74
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 72
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 58
+        }
+      ],
+      "defects_by_product": {
+        "기계식 키보드 K8": 1,
+        "무선 충전기 C5": 3,
+        "보조배터리 P10": 3
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W12",
+        "by_type": {
+          "배송": {
+            "prev": 40,
+            "curr": 34,
+            "delta": -6,
+            "prev_daily": 5.71,
+            "curr_daily": 4.86,
+            "rate_pct": -15.0,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 195,
+            "curr": 175,
+            "delta": -20,
+            "prev_daily": 27.86,
+            "curr_daily": 25.0,
+            "rate_pct": -10.3,
+            "r3": false
+          },
+          "환불": {
+            "prev": 150,
+            "curr": 147,
+            "delta": -3,
+            "prev_daily": 21.43,
+            "curr_daily": 21.0,
+            "rate_pct": -2.0,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 242,
+            "curr": 249,
+            "delta": 7,
+            "prev_daily": 34.57,
+            "curr_daily": 35.57,
+            "rate_pct": 2.9,
+            "r3": false
+          },
+          "결제": {
+            "prev": 84,
+            "curr": 85,
+            "delta": 1,
+            "prev_daily": 12.0,
+            "curr_daily": 12.14,
+            "rate_pct": 1.2,
+            "r3": false
+          },
+          "기타": {
+            "prev": 80,
+            "curr": 82,
+            "delta": 2,
+            "prev_daily": 11.43,
+            "curr_daily": 11.71,
+            "rate_pct": 2.5,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W12",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W14": {
+      "week_key": "2026-W14",
+      "period_start": "2026-03-30",
+      "period_end": "2026-04-05",
+      "days": 7,
+      "row_count": 748,
+      "kpi": {
+        "total": 748,
+        "completed": 625,
+        "in_progress": 92,
+        "on_hold": 31,
+        "completion_rate": 83.6,
+        "satisfaction_count": 443,
+        "avg_satisfaction": 2.96
+      },
+      "by_type": {
+        "배송": 37,
+        "교환·반품": 172,
+        "환불": 141,
+        "상품 문의": 238,
+        "결제": 86,
+        "기타": 74
+      },
+      "by_channel": {
+        "채팅": 281,
+        "전화": 251,
+        "게시판": 131,
+        "이메일": 85
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 100
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 69
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 64
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 55
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 55
+        }
+      ],
+      "defects_by_product": {
+        "무선 충전기 C5": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W13",
+        "by_type": {
+          "배송": {
+            "prev": 34,
+            "curr": 37,
+            "delta": 3,
+            "prev_daily": 4.86,
+            "curr_daily": 5.29,
+            "rate_pct": 8.8,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 175,
+            "curr": 172,
+            "delta": -3,
+            "prev_daily": 25.0,
+            "curr_daily": 24.57,
+            "rate_pct": -1.7,
+            "r3": false
+          },
+          "환불": {
+            "prev": 147,
+            "curr": 141,
+            "delta": -6,
+            "prev_daily": 21.0,
+            "curr_daily": 20.14,
+            "rate_pct": -4.1,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 249,
+            "curr": 238,
+            "delta": -11,
+            "prev_daily": 35.57,
+            "curr_daily": 34.0,
+            "rate_pct": -4.4,
+            "r3": false
+          },
+          "결제": {
+            "prev": 85,
+            "curr": 86,
+            "delta": 1,
+            "prev_daily": 12.14,
+            "curr_daily": 12.29,
+            "rate_pct": 1.2,
+            "r3": false
+          },
+          "기타": {
+            "prev": 82,
+            "curr": 74,
+            "delta": -8,
+            "prev_daily": 11.71,
+            "curr_daily": 10.57,
+            "rate_pct": -9.8,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W13",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W15": {
+      "week_key": "2026-W15",
+      "period_start": "2026-04-06",
+      "period_end": "2026-04-12",
+      "days": 7,
+      "row_count": 725,
+      "kpi": {
+        "total": 725,
+        "completed": 613,
+        "in_progress": 73,
+        "on_hold": 39,
+        "completion_rate": 84.6,
+        "satisfaction_count": 453,
+        "avg_satisfaction": 2.96
+      },
+      "by_type": {
+        "배송": 35,
+        "교환·반품": 163,
+        "환불": 137,
+        "상품 문의": 239,
+        "결제": 78,
+        "기타": 73
+      },
+      "by_channel": {
+        "채팅": 266,
+        "전화": 228,
+        "게시판": 137,
+        "이메일": 94
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 90
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 72
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 57
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 56
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 56
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 2,
+        "무선 충전기 C5": 3
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W14",
+        "by_type": {
+          "배송": {
+            "prev": 37,
+            "curr": 35,
+            "delta": -2,
+            "prev_daily": 5.29,
+            "curr_daily": 5.0,
+            "rate_pct": -5.4,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 172,
+            "curr": 163,
+            "delta": -9,
+            "prev_daily": 24.57,
+            "curr_daily": 23.29,
+            "rate_pct": -5.2,
+            "r3": false
+          },
+          "환불": {
+            "prev": 141,
+            "curr": 137,
+            "delta": -4,
+            "prev_daily": 20.14,
+            "curr_daily": 19.57,
+            "rate_pct": -2.8,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 238,
+            "curr": 239,
+            "delta": 1,
+            "prev_daily": 34.0,
+            "curr_daily": 34.14,
+            "rate_pct": 0.4,
+            "r3": false
+          },
+          "결제": {
+            "prev": 86,
+            "curr": 78,
+            "delta": -8,
+            "prev_daily": 12.29,
+            "curr_daily": 11.14,
+            "rate_pct": -9.3,
+            "r3": false
+          },
+          "기타": {
+            "prev": 74,
+            "curr": 73,
+            "delta": -1,
+            "prev_daily": 10.57,
+            "curr_daily": 10.43,
+            "rate_pct": -1.4,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W14",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W16": {
+      "week_key": "2026-W16",
+      "period_start": "2026-04-13",
+      "period_end": "2026-04-19",
+      "days": 7,
+      "row_count": 731,
+      "kpi": {
+        "total": 731,
+        "completed": 608,
+        "in_progress": 84,
+        "on_hold": 39,
+        "completion_rate": 83.2,
+        "satisfaction_count": 410,
+        "avg_satisfaction": 3.0
+      },
+      "by_type": {
+        "배송": 36,
+        "교환·반품": 165,
+        "환불": 141,
+        "상품 문의": 234,
+        "결제": 78,
+        "기타": 77
+      },
+      "by_channel": {
+        "채팅": 319,
+        "전화": 204,
+        "게시판": 132,
+        "이메일": 76
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 100
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 61
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 58
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 56
+        },
+        {
+          "product": "게이밍 마우스 M2",
+          "count": 55
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 3,
+        "기계식 키보드 K8": 2,
+        "무선 이어폰 T5": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W15",
+        "by_type": {
+          "배송": {
+            "prev": 35,
+            "curr": 36,
+            "delta": 1,
+            "prev_daily": 5.0,
+            "curr_daily": 5.14,
+            "rate_pct": 2.9,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 163,
+            "curr": 165,
+            "delta": 2,
+            "prev_daily": 23.29,
+            "curr_daily": 23.57,
+            "rate_pct": 1.2,
+            "r3": false
+          },
+          "환불": {
+            "prev": 137,
+            "curr": 141,
+            "delta": 4,
+            "prev_daily": 19.57,
+            "curr_daily": 20.14,
+            "rate_pct": 2.9,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 239,
+            "curr": 234,
+            "delta": -5,
+            "prev_daily": 34.14,
+            "curr_daily": 33.43,
+            "rate_pct": -2.1,
+            "r3": false
+          },
+          "결제": {
+            "prev": 78,
+            "curr": 78,
+            "delta": 0,
+            "prev_daily": 11.14,
+            "curr_daily": 11.14,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "기타": {
+            "prev": 73,
+            "curr": 77,
+            "delta": 4,
+            "prev_daily": 10.43,
+            "curr_daily": 11.0,
+            "rate_pct": 5.5,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W15",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W17": {
+      "week_key": "2026-W17",
+      "period_start": "2026-04-20",
+      "period_end": "2026-04-26",
+      "days": 7,
+      "row_count": 712,
+      "kpi": {
+        "total": 712,
+        "completed": 615,
+        "in_progress": 67,
+        "on_hold": 30,
+        "completion_rate": 86.4,
+        "satisfaction_count": 425,
+        "avg_satisfaction": 2.89
+      },
+      "by_type": {
+        "배송": 33,
+        "교환·반품": 159,
+        "환불": 133,
+        "상품 문의": 239,
+        "결제": 77,
+        "기타": 71
+      },
+      "by_channel": {
+        "채팅": 279,
+        "전화": 209,
+        "게시판": 147,
+        "이메일": 77
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 91
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 74
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 62
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 62
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 55
+        }
+      ],
+      "defects_by_product": {
+        "무선 이어폰 T5": 3,
+        "보조배터리 P10": 3
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W16",
+        "by_type": {
+          "배송": {
+            "prev": 36,
+            "curr": 33,
+            "delta": -3,
+            "prev_daily": 5.14,
+            "curr_daily": 4.71,
+            "rate_pct": -8.3,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 165,
+            "curr": 159,
+            "delta": -6,
+            "prev_daily": 23.57,
+            "curr_daily": 22.71,
+            "rate_pct": -3.6,
+            "r3": false
+          },
+          "환불": {
+            "prev": 141,
+            "curr": 133,
+            "delta": -8,
+            "prev_daily": 20.14,
+            "curr_daily": 19.0,
+            "rate_pct": -5.7,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 234,
+            "curr": 239,
+            "delta": 5,
+            "prev_daily": 33.43,
+            "curr_daily": 34.14,
+            "rate_pct": 2.1,
+            "r3": false
+          },
+          "결제": {
+            "prev": 78,
+            "curr": 77,
+            "delta": -1,
+            "prev_daily": 11.14,
+            "curr_daily": 11.0,
+            "rate_pct": -1.3,
+            "r3": false
+          },
+          "기타": {
+            "prev": 77,
+            "curr": 71,
+            "delta": -6,
+            "prev_daily": 11.0,
+            "curr_daily": 10.14,
+            "rate_pct": -7.8,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W16",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W18": {
+      "week_key": "2026-W18",
+      "period_start": "2026-04-27",
+      "period_end": "2026-05-03",
+      "days": 7,
+      "row_count": 714,
+      "kpi": {
+        "total": 714,
+        "completed": 597,
+        "in_progress": 85,
+        "on_hold": 32,
+        "completion_rate": 83.6,
+        "satisfaction_count": 421,
+        "avg_satisfaction": 2.96
+      },
+      "by_type": {
+        "배송": 34,
+        "교환·반품": 161,
+        "환불": 133,
+        "상품 문의": 236,
+        "결제": 79,
+        "기타": 71
+      },
+      "by_channel": {
+        "채팅": 301,
+        "전화": 215,
+        "게시판": 117,
+        "이메일": 81
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 98
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 63
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 61
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 55
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 51
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 1,
+        "무선 이어폰 T5": 3,
+        "전기포트 K1": 3
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W17",
+        "by_type": {
+          "배송": {
+            "prev": 33,
+            "curr": 34,
+            "delta": 1,
+            "prev_daily": 4.71,
+            "curr_daily": 4.86,
+            "rate_pct": 3.0,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 159,
+            "curr": 161,
+            "delta": 2,
+            "prev_daily": 22.71,
+            "curr_daily": 23.0,
+            "rate_pct": 1.3,
+            "r3": false
+          },
+          "환불": {
+            "prev": 133,
+            "curr": 133,
+            "delta": 0,
+            "prev_daily": 19.0,
+            "curr_daily": 19.0,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 239,
+            "curr": 236,
+            "delta": -3,
+            "prev_daily": 34.14,
+            "curr_daily": 33.71,
+            "rate_pct": -1.3,
+            "r3": false
+          },
+          "결제": {
+            "prev": 77,
+            "curr": 79,
+            "delta": 2,
+            "prev_daily": 11.0,
+            "curr_daily": 11.29,
+            "rate_pct": 2.6,
+            "r3": false
+          },
+          "기타": {
+            "prev": 71,
+            "curr": 71,
+            "delta": 0,
+            "prev_daily": 10.14,
+            "curr_daily": 10.14,
+            "rate_pct": 0.0,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W17",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W19": {
+      "week_key": "2026-W19",
+      "period_start": "2026-05-04",
+      "period_end": "2026-05-10",
+      "days": 7,
+      "row_count": 742,
+      "kpi": {
+        "total": 742,
+        "completed": 628,
+        "in_progress": 70,
+        "on_hold": 44,
+        "completion_rate": 84.6,
+        "satisfaction_count": 447,
+        "avg_satisfaction": 2.92
+      },
+      "by_type": {
+        "배송": 38,
+        "교환·반품": 170,
+        "환불": 143,
+        "상품 문의": 229,
+        "결제": 85,
+        "기타": 77
+      },
+      "by_channel": {
+        "채팅": 278,
+        "전화": 216,
+        "게시판": 147,
+        "이메일": 101
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 111
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 67
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 64
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 56
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 49
+        }
+      ],
+      "defects_by_product": {
+        "기계식 키보드 K8": 2,
+        "무선 충전기 C5": 3,
+        "보조배터리 P10": 1,
+        "스마트워치 W3": 3
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W18",
+        "by_type": {
+          "배송": {
+            "prev": 34,
+            "curr": 38,
+            "delta": 4,
+            "prev_daily": 4.86,
+            "curr_daily": 5.43,
+            "rate_pct": 11.8,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 161,
+            "curr": 170,
+            "delta": 9,
+            "prev_daily": 23.0,
+            "curr_daily": 24.29,
+            "rate_pct": 5.6,
+            "r3": false
+          },
+          "환불": {
+            "prev": 133,
+            "curr": 143,
+            "delta": 10,
+            "prev_daily": 19.0,
+            "curr_daily": 20.43,
+            "rate_pct": 7.5,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 236,
+            "curr": 229,
+            "delta": -7,
+            "prev_daily": 33.71,
+            "curr_daily": 32.71,
+            "rate_pct": -3.0,
+            "r3": false
+          },
+          "결제": {
+            "prev": 79,
+            "curr": 85,
+            "delta": 6,
+            "prev_daily": 11.29,
+            "curr_daily": 12.14,
+            "rate_pct": 7.6,
+            "r3": false
+          },
+          "기타": {
+            "prev": 71,
+            "curr": 77,
+            "delta": 6,
+            "prev_daily": 10.14,
+            "curr_daily": 11.0,
+            "rate_pct": 8.5,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W18",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W20": {
+      "week_key": "2026-W20",
+      "period_start": "2026-05-11",
+      "period_end": "2026-05-17",
+      "days": 7,
+      "row_count": 730,
+      "kpi": {
+        "total": 730,
+        "completed": 619,
+        "in_progress": 70,
+        "on_hold": 41,
+        "completion_rate": 84.8,
+        "satisfaction_count": 422,
+        "avg_satisfaction": 3.01
+      },
+      "by_type": {
+        "배송": 37,
+        "교환·반품": 165,
+        "환불": 152,
+        "상품 문의": 186,
+        "결제": 121,
+        "기타": 69
+      },
+      "by_channel": {
+        "채팅": 281,
+        "전화": 224,
+        "게시판": 139,
+        "이메일": 86
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 113
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 61
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 56
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 53
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 50
+        }
+      ],
+      "defects_by_product": {
+        "기계식 키보드 K8": 3,
+        "무선 이어폰 T5": 3,
+        "스마트워치 W3": 1,
+        "전기포트 K1": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W19",
+        "by_type": {
+          "배송": {
+            "prev": 38,
+            "curr": 37,
+            "delta": -1,
+            "prev_daily": 5.43,
+            "curr_daily": 5.29,
+            "rate_pct": -2.6,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 170,
+            "curr": 165,
+            "delta": -5,
+            "prev_daily": 24.29,
+            "curr_daily": 23.57,
+            "rate_pct": -2.9,
+            "r3": false
+          },
+          "환불": {
+            "prev": 143,
+            "curr": 152,
+            "delta": 9,
+            "prev_daily": 20.43,
+            "curr_daily": 21.71,
+            "rate_pct": 6.3,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 229,
+            "curr": 186,
+            "delta": -43,
+            "prev_daily": 32.71,
+            "curr_daily": 26.57,
+            "rate_pct": -18.8,
+            "r3": false
+          },
+          "결제": {
+            "prev": 85,
+            "curr": 121,
+            "delta": 36,
+            "prev_daily": 12.14,
+            "curr_daily": 17.29,
+            "rate_pct": 42.4,
+            "r3": true
+          },
+          "기타": {
+            "prev": 77,
+            "curr": 69,
+            "delta": -8,
+            "prev_daily": 11.0,
+            "curr_daily": 9.86,
+            "rate_pct": -10.4,
+            "r3": false
+          }
+        },
+        "r3_types": [
+          "결제"
+        ]
+      },
+      "expected": {
+        "compare_week": "2026-W19",
+        "review_reasons": [
+          "R3"
+        ],
+        "track": "REVIEW",
+        "issues": 1,
+        "r2_products": [],
+        "r3_types": [
+          "결제"
+        ]
+      }
+    },
+    "2026-W21": {
+      "week_key": "2026-W21",
+      "period_start": "2026-05-18",
+      "period_end": "2026-05-24",
+      "days": 7,
+      "row_count": 702,
+      "kpi": {
+        "total": 702,
+        "completed": 607,
+        "in_progress": 63,
+        "on_hold": 32,
+        "completion_rate": 86.5,
+        "satisfaction_count": 411,
+        "avg_satisfaction": 3.11
+      },
+      "by_type": {
+        "배송": 32,
+        "교환·반품": 156,
+        "환불": 161,
+        "상품 문의": 211,
+        "결제": 78,
+        "기타": 64
+      },
+      "by_channel": {
+        "채팅": 284,
+        "전화": 204,
+        "게시판": 141,
+        "이메일": 73
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 104
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 67
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 60
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 53
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 50
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 1,
+        "보조배터리 P10": 1,
+        "스마트워치 W3": 2,
+        "전기포트 K1": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W20",
+        "by_type": {
+          "배송": {
+            "prev": 37,
+            "curr": 32,
+            "delta": -5,
+            "prev_daily": 5.29,
+            "curr_daily": 4.57,
+            "rate_pct": -13.5,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 165,
+            "curr": 156,
+            "delta": -9,
+            "prev_daily": 23.57,
+            "curr_daily": 22.29,
+            "rate_pct": -5.5,
+            "r3": false
+          },
+          "환불": {
+            "prev": 152,
+            "curr": 161,
+            "delta": 9,
+            "prev_daily": 21.71,
+            "curr_daily": 23.0,
+            "rate_pct": 5.9,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 186,
+            "curr": 211,
+            "delta": 25,
+            "prev_daily": 26.57,
+            "curr_daily": 30.14,
+            "rate_pct": 13.4,
+            "r3": false
+          },
+          "결제": {
+            "prev": 121,
+            "curr": 78,
+            "delta": -43,
+            "prev_daily": 17.29,
+            "curr_daily": 11.14,
+            "rate_pct": -35.5,
+            "r3": false
+          },
+          "기타": {
+            "prev": 69,
+            "curr": 64,
+            "delta": -5,
+            "prev_daily": 9.86,
+            "curr_daily": 9.14,
+            "rate_pct": -7.2,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W20",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W22": {
+      "week_key": "2026-W22",
+      "period_start": "2026-05-25",
+      "period_end": "2026-05-31",
+      "days": 7,
+      "row_count": 726,
+      "kpi": {
+        "total": 726,
+        "completed": 627,
+        "in_progress": 63,
+        "on_hold": 36,
+        "completion_rate": 86.4,
+        "satisfaction_count": 442,
+        "avg_satisfaction": 3.03
+      },
+      "by_type": {
+        "배송": 34,
+        "교환·반품": 161,
+        "환불": 179,
+        "상품 문의": 213,
+        "결제": 74,
+        "기타": 65
+      },
+      "by_channel": {
+        "채팅": 292,
+        "전화": 226,
+        "게시판": 117,
+        "이메일": 91
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 101
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 70
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 63
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 58
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 54
+        }
+      ],
+      "defects_by_product": {
+        "무선 충전기 C5": 1,
+        "보조배터리 P10": 3
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W21",
+        "by_type": {
+          "배송": {
+            "prev": 32,
+            "curr": 34,
+            "delta": 2,
+            "prev_daily": 4.57,
+            "curr_daily": 4.86,
+            "rate_pct": 6.3,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 156,
+            "curr": 161,
+            "delta": 5,
+            "prev_daily": 22.29,
+            "curr_daily": 23.0,
+            "rate_pct": 3.2,
+            "r3": false
+          },
+          "환불": {
+            "prev": 161,
+            "curr": 179,
+            "delta": 18,
+            "prev_daily": 23.0,
+            "curr_daily": 25.57,
+            "rate_pct": 11.2,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 211,
+            "curr": 213,
+            "delta": 2,
+            "prev_daily": 30.14,
+            "curr_daily": 30.43,
+            "rate_pct": 0.9,
+            "r3": false
+          },
+          "결제": {
+            "prev": 78,
+            "curr": 74,
+            "delta": -4,
+            "prev_daily": 11.14,
+            "curr_daily": 10.57,
+            "rate_pct": -5.1,
+            "r3": false
+          },
+          "기타": {
+            "prev": 64,
+            "curr": 65,
+            "delta": 1,
+            "prev_daily": 9.14,
+            "curr_daily": 9.29,
+            "rate_pct": 1.6,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W21",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W23": {
+      "week_key": "2026-W23",
+      "period_start": "2026-06-01",
+      "period_end": "2026-06-07",
+      "days": 7,
+      "row_count": 753,
+      "kpi": {
+        "total": 753,
+        "completed": 637,
+        "in_progress": 68,
+        "on_hold": 48,
+        "completion_rate": 84.6,
+        "satisfaction_count": 449,
+        "avg_satisfaction": 2.86
+      },
+      "by_type": {
+        "배송": 36,
+        "교환·반품": 164,
+        "환불": 197,
+        "상품 문의": 219,
+        "결제": 73,
+        "기타": 64
+      },
+      "by_channel": {
+        "채팅": 320,
+        "전화": 231,
+        "게시판": 120,
+        "이메일": 82
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 92
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 70
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 68
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 59
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 53
+        }
+      ],
+      "defects_by_product": {
+        "기계식 키보드 K8": 2,
+        "무선 이어폰 T5": 2,
+        "전기포트 K1": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W22",
+        "by_type": {
+          "배송": {
+            "prev": 34,
+            "curr": 36,
+            "delta": 2,
+            "prev_daily": 4.86,
+            "curr_daily": 5.14,
+            "rate_pct": 5.9,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 161,
+            "curr": 164,
+            "delta": 3,
+            "prev_daily": 23.0,
+            "curr_daily": 23.43,
+            "rate_pct": 1.9,
+            "r3": false
+          },
+          "환불": {
+            "prev": 179,
+            "curr": 197,
+            "delta": 18,
+            "prev_daily": 25.57,
+            "curr_daily": 28.14,
+            "rate_pct": 10.1,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 213,
+            "curr": 219,
+            "delta": 6,
+            "prev_daily": 30.43,
+            "curr_daily": 31.29,
+            "rate_pct": 2.8,
+            "r3": false
+          },
+          "결제": {
+            "prev": 74,
+            "curr": 73,
+            "delta": -1,
+            "prev_daily": 10.57,
+            "curr_daily": 10.43,
+            "rate_pct": -1.4,
+            "r3": false
+          },
+          "기타": {
+            "prev": 65,
+            "curr": 64,
+            "delta": -1,
+            "prev_daily": 9.29,
+            "curr_daily": 9.14,
+            "rate_pct": -1.5,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W22",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W24": {
+      "week_key": "2026-W24",
+      "period_start": "2026-06-08",
+      "period_end": "2026-06-14",
+      "days": 7,
+      "row_count": 741,
+      "kpi": {
+        "total": 741,
+        "completed": 641,
+        "in_progress": 73,
+        "on_hold": 27,
+        "completion_rate": 86.5,
+        "satisfaction_count": 411,
+        "avg_satisfaction": 2.94
+      },
+      "by_type": {
+        "배송": 38,
+        "교환·반품": 162,
+        "환불": 212,
+        "상품 문의": 197,
+        "결제": 72,
+        "기타": 60
+      },
+      "by_channel": {
+        "채팅": 302,
+        "전화": 232,
+        "게시판": 128,
+        "이메일": 79
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 89
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 75
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 73
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 58
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 57
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 1,
+        "블루투스 스피커 S2": 1,
+        "스마트워치 W3": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W23",
+        "by_type": {
+          "배송": {
+            "prev": 36,
+            "curr": 38,
+            "delta": 2,
+            "prev_daily": 5.14,
+            "curr_daily": 5.43,
+            "rate_pct": 5.6,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 164,
+            "curr": 162,
+            "delta": -2,
+            "prev_daily": 23.43,
+            "curr_daily": 23.14,
+            "rate_pct": -1.2,
+            "r3": false
+          },
+          "환불": {
+            "prev": 197,
+            "curr": 212,
+            "delta": 15,
+            "prev_daily": 28.14,
+            "curr_daily": 30.29,
+            "rate_pct": 7.6,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 219,
+            "curr": 197,
+            "delta": -22,
+            "prev_daily": 31.29,
+            "curr_daily": 28.14,
+            "rate_pct": -10.0,
+            "r3": false
+          },
+          "결제": {
+            "prev": 73,
+            "curr": 72,
+            "delta": -1,
+            "prev_daily": 10.43,
+            "curr_daily": 10.29,
+            "rate_pct": -1.4,
+            "r3": false
+          },
+          "기타": {
+            "prev": 64,
+            "curr": 60,
+            "delta": -4,
+            "prev_daily": 9.14,
+            "curr_daily": 8.57,
+            "rate_pct": -6.3,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W23",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W25": {
+      "week_key": "2026-W25",
+      "period_start": "2026-06-15",
+      "period_end": "2026-06-21",
+      "days": 7,
+      "row_count": 710,
+      "kpi": {
+        "total": 710,
+        "completed": 597,
+        "in_progress": 78,
+        "on_hold": 35,
+        "completion_rate": 84.1,
+        "satisfaction_count": 402,
+        "avg_satisfaction": 3.02
+      },
+      "by_type": {
+        "배송": 38,
+        "교환·반품": 155,
+        "환불": 211,
+        "상품 문의": 182,
+        "결제": 69,
+        "기타": 55
+      },
+      "by_channel": {
+        "채팅": 278,
+        "전화": 214,
+        "게시판": 138,
+        "이메일": 80
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 99
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 69
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 63
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 51
+        },
+        {
+          "product": "게이밍 마우스 M2",
+          "count": 47
+        }
+      ],
+      "defects_by_product": {
+        "무선 충전기 C5": 1,
+        "블루투스 스피커 S2": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W24",
+        "by_type": {
+          "배송": {
+            "prev": 38,
+            "curr": 38,
+            "delta": 0,
+            "prev_daily": 5.43,
+            "curr_daily": 5.43,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 162,
+            "curr": 155,
+            "delta": -7,
+            "prev_daily": 23.14,
+            "curr_daily": 22.14,
+            "rate_pct": -4.3,
+            "r3": false
+          },
+          "환불": {
+            "prev": 212,
+            "curr": 211,
+            "delta": -1,
+            "prev_daily": 30.29,
+            "curr_daily": 30.14,
+            "rate_pct": -0.5,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 197,
+            "curr": 182,
+            "delta": -15,
+            "prev_daily": 28.14,
+            "curr_daily": 26.0,
+            "rate_pct": -7.6,
+            "r3": false
+          },
+          "결제": {
+            "prev": 72,
+            "curr": 69,
+            "delta": -3,
+            "prev_daily": 10.29,
+            "curr_daily": 9.86,
+            "rate_pct": -4.2,
+            "r3": false
+          },
+          "기타": {
+            "prev": 60,
+            "curr": 55,
+            "delta": -5,
+            "prev_daily": 8.57,
+            "curr_daily": 7.86,
+            "rate_pct": -8.3,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W24",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W26": {
+      "week_key": "2026-W26",
+      "period_start": "2026-06-22",
+      "period_end": "2026-06-28",
+      "days": 7,
+      "row_count": 742,
+      "kpi": {
+        "total": 742,
+        "completed": 649,
+        "in_progress": 60,
+        "on_hold": 33,
+        "completion_rate": 87.5,
+        "satisfaction_count": 458,
+        "avg_satisfaction": 2.95
+      },
+      "by_type": {
+        "배송": 40,
+        "교환·반품": 163,
+        "환불": 240,
+        "상품 문의": 173,
+        "결제": 70,
+        "기타": 56
+      },
+      "by_channel": {
+        "채팅": 284,
+        "전화": 221,
+        "게시판": 150,
+        "이메일": 87
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 94
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 75
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 69
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 63
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 58
+        }
+      ],
+      "defects_by_product": {
+        "블루투스 스피커 S2": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W25",
+        "by_type": {
+          "배송": {
+            "prev": 38,
+            "curr": 40,
+            "delta": 2,
+            "prev_daily": 5.43,
+            "curr_daily": 5.71,
+            "rate_pct": 5.3,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 155,
+            "curr": 163,
+            "delta": 8,
+            "prev_daily": 22.14,
+            "curr_daily": 23.29,
+            "rate_pct": 5.2,
+            "r3": false
+          },
+          "환불": {
+            "prev": 211,
+            "curr": 240,
+            "delta": 29,
+            "prev_daily": 30.14,
+            "curr_daily": 34.29,
+            "rate_pct": 13.7,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 182,
+            "curr": 173,
+            "delta": -9,
+            "prev_daily": 26.0,
+            "curr_daily": 24.71,
+            "rate_pct": -4.9,
+            "r3": false
+          },
+          "결제": {
+            "prev": 69,
+            "curr": 70,
+            "delta": 1,
+            "prev_daily": 9.86,
+            "curr_daily": 10.0,
+            "rate_pct": 1.4,
+            "r3": false
+          },
+          "기타": {
+            "prev": 55,
+            "curr": 56,
+            "delta": 1,
+            "prev_daily": 7.86,
+            "curr_daily": 8.0,
+            "rate_pct": 1.8,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W25",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W27": {
+      "week_key": "2026-W27",
+      "period_start": "2026-06-29",
+      "period_end": "2026-07-05",
+      "days": 7,
+      "row_count": 775,
+      "kpi": {
+        "total": 775,
+        "completed": 654,
+        "in_progress": 88,
+        "on_hold": 33,
+        "completion_rate": 84.4,
+        "satisfaction_count": 451,
+        "avg_satisfaction": 3.02
+      },
+      "by_type": {
+        "배송": 39,
+        "교환·반품": 169,
+        "환불": 250,
+        "상품 문의": 179,
+        "결제": 76,
+        "기타": 62
+      },
+      "by_channel": {
+        "채팅": 305,
+        "전화": 236,
+        "게시판": 138,
+        "이메일": 96
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 117
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 72
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 65
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 60
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 57
+        }
+      ],
+      "defects_by_product": {
+        "기계식 키보드 K8": 3,
+        "무선 이어폰 T5": 2,
+        "블루투스 스피커 S2": 2,
+        "전기포트 K1": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W26",
+        "by_type": {
+          "배송": {
+            "prev": 40,
+            "curr": 39,
+            "delta": -1,
+            "prev_daily": 5.71,
+            "curr_daily": 5.57,
+            "rate_pct": -2.5,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 163,
+            "curr": 169,
+            "delta": 6,
+            "prev_daily": 23.29,
+            "curr_daily": 24.14,
+            "rate_pct": 3.7,
+            "r3": false
+          },
+          "환불": {
+            "prev": 240,
+            "curr": 250,
+            "delta": 10,
+            "prev_daily": 34.29,
+            "curr_daily": 35.71,
+            "rate_pct": 4.2,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 173,
+            "curr": 179,
+            "delta": 6,
+            "prev_daily": 24.71,
+            "curr_daily": 25.57,
+            "rate_pct": 3.5,
+            "r3": false
+          },
+          "결제": {
+            "prev": 70,
+            "curr": 76,
+            "delta": 6,
+            "prev_daily": 10.0,
+            "curr_daily": 10.86,
+            "rate_pct": 8.6,
+            "r3": false
+          },
+          "기타": {
+            "prev": 56,
+            "curr": 62,
+            "delta": 6,
+            "prev_daily": 8.0,
+            "curr_daily": 8.86,
+            "rate_pct": 10.7,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W26",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W28": {
+      "week_key": "2026-W28",
+      "period_start": "2026-07-06",
+      "period_end": "2026-07-12",
+      "days": 7,
+      "row_count": 809,
+      "kpi": {
+        "total": 809,
+        "completed": 684,
+        "in_progress": 82,
+        "on_hold": 43,
+        "completion_rate": 84.5,
+        "satisfaction_count": 483,
+        "avg_satisfaction": 3.11
+      },
+      "by_type": {
+        "배송": 41,
+        "교환·반품": 173,
+        "환불": 259,
+        "상품 문의": 196,
+        "결제": 79,
+        "기타": 61
+      },
+      "by_channel": {
+        "채팅": 322,
+        "전화": 240,
+        "게시판": 153,
+        "이메일": 94
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 101
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 80
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 67
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 64
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 62
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 3,
+        "무선 충전기 C5": 2,
+        "전기포트 K1": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W27",
+        "by_type": {
+          "배송": {
+            "prev": 39,
+            "curr": 41,
+            "delta": 2,
+            "prev_daily": 5.57,
+            "curr_daily": 5.86,
+            "rate_pct": 5.1,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 169,
+            "curr": 173,
+            "delta": 4,
+            "prev_daily": 24.14,
+            "curr_daily": 24.71,
+            "rate_pct": 2.4,
+            "r3": false
+          },
+          "환불": {
+            "prev": 250,
+            "curr": 259,
+            "delta": 9,
+            "prev_daily": 35.71,
+            "curr_daily": 37.0,
+            "rate_pct": 3.6,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 179,
+            "curr": 196,
+            "delta": 17,
+            "prev_daily": 25.57,
+            "curr_daily": 28.0,
+            "rate_pct": 9.5,
+            "r3": false
+          },
+          "결제": {
+            "prev": 76,
+            "curr": 79,
+            "delta": 3,
+            "prev_daily": 10.86,
+            "curr_daily": 11.29,
+            "rate_pct": 3.9,
+            "r3": false
+          },
+          "기타": {
+            "prev": 62,
+            "curr": 61,
+            "delta": -1,
+            "prev_daily": 8.86,
+            "curr_daily": 8.71,
+            "rate_pct": -1.6,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W27",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W29": {
+      "week_key": "2026-W29",
+      "period_start": "2026-07-13",
+      "period_end": "2026-07-19",
+      "days": 7,
+      "row_count": 796,
+      "kpi": {
+        "total": 796,
+        "completed": 676,
+        "in_progress": 79,
+        "on_hold": 41,
+        "completion_rate": 84.9,
+        "satisfaction_count": 466,
+        "avg_satisfaction": 2.95
+      },
+      "by_type": {
+        "배송": 37,
+        "교환·반품": 173,
+        "환불": 255,
+        "상품 문의": 193,
+        "결제": 77,
+        "기타": 61
+      },
+      "by_channel": {
+        "채팅": 315,
+        "전화": 252,
+        "게시판": 139,
+        "이메일": 90
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 108
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 79
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 72
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 64
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 61
+        }
+      ],
+      "defects_by_product": {
+        "무선 충전기 C5": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W28",
+        "by_type": {
+          "배송": {
+            "prev": 41,
+            "curr": 37,
+            "delta": -4,
+            "prev_daily": 5.86,
+            "curr_daily": 5.29,
+            "rate_pct": -9.8,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 173,
+            "curr": 173,
+            "delta": 0,
+            "prev_daily": 24.71,
+            "curr_daily": 24.71,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "환불": {
+            "prev": 259,
+            "curr": 255,
+            "delta": -4,
+            "prev_daily": 37.0,
+            "curr_daily": 36.43,
+            "rate_pct": -1.5,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 196,
+            "curr": 193,
+            "delta": -3,
+            "prev_daily": 28.0,
+            "curr_daily": 27.57,
+            "rate_pct": -1.5,
+            "r3": false
+          },
+          "결제": {
+            "prev": 79,
+            "curr": 77,
+            "delta": -2,
+            "prev_daily": 11.29,
+            "curr_daily": 11.0,
+            "rate_pct": -2.5,
+            "r3": false
+          },
+          "기타": {
+            "prev": 61,
+            "curr": 61,
+            "delta": 0,
+            "prev_daily": 8.71,
+            "curr_daily": 8.71,
+            "rate_pct": 0.0,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W28",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W30": {
+      "week_key": "2026-W30",
+      "period_start": "2026-07-20",
+      "period_end": "2026-07-26",
+      "days": 7,
+      "row_count": 803,
+      "kpi": {
+        "total": 803,
+        "completed": 692,
+        "in_progress": 87,
+        "on_hold": 24,
+        "completion_rate": 86.2,
+        "satisfaction_count": 500,
+        "avg_satisfaction": 2.98
+      },
+      "by_type": {
+        "배송": 55,
+        "교환·반품": 174,
+        "환불": 253,
+        "상품 문의": 185,
+        "결제": 76,
+        "기타": 60
+      },
+      "by_channel": {
+        "채팅": 327,
+        "전화": 236,
+        "게시판": 149,
+        "이메일": 91
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 97
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 84
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 77
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 62
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 54
+        }
+      ],
+      "defects_by_product": {
+        "무선 이어폰 T5": 2,
+        "보조배터리 P10": 1,
+        "전기포트 K1": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W29",
+        "by_type": {
+          "배송": {
+            "prev": 37,
+            "curr": 55,
+            "delta": 18,
+            "prev_daily": 5.29,
+            "curr_daily": 7.86,
+            "rate_pct": 48.6,
+            "r3": true
+          },
+          "교환·반품": {
+            "prev": 173,
+            "curr": 174,
+            "delta": 1,
+            "prev_daily": 24.71,
+            "curr_daily": 24.86,
+            "rate_pct": 0.6,
+            "r3": false
+          },
+          "환불": {
+            "prev": 255,
+            "curr": 253,
+            "delta": -2,
+            "prev_daily": 36.43,
+            "curr_daily": 36.14,
+            "rate_pct": -0.8,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 193,
+            "curr": 185,
+            "delta": -8,
+            "prev_daily": 27.57,
+            "curr_daily": 26.43,
+            "rate_pct": -4.1,
+            "r3": false
+          },
+          "결제": {
+            "prev": 77,
+            "curr": 76,
+            "delta": -1,
+            "prev_daily": 11.0,
+            "curr_daily": 10.86,
+            "rate_pct": -1.3,
+            "r3": false
+          },
+          "기타": {
+            "prev": 61,
+            "curr": 60,
+            "delta": -1,
+            "prev_daily": 8.71,
+            "curr_daily": 8.57,
+            "rate_pct": -1.6,
+            "r3": false
+          }
+        },
+        "r3_types": [
+          "배송"
+        ]
+      },
+      "expected": {
+        "compare_week": "2026-W29",
+        "review_reasons": [
+          "R3"
+        ],
+        "track": "REVIEW",
+        "issues": 1,
+        "r2_products": [],
+        "r3_types": [
+          "배송"
+        ]
+      }
+    },
+    "2026-W31": {
+      "week_key": "2026-W31",
+      "period_start": "2026-07-27",
+      "period_end": "2026-08-02",
+      "days": 7,
+      "row_count": 764,
+      "kpi": {
+        "total": 764,
+        "completed": 656,
+        "in_progress": 72,
+        "on_hold": 36,
+        "completion_rate": 85.9,
+        "satisfaction_count": 462,
+        "avg_satisfaction": 3.04
+      },
+      "by_type": {
+        "배송": 41,
+        "교환·반품": 166,
+        "환불": 223,
+        "상품 문의": 202,
+        "결제": 72,
+        "기타": 60
+      },
+      "by_channel": {
+        "채팅": 313,
+        "전화": 232,
+        "게시판": 128,
+        "이메일": 91
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 100
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 68
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 64
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 59
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 56
+        }
+      ],
+      "defects_by_product": {
+        "기계식 키보드 K8": 3,
+        "스마트워치 W3": 1,
+        "전기포트 K1": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W30",
+        "by_type": {
+          "배송": {
+            "prev": 55,
+            "curr": 41,
+            "delta": -14,
+            "prev_daily": 7.86,
+            "curr_daily": 5.86,
+            "rate_pct": -25.5,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 174,
+            "curr": 166,
+            "delta": -8,
+            "prev_daily": 24.86,
+            "curr_daily": 23.71,
+            "rate_pct": -4.6,
+            "r3": false
+          },
+          "환불": {
+            "prev": 253,
+            "curr": 223,
+            "delta": -30,
+            "prev_daily": 36.14,
+            "curr_daily": 31.86,
+            "rate_pct": -11.9,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 185,
+            "curr": 202,
+            "delta": 17,
+            "prev_daily": 26.43,
+            "curr_daily": 28.86,
+            "rate_pct": 9.2,
+            "r3": false
+          },
+          "결제": {
+            "prev": 76,
+            "curr": 72,
+            "delta": -4,
+            "prev_daily": 10.86,
+            "curr_daily": 10.29,
+            "rate_pct": -5.3,
+            "r3": false
+          },
+          "기타": {
+            "prev": 60,
+            "curr": 60,
+            "delta": 0,
+            "prev_daily": 8.57,
+            "curr_daily": 8.57,
+            "rate_pct": 0.0,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W30",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W32": {
+      "week_key": "2026-W32",
+      "period_start": "2026-08-03",
+      "period_end": "2026-08-09",
+      "days": 7,
+      "row_count": 744,
+      "kpi": {
+        "total": 744,
+        "completed": 630,
+        "in_progress": 71,
+        "on_hold": 43,
+        "completion_rate": 84.7,
+        "satisfaction_count": 436,
+        "avg_satisfaction": 3.14
+      },
+      "by_type": {
+        "배송": 39,
+        "교환·반품": 163,
+        "환불": 202,
+        "상품 문의": 212,
+        "결제": 70,
+        "기타": 58
+      },
+      "by_channel": {
+        "채팅": 282,
+        "전화": 239,
+        "게시판": 135,
+        "이메일": 88
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 103
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 71
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 66
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 62
+        },
+        {
+          "product": "기계식 키보드 K8",
+          "count": 52
+        }
+      ],
+      "defects_by_product": {
+        "무선 이어폰 T5": 1,
+        "스마트워치 W3": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W31",
+        "by_type": {
+          "배송": {
+            "prev": 41,
+            "curr": 39,
+            "delta": -2,
+            "prev_daily": 5.86,
+            "curr_daily": 5.57,
+            "rate_pct": -4.9,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 166,
+            "curr": 163,
+            "delta": -3,
+            "prev_daily": 23.71,
+            "curr_daily": 23.29,
+            "rate_pct": -1.8,
+            "r3": false
+          },
+          "환불": {
+            "prev": 223,
+            "curr": 202,
+            "delta": -21,
+            "prev_daily": 31.86,
+            "curr_daily": 28.86,
+            "rate_pct": -9.4,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 202,
+            "curr": 212,
+            "delta": 10,
+            "prev_daily": 28.86,
+            "curr_daily": 30.29,
+            "rate_pct": 5.0,
+            "r3": false
+          },
+          "결제": {
+            "prev": 72,
+            "curr": 70,
+            "delta": -2,
+            "prev_daily": 10.29,
+            "curr_daily": 10.0,
+            "rate_pct": -2.8,
+            "r3": false
+          },
+          "기타": {
+            "prev": 60,
+            "curr": 58,
+            "delta": -2,
+            "prev_daily": 8.57,
+            "curr_daily": 8.29,
+            "rate_pct": -3.3,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W31",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W33": {
+      "week_key": "2026-W33",
+      "period_start": "2026-08-10",
+      "period_end": "2026-08-16",
+      "days": 7,
+      "row_count": 719,
+      "kpi": {
+        "total": 719,
+        "completed": 613,
+        "in_progress": 77,
+        "on_hold": 29,
+        "completion_rate": 85.3,
+        "satisfaction_count": 434,
+        "avg_satisfaction": 2.96
+      },
+      "by_type": {
+        "배송": 34,
+        "교환·반품": 156,
+        "환불": 180,
+        "상품 문의": 217,
+        "결제": 71,
+        "기타": 61
+      },
+      "by_channel": {
+        "채팅": 264,
+        "전화": 218,
+        "게시판": 132,
+        "이메일": 105
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 102
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 77
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 61
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 58
+        },
+        {
+          "product": "무선 충전기 C5",
+          "count": 56
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 1,
+        "무선 충전기 C5": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W32",
+        "by_type": {
+          "배송": {
+            "prev": 39,
+            "curr": 34,
+            "delta": -5,
+            "prev_daily": 5.57,
+            "curr_daily": 4.86,
+            "rate_pct": -12.8,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 163,
+            "curr": 156,
+            "delta": -7,
+            "prev_daily": 23.29,
+            "curr_daily": 22.29,
+            "rate_pct": -4.3,
+            "r3": false
+          },
+          "환불": {
+            "prev": 202,
+            "curr": 180,
+            "delta": -22,
+            "prev_daily": 28.86,
+            "curr_daily": 25.71,
+            "rate_pct": -10.9,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 212,
+            "curr": 217,
+            "delta": 5,
+            "prev_daily": 30.29,
+            "curr_daily": 31.0,
+            "rate_pct": 2.4,
+            "r3": false
+          },
+          "결제": {
+            "prev": 70,
+            "curr": 71,
+            "delta": 1,
+            "prev_daily": 10.0,
+            "curr_daily": 10.14,
+            "rate_pct": 1.4,
+            "r3": false
+          },
+          "기타": {
+            "prev": 58,
+            "curr": 61,
+            "delta": 3,
+            "prev_daily": 8.29,
+            "curr_daily": 8.71,
+            "rate_pct": 5.2,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W32",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W34": {
+      "week_key": "2026-W34",
+      "period_start": "2026-08-17",
+      "period_end": "2026-08-23",
+      "days": 7,
+      "row_count": 735,
+      "kpi": {
+        "total": 735,
+        "completed": 616,
+        "in_progress": 85,
+        "on_hold": 34,
+        "completion_rate": 83.8,
+        "satisfaction_count": 438,
+        "avg_satisfaction": 3.03
+      },
+      "by_type": {
+        "배송": 38,
+        "교환·반품": 164,
+        "환불": 173,
+        "상품 문의": 217,
+        "결제": 75,
+        "기타": 68
+      },
+      "by_channel": {
+        "채팅": 283,
+        "전화": 227,
+        "게시판": 146,
+        "이메일": 79
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 114
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 61
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 61
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 57
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 52
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 3,
+        "무선 이어폰 T5": 1,
+        "보조배터리 P10": 3,
+        "블루투스 스피커 S2": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W33",
+        "by_type": {
+          "배송": {
+            "prev": 34,
+            "curr": 38,
+            "delta": 4,
+            "prev_daily": 4.86,
+            "curr_daily": 5.43,
+            "rate_pct": 11.8,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 156,
+            "curr": 164,
+            "delta": 8,
+            "prev_daily": 22.29,
+            "curr_daily": 23.43,
+            "rate_pct": 5.1,
+            "r3": false
+          },
+          "환불": {
+            "prev": 180,
+            "curr": 173,
+            "delta": -7,
+            "prev_daily": 25.71,
+            "curr_daily": 24.71,
+            "rate_pct": -3.9,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 217,
+            "curr": 217,
+            "delta": 0,
+            "prev_daily": 31.0,
+            "curr_daily": 31.0,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "결제": {
+            "prev": 71,
+            "curr": 75,
+            "delta": 4,
+            "prev_daily": 10.14,
+            "curr_daily": 10.71,
+            "rate_pct": 5.6,
+            "r3": false
+          },
+          "기타": {
+            "prev": 61,
+            "curr": 68,
+            "delta": 7,
+            "prev_daily": 8.71,
+            "curr_daily": 9.71,
+            "rate_pct": 11.5,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W33",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W35": {
+      "week_key": "2026-W35",
+      "period_start": "2026-08-24",
+      "period_end": "2026-08-30",
+      "days": 7,
+      "row_count": 750,
+      "kpi": {
+        "total": 750,
+        "completed": 634,
+        "in_progress": 82,
+        "on_hold": 34,
+        "completion_rate": 84.5,
+        "satisfaction_count": 452,
+        "avg_satisfaction": 2.96
+      },
+      "by_type": {
+        "배송": 40,
+        "교환·반품": 166,
+        "환불": 167,
+        "상품 문의": 228,
+        "결제": 79,
+        "기타": 70
+      },
+      "by_channel": {
+        "채팅": 294,
+        "전화": 252,
+        "게시판": 119,
+        "이메일": 85
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 90
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 86
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 68
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 65
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 48
+        }
+      ],
+      "defects_by_product": {
+        "기계식 키보드 K8": 1,
+        "블루투스 스피커 S2": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W34",
+        "by_type": {
+          "배송": {
+            "prev": 38,
+            "curr": 40,
+            "delta": 2,
+            "prev_daily": 5.43,
+            "curr_daily": 5.71,
+            "rate_pct": 5.3,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 164,
+            "curr": 166,
+            "delta": 2,
+            "prev_daily": 23.43,
+            "curr_daily": 23.71,
+            "rate_pct": 1.2,
+            "r3": false
+          },
+          "환불": {
+            "prev": 173,
+            "curr": 167,
+            "delta": -6,
+            "prev_daily": 24.71,
+            "curr_daily": 23.86,
+            "rate_pct": -3.5,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 217,
+            "curr": 228,
+            "delta": 11,
+            "prev_daily": 31.0,
+            "curr_daily": 32.57,
+            "rate_pct": 5.1,
+            "r3": false
+          },
+          "결제": {
+            "prev": 75,
+            "curr": 79,
+            "delta": 4,
+            "prev_daily": 10.71,
+            "curr_daily": 11.29,
+            "rate_pct": 5.3,
+            "r3": false
+          },
+          "기타": {
+            "prev": 68,
+            "curr": 70,
+            "delta": 2,
+            "prev_daily": 9.71,
+            "curr_daily": 10.0,
+            "rate_pct": 2.9,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W34",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W36": {
+      "week_key": "2026-W36",
+      "period_start": "2026-08-31",
+      "period_end": "2026-09-06",
+      "days": 7,
+      "row_count": 772,
+      "kpi": {
+        "total": 772,
+        "completed": 656,
+        "in_progress": 79,
+        "on_hold": 37,
+        "completion_rate": 85.0,
+        "satisfaction_count": 470,
+        "avg_satisfaction": 2.91
+      },
+      "by_type": {
+        "배송": 40,
+        "교환·반품": 176,
+        "환불": 164,
+        "상품 문의": 239,
+        "결제": 79,
+        "기타": 74
+      },
+      "by_channel": {
+        "채팅": 338,
+        "전화": 217,
+        "게시판": 134,
+        "이메일": 83
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 112
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 85
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 70
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 57
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 53
+        }
+      ],
+      "defects_by_product": {
+        "보조배터리 P10": 1,
+        "블루투스 스피커 S2": 2,
+        "스마트워치 W3": 2,
+        "전기포트 K1": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W35",
+        "by_type": {
+          "배송": {
+            "prev": 40,
+            "curr": 40,
+            "delta": 0,
+            "prev_daily": 5.71,
+            "curr_daily": 5.71,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 166,
+            "curr": 176,
+            "delta": 10,
+            "prev_daily": 23.71,
+            "curr_daily": 25.14,
+            "rate_pct": 6.0,
+            "r3": false
+          },
+          "환불": {
+            "prev": 167,
+            "curr": 164,
+            "delta": -3,
+            "prev_daily": 23.86,
+            "curr_daily": 23.43,
+            "rate_pct": -1.8,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 228,
+            "curr": 239,
+            "delta": 11,
+            "prev_daily": 32.57,
+            "curr_daily": 34.14,
+            "rate_pct": 4.8,
+            "r3": false
+          },
+          "결제": {
+            "prev": 79,
+            "curr": 79,
+            "delta": 0,
+            "prev_daily": 11.29,
+            "curr_daily": 11.29,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "기타": {
+            "prev": 70,
+            "curr": 74,
+            "delta": 4,
+            "prev_daily": 10.0,
+            "curr_daily": 10.57,
+            "rate_pct": 5.7,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W35",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W37": {
+      "week_key": "2026-W37",
+      "period_start": "2026-09-07",
+      "period_end": "2026-09-13",
+      "days": 7,
+      "row_count": 787,
+      "kpi": {
+        "total": 787,
+        "completed": 681,
+        "in_progress": 64,
+        "on_hold": 42,
+        "completion_rate": 86.5,
+        "satisfaction_count": 466,
+        "avg_satisfaction": 3.08
+      },
+      "by_type": {
+        "배송": 41,
+        "교환·반품": 179,
+        "환불": 155,
+        "상품 문의": 248,
+        "결제": 87,
+        "기타": 77
+      },
+      "by_channel": {
+        "채팅": 321,
+        "전화": 223,
+        "게시판": 151,
+        "이메일": 92
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 105
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 73
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 67
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 64
+        },
+        {
+          "product": "무선 충전기 C5",
+          "count": 58
+        }
+      ],
+      "defects_by_product": {
+        "무선 이어폰 T5": 3,
+        "스마트워치 W3": 1,
+        "전기포트 K1": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W36",
+        "by_type": {
+          "배송": {
+            "prev": 40,
+            "curr": 41,
+            "delta": 1,
+            "prev_daily": 5.71,
+            "curr_daily": 5.86,
+            "rate_pct": 2.5,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 176,
+            "curr": 179,
+            "delta": 3,
+            "prev_daily": 25.14,
+            "curr_daily": 25.57,
+            "rate_pct": 1.7,
+            "r3": false
+          },
+          "환불": {
+            "prev": 164,
+            "curr": 155,
+            "delta": -9,
+            "prev_daily": 23.43,
+            "curr_daily": 22.14,
+            "rate_pct": -5.5,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 239,
+            "curr": 248,
+            "delta": 9,
+            "prev_daily": 34.14,
+            "curr_daily": 35.43,
+            "rate_pct": 3.8,
+            "r3": false
+          },
+          "결제": {
+            "prev": 79,
+            "curr": 87,
+            "delta": 8,
+            "prev_daily": 11.29,
+            "curr_daily": 12.43,
+            "rate_pct": 10.1,
+            "r3": false
+          },
+          "기타": {
+            "prev": 74,
+            "curr": 77,
+            "delta": 3,
+            "prev_daily": 10.57,
+            "curr_daily": 11.0,
+            "rate_pct": 4.1,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W36",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W38": {
+      "week_key": "2026-W38",
+      "period_start": "2026-09-14",
+      "period_end": "2026-09-20",
+      "days": 7,
+      "row_count": 779,
+      "kpi": {
+        "total": 779,
+        "completed": 646,
+        "in_progress": 100,
+        "on_hold": 33,
+        "completion_rate": 82.9,
+        "satisfaction_count": 458,
+        "avg_satisfaction": 2.97
+      },
+      "by_type": {
+        "배송": 36,
+        "교환·반품": 176,
+        "환불": 144,
+        "상품 문의": 260,
+        "결제": 86,
+        "기타": 77
+      },
+      "by_channel": {
+        "채팅": 319,
+        "전화": 233,
+        "게시판": 125,
+        "이메일": 102
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 92
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 70
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 66
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 60
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 53
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 3,
+        "보조배터리 P10": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W37",
+        "by_type": {
+          "배송": {
+            "prev": 41,
+            "curr": 36,
+            "delta": -5,
+            "prev_daily": 5.86,
+            "curr_daily": 5.14,
+            "rate_pct": -12.2,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 179,
+            "curr": 176,
+            "delta": -3,
+            "prev_daily": 25.57,
+            "curr_daily": 25.14,
+            "rate_pct": -1.7,
+            "r3": false
+          },
+          "환불": {
+            "prev": 155,
+            "curr": 144,
+            "delta": -11,
+            "prev_daily": 22.14,
+            "curr_daily": 20.57,
+            "rate_pct": -7.1,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 248,
+            "curr": 260,
+            "delta": 12,
+            "prev_daily": 35.43,
+            "curr_daily": 37.14,
+            "rate_pct": 4.8,
+            "r3": false
+          },
+          "결제": {
+            "prev": 87,
+            "curr": 86,
+            "delta": -1,
+            "prev_daily": 12.43,
+            "curr_daily": 12.29,
+            "rate_pct": -1.1,
+            "r3": false
+          },
+          "기타": {
+            "prev": 77,
+            "curr": 77,
+            "delta": 0,
+            "prev_daily": 11.0,
+            "curr_daily": 11.0,
+            "rate_pct": 0.0,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W37",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W39": {
+      "week_key": "2026-W39",
+      "period_start": "2026-09-21",
+      "period_end": "2026-09-27",
+      "days": 7,
+      "row_count": 810,
+      "kpi": {
+        "total": 810,
+        "completed": 686,
+        "in_progress": 92,
+        "on_hold": 32,
+        "completion_rate": 84.7,
+        "satisfaction_count": 485,
+        "avg_satisfaction": 3.03
+      },
+      "by_type": {
+        "배송": 39,
+        "교환·반품": 184,
+        "환불": 154,
+        "상품 문의": 265,
+        "결제": 87,
+        "기타": 81
+      },
+      "by_channel": {
+        "채팅": 331,
+        "전화": 251,
+        "게시판": 144,
+        "이메일": 84
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 114
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 70
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 68
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 67
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 57
+        }
+      ],
+      "defects_by_product": {
+        "기계식 키보드 K8": 3,
+        "무선 이어폰 T5": 1,
+        "무선 충전기 C5": 1,
+        "보조배터리 P10": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W38",
+        "by_type": {
+          "배송": {
+            "prev": 36,
+            "curr": 39,
+            "delta": 3,
+            "prev_daily": 5.14,
+            "curr_daily": 5.57,
+            "rate_pct": 8.3,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 176,
+            "curr": 184,
+            "delta": 8,
+            "prev_daily": 25.14,
+            "curr_daily": 26.29,
+            "rate_pct": 4.5,
+            "r3": false
+          },
+          "환불": {
+            "prev": 144,
+            "curr": 154,
+            "delta": 10,
+            "prev_daily": 20.57,
+            "curr_daily": 22.0,
+            "rate_pct": 6.9,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 260,
+            "curr": 265,
+            "delta": 5,
+            "prev_daily": 37.14,
+            "curr_daily": 37.86,
+            "rate_pct": 1.9,
+            "r3": false
+          },
+          "결제": {
+            "prev": 86,
+            "curr": 87,
+            "delta": 1,
+            "prev_daily": 12.29,
+            "curr_daily": 12.43,
+            "rate_pct": 1.2,
+            "r3": false
+          },
+          "기타": {
+            "prev": 77,
+            "curr": 81,
+            "delta": 4,
+            "prev_daily": 11.0,
+            "curr_daily": 11.57,
+            "rate_pct": 5.2,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W38",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W40": {
+      "week_key": "2026-W40",
+      "period_start": "2026-09-28",
+      "period_end": "2026-10-04",
+      "days": 7,
+      "row_count": 777,
+      "kpi": {
+        "total": 777,
+        "completed": 676,
+        "in_progress": 70,
+        "on_hold": 31,
+        "completion_rate": 87.0,
+        "satisfaction_count": 496,
+        "avg_satisfaction": 2.89
+      },
+      "by_type": {
+        "배송": 39,
+        "교환·반품": 174,
+        "환불": 146,
+        "상품 문의": 253,
+        "결제": 88,
+        "기타": 77
+      },
+      "by_channel": {
+        "채팅": 309,
+        "전화": 252,
+        "게시판": 129,
+        "이메일": 87
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 86
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 74
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 74
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 65
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 52
+        }
+      ],
+      "defects_by_product": {
+        "스마트워치 W3": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W39",
+        "by_type": {
+          "배송": {
+            "prev": 39,
+            "curr": 39,
+            "delta": 0,
+            "prev_daily": 5.57,
+            "curr_daily": 5.57,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 184,
+            "curr": 174,
+            "delta": -10,
+            "prev_daily": 26.29,
+            "curr_daily": 24.86,
+            "rate_pct": -5.4,
+            "r3": false
+          },
+          "환불": {
+            "prev": 154,
+            "curr": 146,
+            "delta": -8,
+            "prev_daily": 22.0,
+            "curr_daily": 20.86,
+            "rate_pct": -5.2,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 265,
+            "curr": 253,
+            "delta": -12,
+            "prev_daily": 37.86,
+            "curr_daily": 36.14,
+            "rate_pct": -4.5,
+            "r3": false
+          },
+          "결제": {
+            "prev": 87,
+            "curr": 88,
+            "delta": 1,
+            "prev_daily": 12.43,
+            "curr_daily": 12.57,
+            "rate_pct": 1.1,
+            "r3": false
+          },
+          "기타": {
+            "prev": 81,
+            "curr": 77,
+            "delta": -4,
+            "prev_daily": 11.57,
+            "curr_daily": 11.0,
+            "rate_pct": -4.9,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W39",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W41": {
+      "week_key": "2026-W41",
+      "period_start": "2026-10-05",
+      "period_end": "2026-10-11",
+      "days": 7,
+      "row_count": 800,
+      "kpi": {
+        "total": 800,
+        "completed": 673,
+        "in_progress": 86,
+        "on_hold": 41,
+        "completion_rate": 84.1,
+        "satisfaction_count": 471,
+        "avg_satisfaction": 3.15
+      },
+      "by_type": {
+        "배송": 36,
+        "교환·반품": 181,
+        "환불": 150,
+        "상품 문의": 266,
+        "결제": 86,
+        "기타": 81
+      },
+      "by_channel": {
+        "채팅": 346,
+        "전화": 218,
+        "게시판": 143,
+        "이메일": 93
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 99
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 82
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 58
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 58
+        },
+        {
+          "product": "게이밍 마우스 M2",
+          "count": 56
+        }
+      ],
+      "defects_by_product": {
+        "무선 충전기 C5": 2,
+        "보조배터리 P10": 3,
+        "스마트워치 W3": 1,
+        "전기포트 K1": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W40",
+        "by_type": {
+          "배송": {
+            "prev": 39,
+            "curr": 36,
+            "delta": -3,
+            "prev_daily": 5.57,
+            "curr_daily": 5.14,
+            "rate_pct": -7.7,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 174,
+            "curr": 181,
+            "delta": 7,
+            "prev_daily": 24.86,
+            "curr_daily": 25.86,
+            "rate_pct": 4.0,
+            "r3": false
+          },
+          "환불": {
+            "prev": 146,
+            "curr": 150,
+            "delta": 4,
+            "prev_daily": 20.86,
+            "curr_daily": 21.43,
+            "rate_pct": 2.7,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 253,
+            "curr": 266,
+            "delta": 13,
+            "prev_daily": 36.14,
+            "curr_daily": 38.0,
+            "rate_pct": 5.1,
+            "r3": false
+          },
+          "결제": {
+            "prev": 88,
+            "curr": 86,
+            "delta": -2,
+            "prev_daily": 12.57,
+            "curr_daily": 12.29,
+            "rate_pct": -2.3,
+            "r3": false
+          },
+          "기타": {
+            "prev": 77,
+            "curr": 81,
+            "delta": 4,
+            "prev_daily": 11.0,
+            "curr_daily": 11.57,
+            "rate_pct": 5.2,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W40",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W42": {
+      "week_key": "2026-W42",
+      "period_start": "2026-10-12",
+      "period_end": "2026-10-18",
+      "days": 7,
+      "row_count": 798,
+      "kpi": {
+        "total": 798,
+        "completed": 687,
+        "in_progress": 77,
+        "on_hold": 34,
+        "completion_rate": 86.1,
+        "satisfaction_count": 468,
+        "avg_satisfaction": 3.03
+      },
+      "by_type": {
+        "배송": 39,
+        "교환·반품": 183,
+        "환불": 152,
+        "상품 문의": 257,
+        "결제": 86,
+        "기타": 81
+      },
+      "by_channel": {
+        "채팅": 304,
+        "전화": 247,
+        "게시판": 155,
+        "이메일": 92
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 94
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 74
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 71
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 65
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 64
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 3,
+        "보조배터리 P10": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W41",
+        "by_type": {
+          "배송": {
+            "prev": 36,
+            "curr": 39,
+            "delta": 3,
+            "prev_daily": 5.14,
+            "curr_daily": 5.57,
+            "rate_pct": 8.3,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 181,
+            "curr": 183,
+            "delta": 2,
+            "prev_daily": 25.86,
+            "curr_daily": 26.14,
+            "rate_pct": 1.1,
+            "r3": false
+          },
+          "환불": {
+            "prev": 150,
+            "curr": 152,
+            "delta": 2,
+            "prev_daily": 21.43,
+            "curr_daily": 21.71,
+            "rate_pct": 1.3,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 266,
+            "curr": 257,
+            "delta": -9,
+            "prev_daily": 38.0,
+            "curr_daily": 36.71,
+            "rate_pct": -3.4,
+            "r3": false
+          },
+          "결제": {
+            "prev": 86,
+            "curr": 86,
+            "delta": 0,
+            "prev_daily": 12.29,
+            "curr_daily": 12.29,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "기타": {
+            "prev": 81,
+            "curr": 81,
+            "delta": 0,
+            "prev_daily": 11.57,
+            "curr_daily": 11.57,
+            "rate_pct": 0.0,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W41",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W43": {
+      "week_key": "2026-W43",
+      "period_start": "2026-10-19",
+      "period_end": "2026-10-25",
+      "days": 7,
+      "row_count": 765,
+      "kpi": {
+        "total": 765,
+        "completed": 665,
+        "in_progress": 67,
+        "on_hold": 33,
+        "completion_rate": 86.9,
+        "satisfaction_count": 466,
+        "avg_satisfaction": 3.01
+      },
+      "by_type": {
+        "배송": 37,
+        "교환·반품": 171,
+        "환불": 143,
+        "상품 문의": 254,
+        "결제": 85,
+        "기타": 75
+      },
+      "by_channel": {
+        "채팅": 320,
+        "전화": 218,
+        "게시판": 143,
+        "이메일": 84
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 85
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 74
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 66
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 63
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 51
+        }
+      ],
+      "defects_by_product": {
+        "무선 충전기 C5": 3,
+        "스마트워치 W3": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W42",
+        "by_type": {
+          "배송": {
+            "prev": 39,
+            "curr": 37,
+            "delta": -2,
+            "prev_daily": 5.57,
+            "curr_daily": 5.29,
+            "rate_pct": -5.1,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 183,
+            "curr": 171,
+            "delta": -12,
+            "prev_daily": 26.14,
+            "curr_daily": 24.43,
+            "rate_pct": -6.6,
+            "r3": false
+          },
+          "환불": {
+            "prev": 152,
+            "curr": 143,
+            "delta": -9,
+            "prev_daily": 21.71,
+            "curr_daily": 20.43,
+            "rate_pct": -5.9,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 257,
+            "curr": 254,
+            "delta": -3,
+            "prev_daily": 36.71,
+            "curr_daily": 36.29,
+            "rate_pct": -1.2,
+            "r3": false
+          },
+          "결제": {
+            "prev": 86,
+            "curr": 85,
+            "delta": -1,
+            "prev_daily": 12.29,
+            "curr_daily": 12.14,
+            "rate_pct": -1.2,
+            "r3": false
+          },
+          "기타": {
+            "prev": 81,
+            "curr": 75,
+            "delta": -6,
+            "prev_daily": 11.57,
+            "curr_daily": 10.71,
+            "rate_pct": -7.4,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W42",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W44": {
+      "week_key": "2026-W44",
+      "period_start": "2026-10-26",
+      "period_end": "2026-11-01",
+      "days": 7,
+      "row_count": 778,
+      "kpi": {
+        "total": 778,
+        "completed": 658,
+        "in_progress": 77,
+        "on_hold": 43,
+        "completion_rate": 84.6,
+        "satisfaction_count": 466,
+        "avg_satisfaction": 2.99
+      },
+      "by_type": {
+        "배송": 39,
+        "교환·반품": 176,
+        "환불": 146,
+        "상품 문의": 255,
+        "결제": 86,
+        "기타": 76
+      },
+      "by_channel": {
+        "채팅": 306,
+        "전화": 230,
+        "게시판": 148,
+        "이메일": 94
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 100
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 73
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 73
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 66
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 56
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 1,
+        "무선 이어폰 T5": 1,
+        "스마트워치 W3": 3
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W43",
+        "by_type": {
+          "배송": {
+            "prev": 37,
+            "curr": 39,
+            "delta": 2,
+            "prev_daily": 5.29,
+            "curr_daily": 5.57,
+            "rate_pct": 5.4,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 171,
+            "curr": 176,
+            "delta": 5,
+            "prev_daily": 24.43,
+            "curr_daily": 25.14,
+            "rate_pct": 2.9,
+            "r3": false
+          },
+          "환불": {
+            "prev": 143,
+            "curr": 146,
+            "delta": 3,
+            "prev_daily": 20.43,
+            "curr_daily": 20.86,
+            "rate_pct": 2.1,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 254,
+            "curr": 255,
+            "delta": 1,
+            "prev_daily": 36.29,
+            "curr_daily": 36.43,
+            "rate_pct": 0.4,
+            "r3": false
+          },
+          "결제": {
+            "prev": 85,
+            "curr": 86,
+            "delta": 1,
+            "prev_daily": 12.14,
+            "curr_daily": 12.29,
+            "rate_pct": 1.2,
+            "r3": false
+          },
+          "기타": {
+            "prev": 75,
+            "curr": 76,
+            "delta": 1,
+            "prev_daily": 10.71,
+            "curr_daily": 10.86,
+            "rate_pct": 1.3,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W43",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W45": {
+      "week_key": "2026-W45",
+      "period_start": "2026-11-02",
+      "period_end": "2026-11-08",
+      "days": 7,
+      "row_count": 764,
+      "kpi": {
+        "total": 764,
+        "completed": 649,
+        "in_progress": 75,
+        "on_hold": 40,
+        "completion_rate": 84.9,
+        "satisfaction_count": 445,
+        "avg_satisfaction": 2.96
+      },
+      "by_type": {
+        "배송": 37,
+        "교환·반품": 174,
+        "환불": 144,
+        "상품 문의": 246,
+        "결제": 85,
+        "기타": 78
+      },
+      "by_channel": {
+        "채팅": 302,
+        "전화": 223,
+        "게시판": 145,
+        "이메일": 94
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 110
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 73
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 72
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 72
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 48
+        }
+      ],
+      "defects_by_product": {
+        "무선 이어폰 T5": 2,
+        "보조배터리 P10": 2,
+        "블루투스 스피커 S2": 3,
+        "스마트워치 W3": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W44",
+        "by_type": {
+          "배송": {
+            "prev": 39,
+            "curr": 37,
+            "delta": -2,
+            "prev_daily": 5.57,
+            "curr_daily": 5.29,
+            "rate_pct": -5.1,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 176,
+            "curr": 174,
+            "delta": -2,
+            "prev_daily": 25.14,
+            "curr_daily": 24.86,
+            "rate_pct": -1.1,
+            "r3": false
+          },
+          "환불": {
+            "prev": 146,
+            "curr": 144,
+            "delta": -2,
+            "prev_daily": 20.86,
+            "curr_daily": 20.57,
+            "rate_pct": -1.4,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 255,
+            "curr": 246,
+            "delta": -9,
+            "prev_daily": 36.43,
+            "curr_daily": 35.14,
+            "rate_pct": -3.5,
+            "r3": false
+          },
+          "결제": {
+            "prev": 86,
+            "curr": 85,
+            "delta": -1,
+            "prev_daily": 12.29,
+            "curr_daily": 12.14,
+            "rate_pct": -1.2,
+            "r3": false
+          },
+          "기타": {
+            "prev": 76,
+            "curr": 78,
+            "delta": 2,
+            "prev_daily": 10.86,
+            "curr_daily": 11.14,
+            "rate_pct": 2.6,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W44",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W46": {
+      "week_key": "2026-W46",
+      "period_start": "2026-11-09",
+      "period_end": "2026-11-15",
+      "days": 7,
+      "row_count": 791,
+      "kpi": {
+        "total": 791,
+        "completed": 655,
+        "in_progress": 89,
+        "on_hold": 47,
+        "completion_rate": 82.8,
+        "satisfaction_count": 457,
+        "avg_satisfaction": 2.99
+      },
+      "by_type": {
+        "배송": 39,
+        "교환·반품": 179,
+        "환불": 149,
+        "상품 문의": 257,
+        "결제": 88,
+        "기타": 79
+      },
+      "by_channel": {
+        "채팅": 310,
+        "전화": 228,
+        "게시판": 151,
+        "이메일": 102
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 109
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 67
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 58
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 58
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 57
+        }
+      ],
+      "defects_by_product": {
+        "무선 이어폰 T5": 3,
+        "블루투스 스피커 S2": 2,
+        "전기포트 K1": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W45",
+        "by_type": {
+          "배송": {
+            "prev": 37,
+            "curr": 39,
+            "delta": 2,
+            "prev_daily": 5.29,
+            "curr_daily": 5.57,
+            "rate_pct": 5.4,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 174,
+            "curr": 179,
+            "delta": 5,
+            "prev_daily": 24.86,
+            "curr_daily": 25.57,
+            "rate_pct": 2.9,
+            "r3": false
+          },
+          "환불": {
+            "prev": 144,
+            "curr": 149,
+            "delta": 5,
+            "prev_daily": 20.57,
+            "curr_daily": 21.29,
+            "rate_pct": 3.5,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 246,
+            "curr": 257,
+            "delta": 11,
+            "prev_daily": 35.14,
+            "curr_daily": 36.71,
+            "rate_pct": 4.5,
+            "r3": false
+          },
+          "결제": {
+            "prev": 85,
+            "curr": 88,
+            "delta": 3,
+            "prev_daily": 12.14,
+            "curr_daily": 12.57,
+            "rate_pct": 3.5,
+            "r3": false
+          },
+          "기타": {
+            "prev": 78,
+            "curr": 79,
+            "delta": 1,
+            "prev_daily": 11.14,
+            "curr_daily": 11.29,
+            "rate_pct": 1.3,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W45",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W47": {
+      "week_key": "2026-W47",
+      "period_start": "2026-11-16",
+      "period_end": "2026-11-22",
+      "days": 7,
+      "row_count": 778,
+      "kpi": {
+        "total": 778,
+        "completed": 650,
+        "in_progress": 86,
+        "on_hold": 42,
+        "completion_rate": 83.5,
+        "satisfaction_count": 453,
+        "avg_satisfaction": 3.07
+      },
+      "by_type": {
+        "배송": 38,
+        "교환·반품": 176,
+        "환불": 146,
+        "상품 문의": 254,
+        "결제": 86,
+        "기타": 78
+      },
+      "by_channel": {
+        "채팅": 309,
+        "전화": 238,
+        "게시판": 127,
+        "이메일": 104
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 96
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 87
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 75
+        },
+        {
+          "product": "게이밍 마우스 M2",
+          "count": 60
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 57
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 1,
+        "무선 이어폰 T5": 3,
+        "블루투스 스피커 S2": 2,
+        "스마트워치 W3": 2
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W46",
+        "by_type": {
+          "배송": {
+            "prev": 39,
+            "curr": 38,
+            "delta": -1,
+            "prev_daily": 5.57,
+            "curr_daily": 5.43,
+            "rate_pct": -2.6,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 179,
+            "curr": 176,
+            "delta": -3,
+            "prev_daily": 25.57,
+            "curr_daily": 25.14,
+            "rate_pct": -1.7,
+            "r3": false
+          },
+          "환불": {
+            "prev": 149,
+            "curr": 146,
+            "delta": -3,
+            "prev_daily": 21.29,
+            "curr_daily": 20.86,
+            "rate_pct": -2.0,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 257,
+            "curr": 254,
+            "delta": -3,
+            "prev_daily": 36.71,
+            "curr_daily": 36.29,
+            "rate_pct": -1.2,
+            "r3": false
+          },
+          "결제": {
+            "prev": 88,
+            "curr": 86,
+            "delta": -2,
+            "prev_daily": 12.57,
+            "curr_daily": 12.29,
+            "rate_pct": -2.3,
+            "r3": false
+          },
+          "기타": {
+            "prev": 79,
+            "curr": 78,
+            "delta": -1,
+            "prev_daily": 11.29,
+            "curr_daily": 11.14,
+            "rate_pct": -1.3,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W46",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W48": {
+      "week_key": "2026-W48",
+      "period_start": "2026-11-23",
+      "period_end": "2026-11-29",
+      "days": 7,
+      "row_count": 806,
+      "kpi": {
+        "total": 806,
+        "completed": 665,
+        "in_progress": 97,
+        "on_hold": 44,
+        "completion_rate": 82.5,
+        "satisfaction_count": 455,
+        "avg_satisfaction": 3.05
+      },
+      "by_type": {
+        "배송": 52,
+        "교환·반품": 179,
+        "환불": 149,
+        "상품 문의": 258,
+        "결제": 88,
+        "기타": 80
+      },
+      "by_channel": {
+        "채팅": 308,
+        "전화": 245,
+        "게시판": 142,
+        "이메일": 111
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 111
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 78
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 74
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 69
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 59
+        }
+      ],
+      "defects_by_product": {
+        "무선 이어폰 T5": 12,
+        "블루투스 스피커 S2": 3,
+        "스마트워치 W3": 2
+      },
+      "r2_products": [
+        "무선 이어폰 T5"
+      ],
+      "compare_with_previous": {
+        "compare_week": "2026-W47",
+        "by_type": {
+          "배송": {
+            "prev": 38,
+            "curr": 52,
+            "delta": 14,
+            "prev_daily": 5.43,
+            "curr_daily": 7.43,
+            "rate_pct": 36.8,
+            "r3": true
+          },
+          "교환·반품": {
+            "prev": 176,
+            "curr": 179,
+            "delta": 3,
+            "prev_daily": 25.14,
+            "curr_daily": 25.57,
+            "rate_pct": 1.7,
+            "r3": false
+          },
+          "환불": {
+            "prev": 146,
+            "curr": 149,
+            "delta": 3,
+            "prev_daily": 20.86,
+            "curr_daily": 21.29,
+            "rate_pct": 2.1,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 254,
+            "curr": 258,
+            "delta": 4,
+            "prev_daily": 36.29,
+            "curr_daily": 36.86,
+            "rate_pct": 1.6,
+            "r3": false
+          },
+          "결제": {
+            "prev": 86,
+            "curr": 88,
+            "delta": 2,
+            "prev_daily": 12.29,
+            "curr_daily": 12.57,
+            "rate_pct": 2.3,
+            "r3": false
+          },
+          "기타": {
+            "prev": 78,
+            "curr": 80,
+            "delta": 2,
+            "prev_daily": 11.14,
+            "curr_daily": 11.43,
+            "rate_pct": 2.6,
+            "r3": false
+          }
+        },
+        "r3_types": [
+          "배송"
+        ]
+      },
+      "expected": {
+        "compare_week": "2026-W47",
+        "review_reasons": [
+          "R2",
+          "R3"
+        ],
+        "track": "REVIEW",
+        "issues": 2,
+        "r2_products": [
+          "무선 이어폰 T5"
+        ],
+        "r3_types": [
+          "배송"
+        ]
+      }
+    },
+    "2026-W49": {
+      "week_key": "2026-W49",
+      "period_start": "2026-11-30",
+      "period_end": "2026-12-06",
+      "days": 7,
+      "row_count": 769,
+      "kpi": {
+        "total": 769,
+        "completed": 648,
+        "in_progress": 88,
+        "on_hold": 33,
+        "completion_rate": 84.3,
+        "satisfaction_count": 445,
+        "avg_satisfaction": 2.94
+      },
+      "by_type": {
+        "배송": 37,
+        "교환·반품": 177,
+        "환불": 147,
+        "상품 문의": 242,
+        "결제": 86,
+        "기타": 80
+      },
+      "by_channel": {
+        "채팅": 294,
+        "전화": 247,
+        "게시판": 147,
+        "이메일": 81
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 110
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 74
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 65
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 63
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 50
+        }
+      ],
+      "defects_by_product": {
+        "전기포트 K1": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W48",
+        "by_type": {
+          "배송": {
+            "prev": 52,
+            "curr": 37,
+            "delta": -15,
+            "prev_daily": 7.43,
+            "curr_daily": 5.29,
+            "rate_pct": -28.8,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 179,
+            "curr": 177,
+            "delta": -2,
+            "prev_daily": 25.57,
+            "curr_daily": 25.29,
+            "rate_pct": -1.1,
+            "r3": false
+          },
+          "환불": {
+            "prev": 149,
+            "curr": 147,
+            "delta": -2,
+            "prev_daily": 21.29,
+            "curr_daily": 21.0,
+            "rate_pct": -1.3,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 258,
+            "curr": 242,
+            "delta": -16,
+            "prev_daily": 36.86,
+            "curr_daily": 34.57,
+            "rate_pct": -6.2,
+            "r3": false
+          },
+          "결제": {
+            "prev": 88,
+            "curr": 86,
+            "delta": -2,
+            "prev_daily": 12.57,
+            "curr_daily": 12.29,
+            "rate_pct": -2.3,
+            "r3": false
+          },
+          "기타": {
+            "prev": 80,
+            "curr": 80,
+            "delta": 0,
+            "prev_daily": 11.43,
+            "curr_daily": 11.43,
+            "rate_pct": 0.0,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W48",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W50": {
+      "week_key": "2026-W50",
+      "period_start": "2026-12-07",
+      "period_end": "2026-12-13",
+      "days": 7,
+      "row_count": 792,
+      "kpi": {
+        "total": 792,
+        "completed": 661,
+        "in_progress": 87,
+        "on_hold": 44,
+        "completion_rate": 83.5,
+        "satisfaction_count": 465,
+        "avg_satisfaction": 3.09
+      },
+      "by_type": {
+        "배송": 35,
+        "교환·반품": 179,
+        "환불": 150,
+        "상품 문의": 259,
+        "결제": 88,
+        "기타": 81
+      },
+      "by_channel": {
+        "채팅": 317,
+        "전화": 242,
+        "게시판": 139,
+        "이메일": 94
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 102
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 79
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 69
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 64
+        },
+        {
+          "product": "USB-C 허브 H4",
+          "count": 52
+        }
+      ],
+      "defects_by_product": {
+        "기계식 키보드 K8": 2,
+        "무선 이어폰 T5": 3,
+        "블루투스 스피커 S2": 1,
+        "스마트워치 W3": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W49",
+        "by_type": {
+          "배송": {
+            "prev": 37,
+            "curr": 35,
+            "delta": -2,
+            "prev_daily": 5.29,
+            "curr_daily": 5.0,
+            "rate_pct": -5.4,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 177,
+            "curr": 179,
+            "delta": 2,
+            "prev_daily": 25.29,
+            "curr_daily": 25.57,
+            "rate_pct": 1.1,
+            "r3": false
+          },
+          "환불": {
+            "prev": 147,
+            "curr": 150,
+            "delta": 3,
+            "prev_daily": 21.0,
+            "curr_daily": 21.43,
+            "rate_pct": 2.0,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 242,
+            "curr": 259,
+            "delta": 17,
+            "prev_daily": 34.57,
+            "curr_daily": 37.0,
+            "rate_pct": 7.0,
+            "r3": false
+          },
+          "결제": {
+            "prev": 86,
+            "curr": 88,
+            "delta": 2,
+            "prev_daily": 12.29,
+            "curr_daily": 12.57,
+            "rate_pct": 2.3,
+            "r3": false
+          },
+          "기타": {
+            "prev": 80,
+            "curr": 81,
+            "delta": 1,
+            "prev_daily": 11.43,
+            "curr_daily": 11.57,
+            "rate_pct": 1.3,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W49",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    },
+    "2026-W51": {
+      "week_key": "2026-W51",
+      "period_start": "2026-12-14",
+      "period_end": "2026-12-20",
+      "days": 7,
+      "row_count": 757,
+      "kpi": {
+        "total": 757,
+        "completed": 650,
+        "in_progress": 80,
+        "on_hold": 27,
+        "completion_rate": 85.9,
+        "satisfaction_count": 438,
+        "avg_satisfaction": 3.01
+      },
+      "by_type": {
+        "배송": 35,
+        "교환·반품": 173,
+        "환불": 146,
+        "상품 문의": 240,
+        "결제": 83,
+        "기타": 80
+      },
+      "by_channel": {
+        "채팅": 299,
+        "전화": 220,
+        "게시판": 150,
+        "이메일": 88
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 99
+        },
+        {
+          "product": "블루투스 스피커 S2",
+          "count": 73
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 71
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 66
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 52
+        }
+      ],
+      "defects_by_product": {
+        "공기청정기 A7": 3,
+        "기계식 키보드 K8": 2,
+        "무선 이어폰 T5": 7,
+        "무선 충전기 C5": 3
+      },
+      "r2_products": [
+        "무선 이어폰 T5"
+      ],
+      "compare_with_previous": {
+        "compare_week": "2026-W50",
+        "by_type": {
+          "배송": {
+            "prev": 35,
+            "curr": 35,
+            "delta": 0,
+            "prev_daily": 5.0,
+            "curr_daily": 5.0,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 179,
+            "curr": 173,
+            "delta": -6,
+            "prev_daily": 25.57,
+            "curr_daily": 24.71,
+            "rate_pct": -3.4,
+            "r3": false
+          },
+          "환불": {
+            "prev": 150,
+            "curr": 146,
+            "delta": -4,
+            "prev_daily": 21.43,
+            "curr_daily": 20.86,
+            "rate_pct": -2.7,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 259,
+            "curr": 240,
+            "delta": -19,
+            "prev_daily": 37.0,
+            "curr_daily": 34.29,
+            "rate_pct": -7.3,
+            "r3": false
+          },
+          "결제": {
+            "prev": 88,
+            "curr": 83,
+            "delta": -5,
+            "prev_daily": 12.57,
+            "curr_daily": 11.86,
+            "rate_pct": -5.7,
+            "r3": false
+          },
+          "기타": {
+            "prev": 81,
+            "curr": 80,
+            "delta": -1,
+            "prev_daily": 11.57,
+            "curr_daily": 11.43,
+            "rate_pct": -1.2,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W50",
+        "review_reasons": [
+          "R2"
+        ],
+        "track": "REVIEW",
+        "issues": 1,
+        "r2_products": [
+          "무선 이어폰 T5"
+        ],
+        "r3_types": []
+      }
+    },
+    "2026-W52": {
+      "week_key": "2026-W52",
+      "period_start": "2026-12-21",
+      "period_end": "2026-12-27",
+      "days": 7,
+      "row_count": 785,
+      "kpi": {
+        "total": 785,
+        "completed": 666,
+        "in_progress": 84,
+        "on_hold": 35,
+        "completion_rate": 84.8,
+        "satisfaction_count": 472,
+        "avg_satisfaction": 3.0
+      },
+      "by_type": {
+        "배송": 35,
+        "교환·반품": 178,
+        "환불": 145,
+        "상품 문의": 264,
+        "결제": 84,
+        "기타": 79
+      },
+      "by_channel": {
+        "채팅": 307,
+        "전화": 250,
+        "게시판": 130,
+        "이메일": 98
+      },
+      "top_products": [
+        {
+          "product": "무선 이어폰 T5",
+          "count": 124
+        },
+        {
+          "product": "스마트워치 W3",
+          "count": 67
+        },
+        {
+          "product": "공기청정기 A7",
+          "count": 57
+        },
+        {
+          "product": "전기포트 K1",
+          "count": 56
+        },
+        {
+          "product": "보조배터리 P10",
+          "count": 54
+        }
+      ],
+      "defects_by_product": {
+        "기계식 키보드 K8": 2,
+        "무선 이어폰 T5": 3,
+        "스마트워치 W3": 1
+      },
+      "r2_products": [],
+      "compare_with_previous": {
+        "compare_week": "2026-W51",
+        "by_type": {
+          "배송": {
+            "prev": 35,
+            "curr": 35,
+            "delta": 0,
+            "prev_daily": 5.0,
+            "curr_daily": 5.0,
+            "rate_pct": 0.0,
+            "r3": false
+          },
+          "교환·반품": {
+            "prev": 173,
+            "curr": 178,
+            "delta": 5,
+            "prev_daily": 24.71,
+            "curr_daily": 25.43,
+            "rate_pct": 2.9,
+            "r3": false
+          },
+          "환불": {
+            "prev": 146,
+            "curr": 145,
+            "delta": -1,
+            "prev_daily": 20.86,
+            "curr_daily": 20.71,
+            "rate_pct": -0.7,
+            "r3": false
+          },
+          "상품 문의": {
+            "prev": 240,
+            "curr": 264,
+            "delta": 24,
+            "prev_daily": 34.29,
+            "curr_daily": 37.71,
+            "rate_pct": 10.0,
+            "r3": false
+          },
+          "결제": {
+            "prev": 83,
+            "curr": 84,
+            "delta": 1,
+            "prev_daily": 11.86,
+            "curr_daily": 12.0,
+            "rate_pct": 1.2,
+            "r3": false
+          },
+          "기타": {
+            "prev": 80,
+            "curr": 79,
+            "delta": -1,
+            "prev_daily": 11.43,
+            "curr_daily": 11.29,
+            "rate_pct": -1.3,
+            "r3": false
+          }
+        },
+        "r3_types": []
+      },
+      "expected": {
+        "compare_week": "2026-W51",
+        "review_reasons": [],
+        "track": "AUTO",
+        "issues": 0,
+        "r2_products": [],
+        "r3_types": []
+      }
+    }
+  }
+}

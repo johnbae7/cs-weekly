@@ -1,0 +1,224 @@
+// 화면 6. 이슈·추이 — API-25 목록, API-26 조치 입력·상태 변경, API-27 순위 추이
+// 수신자는 자기 부서 이슈만 보고 조치를 입력한다. 검토자는 전체를 보고 해결을 되돌리거나 메모를 남긴다.
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { api } from "../api/client.js";
+import { TrendChart } from "../components/ChartPanel.jsx";
+import Empty from "../components/Empty.jsx";
+import { ISSUE_STATUS, RECIPIENT_GROUPS } from "../constants/status.js";
+import { useAuthStore } from "../store/authStore.js";
+
+const TONE = { OPEN: "bad", IN_PROGRESS: "warn", RESOLVED: "ok" };
+const STATUS_FILTERS = [["", "전체"], ["OPEN", "조치 필요"], ["IN_PROGRESS", "조치 중"], ["RESOLVED", "해결"]];
+const time = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+export default function Issues() {
+  const role = useAuthStore((s) => s.role);
+  const [issues, setIssues] = useState(null);
+  const [routing, setRouting] = useState(null); // 이슈가 어느 부서에 배정되는지(서버 설정)
+  const [weeks, setWeeks] = useState(null);
+  const [status, setStatus] = useState("");
+  const [department, setDepartment] = useState("");
+  const [recurrenceOnly, setRecurrenceOnly] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    if (department) params.set("department", department);
+    if (recurrenceOnly) params.set("recurrence_only", "true");
+    try {
+      const data = await api(`/issues?${params}`);
+      setIssues(data.items);
+      setRouting({ fallback: data.department_default, overrides: data.department_overrides ?? {} });
+      setError("");
+    } catch (e) {
+      setError(e.message);
+    }
+  }, [status, department, recurrenceOnly]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  useEffect(() => {
+    api("/trends?weeks=4").then((d) => setWeeks(d.weeks)).catch(() => setWeeks([]));
+  }, []);
+
+  return (
+    <section>
+      <div className="page-head">
+        <div>
+          <h1>이슈·추이</h1>
+          <p>{role === "reviewer" ? "판정된 이슈의 조치 현황입니다. 조치 내용과 결과는 담당 부서가 입력하고, 팀장은 결과를 확인해 미흡하면 메모와 함께 되돌립니다." : "우리 부서가 조치할 이슈입니다. 조치 내용과 결과를 직접 입력해 주십시오."}</p>
+        </div>
+      </div>
+
+      <div className="section-head">
+        <div className="tabs" role="group" aria-label="상태 필터">
+          {STATUS_FILTERS.map(([key, label]) => (
+            <button key={key} type="button" className="tab" aria-pressed={status === key} onClick={() => setStatus(key)}>{label}</button>
+          ))}
+        </div>
+        <div className="filters">
+          {role === "reviewer" && (
+            <label className="inline">
+              <span>부서</span>
+              <select className="select-sm" value={department} onChange={(e) => setDepartment(e.target.value)}>
+                <option value="">전체</option>
+                {Object.entries(RECIPIENT_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
+          )}
+          <label className="check compact">
+            <input type="checkbox" checked={recurrenceOnly} onChange={(e) => setRecurrenceOnly(e.target.checked)} />
+            <span title="예전에 해결한 이슈와 같은 상품·문의 유형이 다시 판정된 이슈만 봅니다">재발 이슈</span>
+          </label>
+        </div>
+      </div>
+
+      {routing && (
+        <p className="muted small routing">
+          이슈 담당 부서: 상품 불량 집중(R2)과 문의 유형 급증(R3) 이슈는 기본으로 <strong>{RECIPIENT_GROUPS[routing.fallback]}</strong>에 배정됩니다.
+          {Object.keys(routing.overrides).length > 0 && (
+            <> 예외: {Object.entries(routing.overrides).map(([name, dept]) => `${name} → ${RECIPIENT_GROUPS[dept] ?? dept}`).join(", ")}.</>
+          )}
+        </p>
+      )}
+
+      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {!issues ? (
+        !error && <p className="muted">불러오는 중…</p>
+      ) : issues.length === 0 ? (
+        <Empty title="해당하는 이슈가 없습니다">보고서에서 상품 불량 집중(R2)이나 문의 유형 급증(R3)이 판정되면 여기에 등록됩니다.</Empty>
+      ) : (
+        <div className="issue-list">
+          {issues.map((issue) => <IssueCard key={issue.id} issue={issue} role={role} onChanged={load} />)}
+        </div>
+      )}
+
+      <div className="card card-pad section">
+        {weeks ? <TrendChart weeks={weeks} /> : <p className="muted">추이를 불러오는 중…</p>}
+      </div>
+    </section>
+  );
+}
+
+function IssueCard({ issue, role, onChanged }) {
+  const reviewer = role === "reviewer";
+  const [note, setNote] = useState(issue.action_note ?? "");
+  const [result, setResult] = useState(issue.action_result ?? "");
+  const [memo, setMemo] = useState(issue.note ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  // 조치 내용·결과는 담당 부서가 적는다. 팀장에게는 입력칸을 접어 두고, 꼭 필요할 때만 대신 입력한다
+  const [proxy, setProxy] = useState(false);
+  const canAct = !reviewer || proxy;
+
+  const send = async (body) => {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/issues/${issue.id}`, { method: "PATCH", body });
+      await onChanged();
+    } catch (e) {
+      setError(e.message);
+      if (e.status === 409) await onChanged();
+    }
+    setBusy(false);
+  };
+
+  return (
+    <article className="card card-pad issue">
+      <header className="issue-head">
+        <div>
+          <span className={`badge ${TONE[issue.status]}`}>{ISSUE_STATUS[issue.status]}</span>
+          <span className="chip">{issue.rule}</span>
+          {issue.recurrence_of && <span className="chip recur">재발</span>}
+          <h2>{issue.title}</h2>
+          <p className="muted small">
+            조치 담당 {RECIPIENT_GROUPS[issue.department]} · <Link to={`/reports/${issue.report_id}`}>판정된 보고서</Link>
+            {issue.updated_by_name && <> · 마지막 변경 {issue.updated_by_name} {time(issue.updated_at)}</>}
+          </p>
+        </div>
+      </header>
+
+      {issue.recurrence_of && (
+        <p className="alert alert-warn">
+          이전에 해결한 이슈가 다시 판정되었습니다. 이전 이슈: {issue.previous_title ?? `#${issue.recurrence_of}`}
+          {issue.previous_action_result && <> · 이전 조치 결과: {issue.previous_action_result}</>}
+        </p>
+      )}
+      {issue.note && !reviewer && <p className="alert alert-warn">팀장 메모: {issue.note}</p>}
+
+      {reviewer && issue.status !== "RESOLVED" && !proxy && (
+        <div className="waiting">
+          <p>
+            <strong>{RECIPIENT_GROUPS[issue.department]}</strong> 담당자가 조치 {issue.status === "OPEN" ? "내용" : "결과"}을 입력할 차례입니다.
+          </p>
+          {issue.action_note && <dl className="kv"><div><dt>조치 내용({RECIPIENT_GROUPS[issue.department]} 입력)</dt><dd>{issue.action_note}</dd></div></dl>}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setProxy(true)}>담당 부서 대신 입력</button>
+        </div>
+      )}
+
+      {canAct && issue.status === "OPEN" && (
+        <>
+          <label className="field">
+            <span>조치 내용</span>
+            <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="무엇을 하고 있는지 적어 주십시오" />
+          </label>
+          <div className="actions">
+            <button type="button" className="btn btn-primary" disabled={busy || !note.trim()} onClick={() => send({ status: "IN_PROGRESS", action_note: note })}>
+              조치 중으로 변경
+            </button>
+          </div>
+        </>
+      )}
+
+      {canAct && issue.status === "IN_PROGRESS" && (
+        <>
+          <label className="field">
+            <span>조치 내용</span>
+            <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>조치 결과</span>
+            <textarea rows={2} maxLength={1000} value={result} onChange={(e) => setResult(e.target.value)} placeholder="조치를 마친 결과를 적어 주십시오" />
+          </label>
+          <div className="actions">
+            <button type="button" className="btn" disabled={busy || !note.trim() || note === (issue.action_note ?? "")} onClick={() => send({ action_note: note })}>
+              조치 내용 저장
+            </button>
+            <button type="button" className="btn btn-primary" disabled={busy || !result.trim()} onClick={() => send({ status: "RESOLVED", action_note: note, action_result: result })}>
+              해결로 변경
+            </button>
+          </div>
+        </>
+      )}
+
+      {issue.status === "RESOLVED" && (
+        <dl className="kv">
+          <div><dt>조치 내용</dt><dd>{issue.action_note}</dd></div>
+          <div><dt>조치 결과</dt><dd>{issue.action_result}</dd></div>
+          <div><dt>해결 시각</dt><dd>{issue.resolved_at ? time(issue.resolved_at) : "–"}</dd></div>
+        </dl>
+      )}
+
+      {reviewer && (
+        <div className="issue-review">
+          <label className="field">
+            <span>팀장 메모 <em>(담당 부서에 보입니다)</em></span>
+            <textarea rows={2} maxLength={1000} value={memo} onChange={(e) => setMemo(e.target.value)} />
+          </label>
+          <div className="actions">
+            <button type="button" className="btn" disabled={busy || memo === (issue.note ?? "")} onClick={() => send({ note: memo })}>메모 저장</button>
+            {issue.status === "RESOLVED" && (
+              <button type="button" className="btn btn-ghost danger" disabled={busy} onClick={() => send({ status: "IN_PROGRESS", note: memo })}>
+                조치 중으로 되돌리기
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {error && <p className="alert alert-error" role="alert">{error}</p>}
+    </article>
+  );
+}

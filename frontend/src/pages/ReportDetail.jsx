@@ -1,0 +1,147 @@
+// 화면 3. 보고서 상세 — API-06. 본문(8개 절)은 iframe sandbox, 기간 비교 그래프는 metrics_json으로 그린다.
+// 검토자·1트랙·승인 대기일 때만 문장 수정·승인·반려(ReviewPanel)를 보여 준다. 2트랙은 버튼이 없다.
+// 검토자에게는 게시 뒤 열람 현황·재알림과 전달 이력·재전달을 보여 준다. 수신자는 읽기 전용이고 열 때 읽음이 기록된다.
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { api } from "../api/client.js";
+import { CompareChart, TrendChart } from "../components/ChartPanel.jsx";
+import ReportView from "../components/ReportView.jsx";
+import ReviewPanel from "../components/ReviewPanel.jsx";
+import DeliveryTable from "../components/DeliveryTable.jsx";
+import ReadStatus from "../components/ReadStatus.jsx";
+import StatusBadge, { PublishConditions, RiskBadge, RULE_LABEL, TrackTag } from "../components/StatusBadge.jsx";
+import { POLL_INTERVAL_MS } from "../constants/status.js";
+import { useAuthStore } from "../store/authStore.js";
+
+export default function ReportDetail() {
+  const { id } = useParams();
+  const role = useAuthStore((s) => s.role);
+  const [report, setReport] = useState(null);
+  const [weeks, setWeeks] = useState(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      setReport(await api(`/reports/${id}`));
+    } catch (e) {
+      setError(e.status === 404 ? "보고서를 찾을 수 없습니다." : e.message);
+    }
+  }, [id]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    api("/trends?weeks=4").then((d) => setWeeks(d.weeks)).catch(() => setWeeks(null));
+  }, []);
+
+  // 수신자가 게시된 보고서를 열면 읽음을 기록한다(API-22). 같은 보고서는 한 번만 호출한다
+  const published = Boolean(report?.published_at);
+  useEffect(() => {
+    if (role !== "recipient" || !published) return;
+    api(`/reports/${id}/reads`, { method: "POST" }).catch(() => {});
+  }, [role, published, id]);
+
+  const generating = report?.status === "GENERATING";
+  // 생성 중이거나 게시 중(메일 발송 중)이면 3초마다 다시 조회한다
+  const inProgress = generating || report?.status === "APPROVED" || report?.status === "AUTO_APPROVED";
+  useEffect(() => {
+    if (!inProgress) return undefined;
+    const timer = setInterval(load, POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [inProgress, load]);
+
+  if (error) {
+    return (
+      <section>
+        <p className="alert alert-error" role="alert">{error}</p>
+        <Link className="btn" to="/">게시판으로</Link>
+      </section>
+    );
+  }
+  if (!report) return <p className="muted">불러오는 중…</p>;
+
+  const compare = report.metrics_json?.compare;
+  return (
+    <section>
+      <div className="page-head">
+        <div>
+          <Link to="/" className="muted small">← 게시판</Link>
+          <h1 style={{ marginTop: 6 }}>CS 주간 보고서 {report.period_start} ~ {report.period_end}</h1>
+          <p className="meta">
+            <StatusBadge status={report.status} track={report.track} />
+            <TrackTag track={report.track} />
+            <span className="muted small">AI 위험도</span>
+            <RiskBadge score={report.risk_score} max={report.risk_max} threshold={report.risk_threshold} />
+
+          </p>
+        </div>
+      </div>
+
+      {generating && <p className="alert alert-ok">보고서를 만들고 있습니다. 끝나면 자동으로 표시됩니다.</p>}
+      {report.status === "GENERATION_FAILED" && (
+        <p className="alert alert-error">보고서를 만들지 못했습니다. ‘새 보고서’에서 다시 생성하십시오.</p>
+      )}
+
+      {report.track && (
+        <div className="card card-pad">
+          <PublishConditions
+            rules={[...new Set(report.review_reasons.map((r) => r.rule))]}
+            score={report.risk_score}
+            max={report.risk_max}
+            threshold={report.risk_threshold}
+            track={report.track}
+          />
+        </div>
+      )}
+
+      {report.review_reasons.length > 0 && (
+        <div className="card card-pad reasons">
+          <h2>검토가 필요한 이유</h2>
+          <ul>
+            {report.review_reasons.map((r, i) => (
+              <li key={i}>
+                <span className="badge plain warn">{RULE_LABEL[r.rule] ?? r.rule}</span> {r.detail}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {role === "reviewer" && report.status === "PENDING_APPROVAL" && report.track === "REVIEW" && (
+        <ReviewPanel key={report.id} report={report} onChanged={load} />
+      )}
+      {report.status === "REJECTED" && (
+        <p className="alert alert-error">반려된 보고서입니다. 사유: {report.rejected_reason}</p>
+      )}
+      {report.status === "DELIVERY_FAILED" && (
+        <p className="alert alert-warn">게시되었지만 일부 수신자에게 메일을 보내지 못했습니다.</p>
+      )}
+
+      {compare && (
+        <div className="card card-pad section">
+          <CompareChart compare={compare} />
+        </div>
+      )}
+
+      {report.report_html && (
+        <div className="card card-pad section">
+          <ReportView html={report.report_html} />
+        </div>
+      )}
+
+      {weeks?.length > 1 && report.report_html && (
+        <div className="card card-pad section">
+          <TrendChart weeks={weeks} />
+        </div>
+      )}
+
+      {role === "reviewer" && published && (
+        <>
+          <ReadStatus reportId={report.id} />
+          <DeliveryTable reportId={report.id} status={report.status} onChanged={load} />
+        </>
+      )}
+    </section>
+  );
+}

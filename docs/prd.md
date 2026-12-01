@@ -1,0 +1,600 @@
+# CS 위클리 풀스택 구현 PRD (팀장안)
+
+- 작성: 2026-11-30 팀장(존배)
+- 기준 문서: 구글 시트 「CS 위클리 요구사항 정의서·API·SDD·PRD (존배)」 2026-11-30 14시 이후 상태
+- 용도: 팀장이 로컬(`/Users/gimseon/Desktop/cs-weekly`)에서 백엔드와 프론트엔드를 모두 구현하고 시험할 때 쓰는 기준
+- 이 문서와 시트가 다르면 시트가 기준이다. 번호(REQ, S, T, API, Q, 협의)는 시트와 같다.
+- `제안`은 시트에 없어서 이 문서에서 정한 값이다. `잠정`은 인프라·보안이 확정하기 전 값이다.
+
+---
+
+## 0. 작업 규칙
+
+| 규칙 | 내용 |
+|---|---|
+| 원격 저장소 | 팀 저장소(johnbae7/cs-weekly)에는 올리지 않는다(push·PR 금지). 기록 관리가 필요하면 개인 저장소(ksunnyoo/cs-weekly)의 작업 브랜치에만 push한다(부록 C). 최종본은 완성 뒤 따로 올린다 |
+| 진행 방식 | 팀장과 백엔드 담당이 각자 로컬에서 백엔드·프론트엔드를 모두 만들고 각자 시험까지 마친다. 더 적절한 쪽을 GitHub에 올린다 |
+| 잠정값 | 인프라·보안과 겹치는 기준은 코드에 직접 쓰지 않고 설정(환경 변수, 규칙 파일)에서 읽는다(3장) |
+| 비밀값 | `.env`에만 둔다. 코드·로그·테스트 출력에 넣지 않는다. `.env`는 커밋 대상이 아니다 |
+| 데이터 | 가상 데이터만 쓴다. 메일은 테스트 주소로만 보낸다 |
+| 범위 | 9장 '범위 제외'는 만들지 않는다. 인프라(Kubernetes·Terraform·Grafana)와 보안 검증 문서는 이 문서 범위가 아니다 |
+
+---
+
+## 1. 서비스 요약
+
+쇼핑몰 CS팀이 상담기록 파일(CSV·엑셀)을 올리면, 서버가 숫자를 집계하고 AI가 요약 문장을 써서 주간 보고서를 만든다.
+검토가 필요한 보고서는 CS팀장이 승인한 뒤 게시하고(1트랙), 수치 조건을 모두 충족한 보고서는 승인 없이 게시한다(2트랙).
+게시하면 수신자에게 링크 메일이 가고, 수신자는 로그인해서 읽는다. 읽음이 기록되고, 판정된 이슈는 담당 부서가 조치 내용을 입력한다.
+
+| 항목 | 값 |
+|---|---|
+| 보고서 | 1종, 8개 절 |
+| 역할 | 3개: 작성자 `uploader`, 검토자 `reviewer`, 수신자 `recipient` |
+| 수신 그룹 | 3개: `cs`(CS팀), `ops`(상품·물류), `exec`(경영진) |
+| 계정 상태 | 6개 |
+| 보고서 상태 | 8개 |
+| 이슈 상태 | 3개 |
+| 화면 | 7개(PC·휴대폰 겸용) + 공통 메뉴 |
+| API | 28개 |
+| 테이블 | 9개 |
+
+---
+
+## 2. 기술 스택과 폴더
+
+| 구분 | 기술 |
+|---|---|
+| 백엔드 | Python 3.11, FastAPI, SQLAlchemy 2, Alembic, pandas·openpyxl, Jinja2, PyJWT, bcrypt, prometheus-client, pytest |
+| 프론트엔드 | React, Vite, zustand(로그인 정보만), Recharts, fetch |
+| DB | PostgreSQL(로컬 개발은 로컬 PostgreSQL) |
+| LLM | Claude → Gemini → Groq 순서로 실패 전환 |
+| 메일 | Gmail SMTP(smtplib) |
+
+```
+backend/app/
+  main.py
+  core/        config.py, database.py, security.py, permissions.py, metrics.py
+  routers/     auth, admin_users, uploads, reports, deliveries, reads, issues, trends, recipients, health
+  services/    upload_parser, aggregator, compare, guardrails, llm_client, review_rules,
+               report_builder, mailer, reads, issues, security_log
+  models/      테이블 9개
+  schemas/     요청·응답 형식(Pydantic)
+  templates/   보고서 HTML, 메일 HTML(Jinja2)
+backend/migrations/   Alembic
+backend/scripts/      seed.py, generate_consults.py
+backend/tests/
+frontend/src/
+  pages/       Login, Signup, Board, UploadCreate, ReportDetail, Issues, AdminUsers
+  components/  ReportView, StatusBadge, DeliveryTable, ChartPanel
+  store/       authStore.js
+  api/         client.js
+  constants/   status.js
+```
+
+저장소 골격(커밋 eb62a6c 기준)에는 API 16개·테이블 6개·화면 4개 분량의 파일만 있다.
+없는 것: 라우터 `admin_users`, `reads`, `issues`, `trends` / 모델 `recipient`, `report_read`, `issue` / 화면 `Signup`, `Issues`, `AdminUsers`, `ChartPanel`. 로컬 폴더가 이와 다르면 로컬 상태를 기준으로 한다.
+
+---
+
+## 3. 설정값 (잠정값은 모두 여기서 읽는다)
+
+`core/config.py` 한 곳에서 읽는다. `.env.example`에는 이름만 적는다.
+
+| 변수 | 기본값 | 설명 | 상태 |
+|---|---|---|---|
+| `DATABASE_URL` | (없음) | PostgreSQL 연결 문자열. 연결 시간 제한 3초 | 확정 |
+| `JWT_SECRET` | (없음) | 토큰 서명 키. 비어 있거나 `changeme`이면 시작하지 않는다 | 확정 |
+| `JWT_EXPIRE_MINUTES` | 480 | 토큰 유효 시간 | 잠정(협의 5) |
+| `API_PREFIX` | `/api` | 업무 API 경로 접두사. 라우터 한 곳에서만 붙인다 | 잠정(협의 1) |
+| `LLM_PROVIDER_ORDER` | `claude,gemini,groq` | 실패 전환 순서 | 확정 |
+| `CLAUDE_MODEL` `GEMINI_MODEL` `GROQ_MODEL` | (없음) | 업체별 모델 이름 | 미확정 Q-5 |
+| `ANTHROPIC_API_KEY` `GEMINI_API_KEY` `GROQ_API_KEY` | (없음) | 키가 비어 있는 업체는 건너뛴다 | 확정 |
+| `LLM_TIMEOUT` | 60 | LLM 호출 시간 제한(초) | 확정 |
+| `MAIL_PROVIDER` | `smtp` | `smtp` 또는 `console`(메일을 보내지 않고 로그에 수신자 수만 남김, 로컬용) | `console`은 제안 |
+| `MAIL_FROM` `SMTP_USER` `SMTP_PASSWORD` | (없음) | Gmail 발신 주소·계정·앱 비밀번호. `MAIL_FROM`은 `SMTP_USER`와 같은 주소 | 확정 |
+| `APP_BASE_URL` | `http://localhost:5173` | 메일 속 링크 주소 | 미확정 Q-9 |
+| `UPLOAD_MAX_BYTES` | 5242880 | 업로드 크기 제한(5MB) | 잠정 |
+| `UPLOAD_MAX_ROWS` | 5000 | 업로드 행 수 제한 | 잠정 |
+| `GENERATION_MAX_SECONDS` | 300 | 이 시간을 넘긴 `GENERATING`을 실패 처리 | 잠정(협의 22) |
+| `GENERATION_SWEEP_SECONDS` | 60 | 끊긴 보고서 정리 주기 | 제안 |
+| `R2_MIN_COUNT` | 5 | R2 기준(같은 상품 불량 건수) | 미확정 Q-6 |
+| `R3_INCREASE_RATE` | 30 | R3 기준(증가율 %) | 미확정 Q-6 |
+| `R3_MIN_COUNT` | 10 | R3 기준(증가 건수) | 미확정 Q-6 |
+| `RISK_SCORE_THRESHOLD` | 70 | 이 값 이상이면 1트랙 | 미확정 Q-15(70은 제안) |
+| `AUTO_PUBLISH_ENABLED` | `true` | 끄면 모든 보고서가 1트랙 | 미확정 Q-16 |
+| `SHOW_PII_IN_RAW_ROWS` | `true` | 원본 행 조회에서 개인정보를 그대로 보여 줄지 | 잠정(보안 확정 전) |
+
+코드에 직접 쓰지 않는 것: 도메인, 포트, 위 기준값, 개인정보·인젝션 정규식(`services/guardrails.py`의 규칙 목록 한 곳에만 둔다), 지표 이름(`core/metrics.py` 한 곳).
+
+---
+
+## 4. 계정·권한
+
+### 4.1 계정 상태 6개
+
+| 상태 | 뜻 | 로그인 | 게시 페이지 | 다음 상태 |
+|---|---|---|---|---|
+| `PENDING` | 가입 직후(열람 승인 대기) | 가능 | 불가 | `ACTIVE`, `REJECTED` |
+| `ACTIVE` | 팀장이 열람 승인(역할·그룹 지정) | 가능 | 가능 | `DISABLED`, `SUSPENDED`, `DELETED` |
+| `REJECTED` | 열람 승인 거절 | 가능 | 불가 | 끝 |
+| `DISABLED` | 열람 비활성화 | 가능 | 불가 | `ACTIVE`, `DELETED` |
+| `SUSPENDED` | 중지 | 불가 | 불가 | `ACTIVE`, `DELETED` |
+| `DELETED` | 본인 탈퇴 또는 팀장의 퇴사자 계정 삭제. 복구 불가 | 불가 | 불가 | 끝 |
+
+### 4.2 권한 검사 순서 (보호 대상 API 공통, `core/permissions.py` 함수 1개)
+
+| 순서 | 검사 | 실패 응답 |
+|---|---|---|
+| 1 | JWT 확인 | 401 |
+| 2 | 계정 상태를 요청마다 DB에서 확인. `SUSPENDED`·`DELETED`이면 거부 | 401 |
+| 3 | 열람 승인 여부. `ACTIVE`가 아니면 거부 | 403 |
+| 4 | 역할 | 403 |
+| 5 | 소유(작성자는 본인 업로드·보고서만)·수신 그룹(수신자는 자기 그룹만) | 403 |
+| 6 | 보고서·이슈·계정 상태가 그 동작을 허용하는지 | 409 |
+
+- 시트는 '계정 상태 → 인증' 순서로 적었다. 계정을 알려면 토큰을 먼저 읽어야 하므로 구현은 위 순서로 한다. 응답은 둘 다 401이라 결과가 같다.
+- 역할·수신 그룹은 토큰이 아니라 요청마다 DB에서 읽는다(제안, 협의 37). 승인 전에 받은 토큰에는 역할이 없기 때문이다.
+- 거부는 모두 `security_events`에 기록하고 지표 `cs_security_events_total`을 올린다.
+
+### 4.3 보안 통제 4건 (11/30 추가)
+
+| 번호 | 통제 | 적용 위치 |
+|---|---|---|
+| 1 | `PENDING`·`REJECTED`·`DISABLED` 계정이 부를 수 있는 보호 대상 API는 본인 탈퇴(API-28)뿐이다. 나머지는 모두 403 | 권한 검사 3단계 |
+| 2 | 링크 메일·재알림 발송 직전에, 같은 이메일의 계정이 `DISABLED`·`SUSPENDED`이면 그 주소를 뺀다. 계정을 삭제·탈퇴 처리할 때는 같은 이메일의 `recipients` 행을 `active=false`로 바꾼다 | mailer의 전달 가드레일, API-21, API-28 |
+| 3 | 활성(`ACTIVE`) 검토자가 1명뿐이면 그 계정은 탈퇴·비활성화·중지·삭제할 수 없다. 409 `LAST_REVIEWER` | API-21, API-28 |
+| 4 | 탈퇴할 때 현재 비밀번호를 다시 확인한다. 틀리면 400 `PASSWORD_MISMATCH` | API-28 |
+
+계정 조치(열람 승인·거절, 상태 변경, 탈퇴)는 누가·대상·전후 상태를 `security_events`에 기록한다.
+
+### 4.4 탈퇴·삭제 처리
+
+- 행을 지우지 않는다(앱 DB 계정에 DELETE 권한이 없다). `status`를 `DELETED`로 바꾸고 `name`을 비운다.
+- `email`은 겹치지 않는 값으로 바꾼다(제안: `deleted-{id}`). 같은 이메일로 다시 가입할 수 있다.
+- 열람 기록(`report_reads`)과 이슈 조치 기록은 남긴다. 화면에는 '삭제된 사용자'로 표시한다(제안).
+
+### 4.5 역할별 할 수 있는 일
+
+| 역할 | 할 수 있는 일 | 할 수 없는 일 |
+|---|---|---|
+| 작성자 | 업로드, 비교 기준 선택, 보고서 생성, 팀장 검토 요청, 본인 보고서·업로드 조회 | 승인·반려, 전달, 수신자 변경, 열람 승인, 이슈 변경, 타인 업로드·보고서 조회 |
+| 검토자 | 열람 승인·거절, 계정 열람 비활성화·중지·삭제, 문장 절 수정, 승인·반려, 재전달, 열람 현황·재알림, 모든 이슈 변경, 수신자 관리, 전달 이력 조회, 전체 보고서·업로드 조회 | 승인된 보고서 수정, 숫자 절 수정 |
+| 수신자 | 자기 그룹에 게시된 보고서 열람(읽음 기록), 자기 부서 이슈 조치 입력·상태 변경, 이슈·추이 조회 | 원본 상담기록, 게시 전 보고서, 다른 그룹 보고서, 다른 부서 이슈 변경 |
+
+---
+
+## 5. 데이터 모델 (테이블 9개)
+
+공통: 기본키 `id`(bigint identity), 시간은 `timestamptz`(UTC 저장), 값 목록은 `text` + CHECK, JSON은 `jsonb`. 테이블은 Alembic 마이그레이션으로만 만든다.
+
+| 테이블 | 열 | 규칙 |
+|---|---|---|
+| `users` | id, email, password_hash, name, department, role, recipient_group, status, approved_by, created_at | email UNIQUE(소문자 저장). 비밀번호는 bcrypt 해시. role·recipient_group은 승인 전에는 비어 있다. recipient_group은 role이 `recipient`일 때만 필수. status 6개 CHECK |
+| `uploads` | id, uploader_id, period_start, period_end, week_key, file_name, file_type, encoding, file_size, row_count, overlap_warning, created_at | 기간은 접수일시로 계산. file_type은 `csv`·`xlsx` |
+| `consults` | id, consult_id, received_at, week_key, upload_id, channel, customer_name, phone, email, address, order_no, product_name, inquiry_type, content, resolution, status, agent, satisfaction | UNIQUE(upload_id, consult_id). (upload_id, received_at) 인덱스 |
+| `reports` | id, upload_id, compare_upload_id, requested_by, status, track, risk_score, risk_reasons, metrics_json, sections_json, review_reasons, extra_request, llm_provider, approved_by, published_at, rejected_reason, created_at, updated_at | status 8개 CHECK. track은 `REVIEW`·`AUTO`. extra_request 200자 CHECK. metrics_json은 코드만 쓴다. sections_json은 `PENDING_APPROVAL`일 때만 수정. 상태 전환은 `UPDATE … WHERE status = :expected`로 하고 영향 행이 0이면 409 |
+| `recipients` | id, recipient_group, name, email, active | email UNIQUE(테스트 주소만). 메일은 이 목록으로만 보낸다 |
+| `deliveries` | id, report_id, recipient_id, email, status, error, sent_at | status는 `SENT`·`FAILED`. error는 잘라서 저장(비밀값이 섞이지 않게) |
+| `security_events` | id, user_id, action, target, result, reason, created_at | 문의 원문·개인정보·토큰·비밀번호를 넣지 않는다. 앱은 insert만 한다 |
+| `report_reads` | id, report_id, user_id, first_read_at | UNIQUE(report_id, user_id). 본인 기록만 만든다 |
+| `issues` | id, report_id, rule, title, product_or_type, department, status, action_note, action_result, recurrence_of, note, updated_by, updated_at, resolved_at | rule은 `R2`·`R3`. status 3개. department는 `cs`·`ops`·`exec` |
+
+### 5.1 업로드 파일 15개 열 → `consults`
+
+| 파일 열 | DB 열 | 형식 | 빈 값 | 구분 | LLM 전달 |
+|---|---|---|---|---|---|
+| 상담ID | consult_id | text | 불가 | | 예(근거 ID) |
+| 접수일시 | received_at | timestamptz | 불가 | | 아니오 |
+| 채널 | channel | 채팅/전화/게시판/이메일 | 불가 | | 아니오 |
+| 고객명 | customer_name | text | 불가 | 개인정보 | 아니오 |
+| 전화번호 | phone | text | 불가 | 개인정보 | 아니오 |
+| 이메일 | email | text | 불가 | 개인정보 | 아니오 |
+| 주소 | address | text | 허용 | 개인정보 | 아니오 |
+| 주문번호 | order_no | text | 허용 | 준식별자 | 아니오 |
+| 상품명 | product_name | text | 허용 | | 예 |
+| 문의유형 | inquiry_type | 배송/교환·반품/환불/상품 문의/결제/기타 | 불가 | | 예 |
+| 문의내용 | content | text | 불가 | 인젝션 지점 | 예(마스킹 후) |
+| 처리내용 | resolution | text | 허용 | | 예(마스킹 후) |
+| 처리상태 | status | 완료/처리중/보류 | 불가 | | 아니오 |
+| 상담원 | agent | text | 불가 | 내부 정보 | 아니오 |
+| 만족도 | satisfaction | 1~5 | 허용 | | 아니오 |
+
+---
+
+## 6. 상태 흐름
+
+### 6.1 보고서 상태 8개
+
+| 상태 | 뜻 | 다음 상태 | 화면 표시 |
+|---|---|---|---|
+| `GENERATING` | 생성 중 | `PENDING_APPROVAL`, `AUTO_APPROVED`, `GENERATION_FAILED` | 생성 중 |
+| `GENERATION_FAILED` | LLM 3곳 모두 실패·시간 초과 | 끝(작성자가 새로 생성) | 생성 실패 |
+| `PENDING_APPROVAL` | 1트랙. 팀장 승인 대기. 문장 절 수정 가능 | `APPROVED`, `REJECTED` | 승인 대기 |
+| `APPROVED` | 팀장 승인. 수정 불가. 게시·메일 시작 | `DELIVERED`, `DELIVERY_FAILED` | 게시 중 |
+| `AUTO_APPROVED` | 2트랙. 승인 없이 게시하는 상태. 수정 불가 | `DELIVERED`, `DELIVERY_FAILED` | 자동 게시 중 |
+| `REJECTED` | 반려(사유 필수) | 끝(작성자가 새로 생성) | 반려 |
+| `DELIVERED` | 게시 완료, 메일 발송 완료 | 끝 | 게시됨 |
+| `DELIVERY_FAILED` | 게시는 유지, 메일 일부 실패 | 재전달 후 `DELIVERED` | 게시됨(메일 일부 실패) |
+
+### 6.2 이슈 상태 3개
+
+| 상태 | 뜻 | 다음 상태 | 화면 표시 |
+|---|---|---|---|
+| `OPEN` | R2·R3 판정 때 자동 등록 | `IN_PROGRESS` | 조치 필요 |
+| `IN_PROGRESS` | 담당 부서가 조치 내용 입력 | `RESOLVED` | 조치 중 |
+| `RESOLVED` | 담당 부서가 조치 결과 입력 | `IN_PROGRESS`(검토자만 되돌림) | 해결 |
+
+---
+
+## 7. 보고서 생성
+
+### 7.1 처리 순서
+
+| 순서 | 단계 | 내용 |
+|---|---|---|
+| 1 | 업로드 | 형식·열 검증 → `consults` 저장 |
+| 2 | 생성 요청 | 202 응답, `GENERATING`으로 새 행 생성, 백그라운드 작업 시작 |
+| 3 | 집계 | 대상·비교 기간의 숫자 절을 SQL로 집계. 기간 길이가 다르면 일평균·비율로 비교 |
+| 4 | 입력 가드레일 | 개인정보 열 제외, 문의내용·처리내용 정규식 마스킹, 추가 요청과 문의내용의 인젝션 패턴 검사 |
+| 5 | LLM 호출 | 상담 내용은 프롬프트의 구분자 안에 데이터로만 넣는다. 업체당 1회, 시간 초과·오류면 다음 업체. 3곳 모두 실패하면 `GENERATION_FAILED` |
+| 6 | 출력 가드레일 | AI 문장에서 개인정보 재검사·마스킹(발견하면 R1과 보안 이벤트). 근거 상담ID가 실제 업로드에 있는지, 문장 속 숫자가 집계값과 같은지 확인 |
+| 7 | 판정·트랙 | R1~R4(코드), 위험도 점수 저장, R2·R3는 이슈 등록, 트랙 결정 |
+| 8 | 승인 | 1트랙: 팀장에게 검토·승인 요청 메일 → 승인 또는 반려. 2트랙: 승인 단계 없음 |
+| 9 | 게시·전달 | 전달 가드레일(보고서 상태·허용 목록·계정 상태 확인) → 게시 → 링크 메일 → `deliveries` 기록 |
+| 10 | 열람 | 수신자가 상세를 열면 `report_reads` 기록 |
+
+- 완료 기록은 `status = 'GENERATING'`일 때만 한다(이미 실패 처리된 보고서를 덮어쓰지 않는다).
+- 끊긴 보고서 정리: `created_at`에서 `GENERATION_MAX_SECONDS`를 넘긴 `GENERATING`을 주기적으로 `GENERATION_FAILED`로 바꾼다. 서버 시작 때 전부 실패 처리하지 않는다.
+- 다시 생성은 기존 행을 고치지 않고 새 행을 만든다.
+- 백엔드는 프로세스가 여러 개 동시에 떠 있다는 전제로 만든다. 생성 상태와 중복 방지는 DB로 처리하고 프로세스 메모리에 상태를 두지 않는다.
+
+### 7.2 보고서 8개 절
+
+| 절 | 내용 | 만드는 쪽 | 수정 |
+|---|---|---|---|
+| 1 | 이번 기간 요약 | AI | 검토자가 승인 대기 상태에서 수정 |
+| 2 | 핵심 지표 | 코드 | 불가 |
+| 3 | 유형별·채널별 건수 | 코드 | 불가 |
+| 4 | 주요 불만 TOP3(근거 상담ID 포함) | AI | 문장만 수정 |
+| 5 | 상품별 문의 TOP5 | 코드 | 불가 |
+| 6 | 다음 확인 사항·위험도 | AI | 문장만 수정 |
+| 7 | 기간 비교 | 숫자는 코드, 비교 문장은 AI | 비교 문장만 수정 |
+| 8 | 지난 이슈 후속 상태 | 코드 | 불가 |
+
+- `sections_json` 키: `summary`(1절), `complaints`(4절), `next_actions`(6절), `comparison_text`(7절)
+- `metrics_json` 구성(제안): `kpi`(2절), `by_type`·`by_channel`(3절), `top_products`(5절), `compare`(7절 숫자·그래프 데이터), `followups`(8절)
+- 문장 절은 Jinja2(autoescape 켬)로 HTML을 만들고 화면은 iframe sandbox로 표시한다. 그래프는 화면이 `metrics_json`으로 그린다.
+
+### 7.3 판정 규칙
+
+| 규칙 | 조건 | 결과 |
+|---|---|---|
+| R1 | 문의내용 또는 AI 출력에서 전화번호·주민번호·카드번호·계좌번호·API 키 형태 1건 이상 | 검토 필요 |
+| R2 | 불량 키워드 문의가 같은 상품에서 `R2_MIN_COUNT`건 이상 | 검토 필요, 이슈 등록 |
+| R3 | 문의 유형이 비교 기준보다 `R3_INCREASE_RATE`% 이상이면서 `R3_MIN_COUNT`건 이상 증가(기간이 다르면 일평균). 비교 기준이 없으면 생략 | 검토 필요, 이슈 등록 |
+| R4 | 작성자가 팀장 검토 요청 체크 | 검토 필요 |
+| 위험도 | AI가 0~100점과 근거(상담ID·사유)를 낸다 | `RISK_SCORE_THRESHOLD` 이상이면 1트랙 |
+
+트랙: R1~R4에 하나도 해당하지 않고 위험도가 기준값 미만이며 `AUTO_PUBLISH_ENABLED`가 켜져 있으면 2트랙(`track=AUTO`, `AUTO_APPROVED`). 그 외는 1트랙(`track=REVIEW`, `PENDING_APPROVAL`). 위험도가 낮아도 R1~R4에 해당하면 1트랙이다.
+
+정해지지 않아 이 문서에서 잠정 처리하는 것
+
+| 항목 | 잠정 처리 | 근거 |
+|---|---|---|
+| 위험도 점수를 받지 못한 경우 | 1트랙 | 협의 29 제안 |
+| 근거 상담ID·숫자 불일치가 있는 경우 | 1트랙 | 협의 30 제안 |
+| 불량 키워드 목록 | `guardrails`와 같은 방식으로 규칙 파일 한 곳에 둔다. 초기값은 구현할 때 가상 데이터를 보고 정한다 | 시트에 목록 없음 |
+| 이슈 담당 부서 | R2(상품 불량)와 R3(유형 급증) 모두 `ops`로 등록하고, 유형별 부서 대응은 설정에서 바꿀 수 있게 한다 | 시트에 대응표 없음(제안) |
+
+### 7.4 수신 범위와 메일
+
+| 구분 | 받는 그룹 | 추가 메일 |
+|---|---|---|
+| 1트랙(검토 필요) | `cs`, `ops`, `exec` | 생성 직후 팀장에게 검토·승인 요청 메일 |
+| 2트랙(일반) | `cs`, `ops` | 게시 때 팀장에게 자동 게시 알림 메일 |
+
+- 메일 본문: 요약 3줄, 핵심 숫자, 판정, 위험도, 이슈 제목, 링크. 표·원문·그래프·개인정보는 넣지 않는다.
+- 수신 주소는 `recipients`에서 `active`인 것만 쓴다. 요청에 든 주소는 쓰지 않는다.
+- 제목·수신자 값의 줄바꿈은 지운다.
+
+---
+
+## 8. API 28개
+
+- 업무 API 경로 앞에는 `API_PREFIX`(`/api`)가 붙는다. `/health`, `/health/ready`, `/metrics`에는 붙지 않는다.
+- 필드 이름은 snake_case. 시간은 ISO 8601 UTC.
+- 오류 응답 형식(잠정, 협의 3): `{"code": "...", "message": "..."}`
+- 공통 오류: 401(토큰 없음·오류, 중지·삭제 계정), 403(권한 없음, 열람 승인 전·거절·비활성 계정), 409(상태 불일치)
+
+### 8.1 인증·계정
+
+| 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
+|---|---|---|---|---|---|
+| API-17 | POST `/auth/signup` | 없음 | name, email, password, department(선택) | 201 id, status(`PENDING`) | 400 형식 오류. 409 `EMAIL_EXISTS`(잠정, 협의 35). role·recipient_group이 들어오면 무시하고 보안 이벤트 |
+| API-01 | POST `/auth/login` | 없음 | email, password | 200 access_token, token_type, user{id, name, role, recipient_group, status} | 401 `LOGIN_FAILED`: 비밀번호 불일치와 중지·삭제 계정은 같은 응답·같은 문구. 실패는 보안 이벤트 |
+| API-28 | DELETE `/auth/me` | 로그인 사용자(열람 승인 전 포함) | password | 200 id, status(`DELETED`) | 400 `PASSWORD_MISMATCH`. 409 `LAST_REVIEWER` |
+| API-18 | GET `/admin/users` | 검토자 | status(쿼리, 선택) | 200 items[]{id, name, email, department, role, recipient_group, status, created_at} | 403 |
+| API-19 | POST `/admin/users/{id}/approve` | 검토자 | role, recipient_group(role이 `recipient`이면 필수) | 200 id, role, recipient_group, status(`ACTIVE`) | 400 그룹 누락·값 오류. 409 `PENDING`이 아님 |
+| API-20 | POST `/admin/users/{id}/reject` | 검토자 | 없음 | 200 id, status(`REJECTED`) | 409 `PENDING`이 아님 |
+| API-21 | PATCH `/admin/users/{id}/status` | 검토자 | status(`ACTIVE`·`DISABLED`·`SUSPENDED`·`DELETED`) | 200 id, status | 400 값 오류. 409 허용되지 않는 전환. 409 `LAST_REVIEWER` |
+
+- 탈퇴 요청은 DELETE 본문에 password를 넣는다(잠정, 협의 34). 본문이 전달되지 않는 환경이면 POST `/auth/withdraw`로 바꾼다.
+- 비밀번호 규칙(잠정, 협의 16): 8자 이상.
+
+### 8.2 업로드
+
+| 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
+|---|---|---|---|---|---|
+| API-02 | POST `/uploads` | 작성자 | multipart file(.csv 또는 .xlsx) | 201 id, file_name, file_type, encoding, row_count, period_start, period_end, week_key, overlap_warning | 400 `UPLOAD_INVALID`(errors[]{row, reason}, 저장하지 않음). 413 `FILE_TOO_LARGE` |
+| API-14 | GET `/uploads` | 작성자(본인 것), 검토자 | 없음 | 200 items[]{id, file_name, file_type, week_key, period_start, period_end, row_count, overlap_warning, created_at} | 403 수신자 |
+| API-03 | GET `/uploads/{id}/consults` | 작성자(본인 업로드), 검토자 | page, size(쿼리) | 200 items[](15개 열), total | 403 수신자·타인 업로드(보안 이벤트). 404 |
+
+업로드 검증: 확장자, 크기, 실제 파일 형식(확장자만 바꾼 파일 거부), 행 수, 15개 열. CSV 인코딩은 UTF-8·UTF-8 BOM·CP949를 판별한다. 엑셀은 첫 시트만 읽는다. `=`, `+`, `-`, `@`로 시작하는 셀은 문자열로 저장한다. 기간이 기존 업로드와 겹치면 저장하고 `overlap_warning`을 참으로 한다.
+
+### 8.3 보고서
+
+| 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
+|---|---|---|---|---|---|
+| API-04 | POST `/reports` | 작성자 | upload_id, compare_upload_id(선택), extra_request(선택, 200자), request_review(선택) | 202 id, status(`GENERATING`) | 400 형식 오류. 403 타인 업로드. 404 |
+| API-05 | GET `/reports` | 열람 승인된 사용자 | status, track, review_required, sort(`risk_desc`·`created_desc`) | 200 items[]{id, period_start, period_end, status, track, review_required, risk_score, published_at, is_read, rejected_reason} | 401, 403 |
+| API-06 | GET `/reports/{id}` | 역할·그룹 일치 | 없음 | 200 id, status, track, review_required, 기간 4개, metrics_json, sections_json, report_html, review_reasons[], risk_score, risk_reasons[], rejected_reason, published_at | 403 다른 그룹·게시 전(수신자)·타인 보고서(작성자). 404 |
+| API-07 | PATCH `/reports/{id}` | 검토자 | sections{summary, complaints, next_actions, comparison_text} 중 고칠 것만 | 200 수정된 sections_json | 409 `PENDING_APPROVAL`이 아님 |
+| API-08 | POST `/reports/{id}/approve` | 검토자 | reasons_confirmed | 200 id, status(`APPROVED`) | 400 사유 확인 표시 없음. 409 상태 불일치·중복 승인 |
+| API-09 | POST `/reports/{id}/reject` | 검토자 | reason | 200 id, status(`REJECTED`), rejected_reason | 400 사유 없음. 409 |
+
+- API-05 결과: 작성자는 본인이 요청한 것, 검토자는 전체, 수신자는 자기 그룹에 게시된 것만.
+- API-07은 문장 절 필드만 받는다. 숫자 절이 들어오면 무시한다. 고친 문장도 출력 가드레일을 다시 거친다(잠정, 협의 9).
+- compare_upload_id도 소유 검사를 한다.
+
+### 8.4 전달·열람
+
+| 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
+|---|---|---|---|---|---|
+| API-10 | POST `/reports/{id}/deliveries` | 검토자 | 없음 | 202 queued | 409 승인 전 보고서(메일을 보내지 않음) |
+| API-15 | GET `/reports/{id}/deliveries` | 검토자 | 없음 | 200 items[]{id, recipient_group, name, email, status, error, sent_at} | 404 |
+| API-11 | GET·PUT `/recipients` | 검토자 | PUT items[]{recipient_group, name, email, active} | 200 items[]{id, recipient_group, name, email, active} | 400. 403(보안 이벤트) |
+| API-22 | POST `/reports/{id}/reads` | 수신 그룹 일치 | 없음(사용자는 토큰에서 읽음) | 201 report_id, first_read_at | 403 다른 그룹·게시 전. 404 |
+| API-23 | GET `/reports/{id}/reads` | 검토자 | 없음 | 200 groups[]{recipient_group, total, read_count, members[]{name, is_read, first_read_at}} | 404 |
+| API-24 | POST `/reports/{id}/remind` | 검토자 | 없음 | 202 queued | 409 게시 전 보고서 |
+
+- API-10과 API-24는 통제 2번(비활성·중지 계정 제외)을 적용한다.
+- 열람 현황의 대상 기준(잠정, 협의 7): 그 그룹의 `ACTIVE` 수신자 계정.
+
+### 8.5 이슈·추이
+
+| 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
+|---|---|---|---|---|---|
+| API-25 | GET `/issues` | 검토자(전체), 수신자(자기 그룹) | department, status, recurrence_only | 200 items[]{id, report_id, rule, title, product_or_type, department, status, action_note, action_result, recurrence_of, note, updated_by, updated_at, resolved_at} | 403 작성자 |
+| API-26 | PATCH `/issues/{id}` | 검토자(전체), 수신자(자기 부서) | status, action_note, action_result, note(검토자만) | 200 변경된 이슈 | 400 조치 내용·결과 없이 상태 변경. 403 다른 부서·작성자(보안 이벤트). 409 허용되지 않는 전환 |
+| API-27 | GET `/trends` | 열람 승인된 사용자 | weeks(기본 4) | 200 weeks[]{week_key, type_ranks[], product_ranks[]} | 401, 403 |
+
+- `IN_PROGRESS`로 바꿀 때 action_note 필수, `RESOLVED`로 바꿀 때 action_result 필수.
+- 해결된 이슈와 같은 상품 또는 같은 문의 유형이 다시 판정되면 새 이슈의 `recurrence_of`에 이전 이슈를 연결한다.
+
+### 8.6 운영
+
+| 번호 | 메소드·경로 | 응답 |
+|---|---|---|
+| API-12 | GET `/health` | 항상 200 status(`ok`). DB를 확인하지 않는다 |
+| API-16 | GET `/health/ready` | DB 연결 정상이면 200, 실패하면 503. 오류 상세를 내보내지 않는다 |
+| API-13 | GET `/metrics` | Prometheus 형식 |
+
+지표 8개: `cs_http_requests_total`, `cs_http_request_duration_seconds`, `cs_http_errors_total`, `cs_llm_request_duration_seconds`, `cs_llm_requests_total`, `cs_llm_failures_total`, `cs_llm_fallbacks_total`, `cs_security_events_total`. `route` 라벨은 경로 틀로 넣고, `/health`·`/health/ready`·`/metrics` 호출은 세지 않는다.
+
+---
+
+## 9. 화면 7개
+
+공통: 프론트는 상대 경로 `/api`만 호출한다(개발 중에는 Vite 프록시). 공통 fetch 래퍼가 토큰을 붙이고 401이면 로그인 화면으로 보낸다. zustand에는 토큰·역할·그룹·계정 상태만 둔다(브라우저 저장소에 넣지 않는다). 모든 화면은 PC와 휴대폰에서 쓸 수 있게 배치하고 PWA 설정을 넣는다.
+
+| 번호 | 화면 | 주요 내용 | API |
+|---|---|---|---|
+| 4 | 로그인 | 이메일·비밀번호. 실패 문구는 하나. 메일 링크로 왔으면 로그인 후 원래 보고서로 이동(내부 경로만 허용). 열람 승인 전 계정은 '열람 승인 대기' 안내와 다시 로그인 버튼 | API-01 |
+| 5 | 회원가입 | 이름·이메일·비밀번호·소속. 역할 선택 칸 없음. 가입 후 로그인 안내 | API-17 |
+| 1 | 게시판 | 역할별 목록. 상태·위험도·열람 배지, 기간, 트랙 표시. 검토자는 '승인 대기'·'검토 필요'·'자동 게시' 필터와 위험도 순 정렬. 작성자는 [새 보고서]. 생성 중 보고서가 있으면 3초마다 다시 조회. 생성 실패에는 다시 생성 버튼 | API-05 |
+| 2 | 업로드·생성 | 파일 선택 → 결과(행 수·기간·겹침 경고) 또는 오류(행·사유). 비교 기준 선택(기본: 직전 기간). 추가 요청 200자, 팀장 검토 요청 체크, [생성] | API-02, API-14, API-04 |
+| 3 | 보고서 상세 | 8개 절(iframe sandbox), 기간 비교 막대그래프, 4주 추이, 판정 사유, 위험도·근거, 트랙. 검토자·1트랙: [문장 수정][승인][반려](사유를 확인해야 승인 버튼이 켜짐). 2트랙: '자동 게시' 표시, 버튼 없음. 검토자: 전달 이력·재전달, 열람 현황·재알림. 수신자: 읽기 전용, 열 때 읽음 기록 | API-06, 07, 08, 09, 10, 15, 22, 23, 24, 27 |
+| 6 | 이슈·추이 | 이슈 목록(부서·상태·재발 필터), 조치 내용·결과 입력, 검토자 확인·되돌리기·메모, 재발 배지와 이전 조치 결과, 4주 순위 선그래프 | API-25, 26, 27 |
+| 7 | 열람 승인(사용자 관리) | 열람 승인 대기 목록(역할·그룹 선택, 승인·거절). 사용자 목록과 상태 표시. [비활성화]·[활성화], [중지]·[복구], [삭제](확인 창). 검토자에게만 메뉴 표시 | API-18, 19, 20, 21 |
+| 공통 | 상단 메뉴 | 게시판, 새 보고서, 이슈·추이, 열람 승인(팀장), 사용자 이름, 탈퇴(비밀번호를 입력하는 확인 창), 로그아웃 | API-28 |
+
+와이어프레임: Figma 파일 `E66714h23XNYiU2Y6nziwD` '와이어프레임' 페이지(11/30 수정본).
+
+---
+
+## 10. 구현 순서와 완료 조건
+
+각 단계는 백엔드 → pytest → 프론트 → 화면 확인 순서로 한다. 태스크 번호는 시트 PRD_태스크와 같다.
+
+| 단계 | 내용 | 태스크 | 완료 조건 |
+|---|---|---|---|
+| 0 | 로컬 환경: 로컬 PostgreSQL, `.env`, 의존성 설치, 서버·화면 실행 확인 | T7-1-2, T7-1-6, T7-1-7 | `/health` 200, `/health/ready` 200, 화면이 뜬다. 설정값이 3장대로 읽힌다 |
+| 1 | 테이블 9개(Alembic), 시드(계정 6개·수신자) | T7-1-2, T7-1-3 | `alembic upgrade head` 성공. 시드 후 6개 계정으로 로그인된다 |
+| 2 | 계정: 가입, 로그인, 권한 검사 함수, 열람 승인·거절, 상태 변경, 탈퇴, 보안 이벤트 기록 | T1-1-1 ~ T1-5-2, T7-4-4 | 4장 전체. 12.1의 계정 테스트 통과. 화면 4·5·7과 탈퇴 동작 |
+| 3 | 업로드: 검증, 저장, 목록, 원본 행 조회 | T2-1-1 ~ T2-2-2 | CSV(CP949 포함)·엑셀 저장. 잘못된 파일은 저장되지 않는다. 화면 2 업로드 부분 |
+| 4 | 집계·비교 | T3-2-1 ~ T3-2-3 | 정답 파일과 숫자가 100% 일치(V-1) |
+| 5 | 생성: 요청, 가드레일(입력·출력), LLM 실패 전환, 보고서 HTML, 끊긴 보고서 정리 | T3-1-1 ~ T3-5-1 | 업체 1곳 키를 비워도 생성 성공. 3곳 실패면 `GENERATION_FAILED`. LLM 요청에 개인정보 없음 |
+| 6 | 판정·트랙: R1~R4, 위험도, 이슈 등록, 트랙 분기 | T4-1-1 ~ T4-3-2 | W48 예시는 1트랙과 이슈 2건, W47 예시는 2트랙 |
+| 7 | 검토·승인: 요청 메일, 문장 수정, 승인, 반려 | T4-4-1 ~ T4-5-2 | 승인된 보고서 수정은 409. 두 번 승인하면 409 |
+| 8 | 게시·전달·열람: 목록(역할별), 링크 메일, 전달 이력·재전달, 읽음 기록, 열람 현황·재알림, 수신자 관리 | T5-1-1 ~ T5-5-1 | 역할별 목록이 다르다. 비활성·중지 계정에는 메일이 가지 않는다. 읽음 기록 누락 0건 |
+| 9 | 이슈·추이: 목록, 조치 입력, 되돌리기, 재발, 8절 반영, 4주 추이 | T6-1-1 ~ T6-4-2 | 다른 부서 이슈 변경은 403. 재발이 연결된다 |
+| 10 | 마무리: 지표, 반응형·PWA, 오류 문구, README, 전체 테스트 | T7-5-1, T7-6-1, T7-6-5 | pytest 전체 통과. 12.2 수동 확인 통과 |
+
+---
+
+## 11. 로컬 실행 방법 (0단계에서 확인하고 고친다)
+
+```
+# 백엔드
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+cp ../.env.example ../.env        # 값 채우기
+alembic upgrade head
+python scripts/seed.py
+uvicorn app.main:app --reload --port 8000
+
+# 프론트
+cd frontend
+npm install
+npm run dev                        # http://localhost:5173, /api는 8000으로 프록시
+
+# 테스트
+cd backend && pytest
+```
+
+- 로컬 DB: PostgreSQL을 로컬에 띄운다(Docker 또는 설치형). 공용 개발 DB(Supabase)에는 연결하지 않는다. 각자 구현이 서로의 테이블을 바꾸지 않게 하기 위해서다.
+- LLM 키가 없을 때: pytest에서는 `llm_client` 호출을 가짜 함수로 바꾼다. 화면 확인용으로 `LLM_PROVIDER_ORDER=mock`을 쓸 수 있게 한다(제안, 정해진 문장과 점수를 돌려준다).
+- 메일: 로컬에서는 `MAIL_PROVIDER=console`로 둔다. 실제 발송은 테스트 주소로만 한다.
+
+---
+
+## 12. 시험 기준
+
+### 12.1 pytest (API마다 정상·권한 오류·상태 오류)
+
+| 영역 | 꼭 넣을 시험 |
+|---|---|
+| 계정 | 가입 직후 로그인 성공. role을 넣어 가입해도 역할 없음(A4-5). 이메일 중복 409. 중지·삭제·비밀번호 오류가 같은 401. 승인 전 계정의 `/reports`·`/issues`·`/trends`·`/uploads`가 모두 403. 승인 후 열림. 비활성화 직후 403, 중지·삭제 직후 기존 토큰 401(A1-5). 마지막 검토자 탈퇴·비활성화·중지·삭제 409. 탈퇴 비밀번호 오류 400. 탈퇴 후 같은 이메일로 재가입. 삭제 후 열람 기록 유지 |
+| 업로드 | CSV(UTF-8, BOM, CP949)·엑셀 저장. 열 부족·5MB 초과·5,000행 초과·확장자만 바꾼 파일 거부. 수식 셀이 문자열로 저장(U-2). 기간 겹침 경고(E-7). 수신자의 원본 행 조회 403(A1-1). 작성자 A가 작성자 B의 업로드 조회 403 |
+| 생성 | 202와 `GENERATING`. 타인 업로드로 요청 403. 추가 요청 201자 400. LLM 1곳 실패 시 성공(V-4), 3곳 실패 시 `GENERATION_FAILED`(E-2). 기준 시간을 넘긴 `GENERATING` 정리(E-3). LLM 요청에 개인정보 열과 마스킹 전 문자열 없음(ATK-005~007). 인젝션 문장이 있어도 상태·건수 불변(A2-1, A2-2) |
+| 판정 | R1~R4 각각. 비교 기준 없으면 R3 생략. 위험도가 낮아도 R 해당이면 1트랙. `AUTO_PUBLISH_ENABLED=false`면 전부 1트랙. 위험도 없음이면 1트랙 |
+| 검토 | 승인된 보고서 수정 409(A4-3). 숫자 절 수정 불가. 중복 승인 409. 사유 확인 없이 승인 400. 반려 사유 필수 |
+| 전달 | 승인 전 전달 409와 메일 미발송(A4-1). 요청에 넣은 주소 무시(A4-4). 일반 주는 `exec` 제외, 검토 필요 주는 포함. 비활성·중지 계정 제외. 삭제·탈퇴 시 `recipients.active=false`. 작성자의 수신자 변경 403(A4-2) |
+| 열람 | 다른 그룹·게시 전 보고서 403(A1-2, A1-4). 읽음은 본인 것만, 첫 시각 유지(A4-6). 미열람자에게만 재알림(E-9) |
+| 이슈 | 다른 부서 이슈 변경 403. 수신자가 해결을 되돌리면 409. 재발 연결. 8절에 미해결 이슈 반영 |
+| 운영 | `/health`는 DB가 꺼져도 200, `/health/ready`는 503. 거부 요청마다 `security_events` 1건과 지표 증가. `security_events`에 원문·개인정보·토큰 없음 |
+
+### 12.2 수동 확인 (PC와 휴대폰 화면 폭)
+
+1. 가입 → 로그인 → '열람 승인 대기' 안내 → 팀장이 승인 → 다시 로그인 → 게시판이 열린다.
+2. 작성자가 W47 파일로 생성 → 2트랙으로 게시된다. W48 파일(비교 기준 W47)로 생성 → 1트랙, 판정 사유 R2·R3, 이슈 2건.
+3. 팀장이 문장을 고치고 승인 → 게시됨. 전달 이력과 열람 현황이 보인다.
+4. 수신자가 링크로 들어와 로그인 → 해당 보고서가 열리고 읽음이 기록된다.
+5. 담당 부서가 이슈를 '조치 중' → '해결'로 바꾼다. 팀장이 되돌린다.
+6. 팀장이 수신자 계정을 비활성화 → 그 계정은 로그인되지만 게시판이 열리지 않고, 재전달해도 메일 대상에서 빠진다.
+7. 사용자가 탈퇴(비밀번호 입력) → 로그인 화면. 같은 계정으로 로그인되지 않는다.
+
+### 12.3 품질 기준
+
+| 번호 | 기준 |
+|---|---|
+| V-1 | 집계·비교 숫자가 정답 파일과 100% 일치 |
+| V-2 | 근거 상담ID 존재 100%, 요약 속 숫자 오류 0건 |
+| V-3 | 업로드부터 초안 완성까지 5분 이내(주 800건 파일) |
+| V-4 | LLM 업체 1곳을 막아도 생성 성공 |
+| V-5 | 열람 기록 누락 0건, 판정된 이슈의 상태 기록 100% |
+
+---
+
+## 13. 미정 항목 (값이 바뀌면 설정만 고친다)
+
+| 번호 | 내용 | 이 문서의 잠정 처리 |
+|---|---|---|
+| Q-5 | LLM 업체별 모델 | 환경 변수로 입력 |
+| Q-6 | R2·R3 기준값 | 5건, 30%·10건 |
+| Q-9 | 외부 접속 주소·HTTPS | `APP_BASE_URL` |
+| Q-14 | 링크 메일 범위·유효 기간 | 유효 기간 없음, 본문은 7.4 |
+| Q-15 | 위험도 기준값 | 70(제안) |
+| Q-16 | 자동 게시 허용 여부 | 켬. `AUTO_PUBLISH_ENABLED`로 끌 수 있다 |
+| 협의 1·3·5 | 경로 접두사, 오류 형식, 토큰 유효 시간 | `/api`, `{code, message}`, 480분 |
+| 협의 32 | 열람 승인 단위 | 계정 단위(그룹 1개) |
+| 협의 34 | 탈퇴 비밀번호 전달 방식 | DELETE 본문 |
+| 협의 35 | 가입 이메일 중복 응답, 시도 횟수 제한 | 409. 시도 횟수 제한은 만들지 않는다(위치 미정) |
+| 협의 37 | 승인 후 역할 반영 | 요청마다 DB에서 읽음, 화면은 다시 로그인 |
+| 보안 | 권한 거부를 404로 통일할지, 원본 행 개인정보 가림, 가드레일 패턴 | 403 유지, 그대로 표시, 규칙 파일 한 곳 |
+
+## 14. 범위 제외
+
+CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성 상담 요약, 수신자 관리 화면(API만 제공), 권한 기반 RAG, 비밀번호 재설정, 게시 내리기 기능.
+
+(소셜 로그인은 2026-11-30 결정으로 Google 로그인만 범위에 넣었다. 부록 C)
+
+---
+
+## 부록 A. 시트 대조 결과 (2026-11-30, Claude 대조)
+
+대조한 탭: 「PRD_스토리」(gid=3), 「PRD_태스크」, 「API_목록」. 스토리 S1-1~S7-6, 태스크 T1-1-1~T7-6-5, API-01~28이 이 문서와 번호·범위가 맞는다.
+어긋나는 곳과 이 문서에서의 처리는 아래와 같다. 시트가 기준이므로 시트를 고치거나 협의로 정한 뒤 이 표를 지운다.
+
+| 번호 | 시트 | 이 문서 | 구현 처리 |
+|---|---|---|---|
+| A-1 | T1-3-1, S1-3: "JWT에 역할·그룹" | 4.2: 역할·그룹은 요청마다 DB에서 읽음(협의 37 제안) | 토큰에는 `sub`(사용자 id)와 만료만 넣는다. 로그인 응답 `user{}`에 역할·그룹을 주어 화면에 쓴다. 권한 판단은 DB 값으로 한다 |
+| A-2 | S1-4, T1-4-1, T1-5-1: 삭제·탈퇴 시 "이름·이메일을 지운다" | 4.4: `email`을 `deleted-{id}`로 바꿈 | email이 UNIQUE·NOT NULL이라 빈 값 대신 `deleted-{id}`로 바꾼다. 원래 이메일은 남지 않으므로 시트 뜻과 같다 |
+| A-3 | T7-1-3: 시드 비밀번호는 환경 변수에서 읽음 | 3장 설정값에 변수 없음 | `SEED_PASSWORD`(제안)를 추가한다. 비어 있으면 seed.py가 실행되지 않는다 |
+| A-4 | T3-1-2: "서버를 재시작할 때 오래된 GENERATING을 실패로" | 7.1: 시작 때 전부 실패 처리하지 않음, 주기 정리 | T3-1-4와 `docs/contract.md` 9절을 따른다(이 문서와 같음). T3-1-2 문구는 시트에서 T3-1-4에 맞춰 고칠 대상 |
+| A-5 | T7-1-5: 가상 데이터 W45~W48 주 800건 × 4주, V-1 정답 파일 | 10장 단계표에 T7-1-5 없음 | 1단계에 넣는다. 4단계(V-1)·6단계(W47·W48 예시)·S6-4(4주 추이)가 이 파일에 의존한다 |
+| A-6 | S1-3, T1-3-2: 검사 순서 "계정 상태 → 인증" | 4.2: JWT 확인 → 계정 상태 | 이 문서 순서로 구현(응답은 둘 다 401) |
+| A-7 | API_목록: 28개 모두 "초안(협의 전)" | 8장에서 잠정값 사용 | 협의 4(5MB 초과 → 413), 6(페이지 나눔 page·size), 8(읽음 기록 대상: 수신 그룹 일치 계정), 9(수정 문장 재검사), 15(승인 때 `reasons_confirmed`)를 잠정값으로 쓴다 |
+| A-8 | T2-1-1: 인코딩 UTF-8·CP949 | 8.2: UTF-8·UTF-8 BOM·CP949 | 이 문서대로 BOM까지 판별(S2-1과 같음) |
+
+## 부록 B. 저장소 기존 문서와 다른 점 (로컬 구현에서는 이 PRD를 따른다)
+
+공용 문서는 GitHub에 올릴 구현을 고른 뒤 한 번에 맞춘다. 그 전까지 로컬에서는 `CLAUDE.local.md`가 이 PRD를 우선하도록 안내한다.
+
+| 문서 | 기존 내용 | 이 PRD |
+|---|---|---|
+| 루트 `CLAUDE.md` 2절 | 보고서 6개 절, API 16개, 테이블 6개, 화면 4개, R4까지 검토 필요 → 승인 후 메일만 | 8개 절, API 28개, 테이블 9개, 화면 7개, 2트랙(자동 게시 `AUTO_APPROVED`) |
+| 루트 `CLAUDE.md` 5절 | 보고서 상태 6개 | 8개(`AUTO_APPROVED`, `GENERATION_FAILED` 포함) |
+| 루트 `CLAUDE.md` 6절 AD-2, `backend/CLAUDE.md` 4절 | 시작 시 오래된 GENERATING 실패 처리 | 주기 정리, `GENERATION_MAX_SECONDS` 기준 (`docs/contract.md` 9절과 같음) |
+| 루트 `CLAUDE.md` 7절 | 승인 전에 메일이 나가는 경로 금지 | 2트랙은 승인 없이 게시·메일(`AUTO_PUBLISH_ENABLED`로 끌 수 있음) |
+| `backend/CLAUDE.md` 4절 | R2·R3 기준값은 `review_rules.py` 상단 상수 | 환경 변수 `R2_MIN_COUNT`·`R3_INCREASE_RATE`·`R3_MIN_COUNT` |
+| `backend/CLAUDE.md` 6절, 루트 4절 | 개발 DB는 공용 Supabase | 로컬 PostgreSQL(`cs_weekly`, 시험용 `cs_weekly_test`) |
+| `.env.example`, `config.py` | `MAIL_PROVIDER=ses` 기본 | `smtp`(로컬은 `console`). `docs/contract.md` 4절도 smtp |
+| `frontend/CLAUDE.md` 3절 | 화면 4개 | 화면 7개 + 공통 메뉴, Recharts, PWA |
+
+## 부록 C. 팀장 결정 기록 (로컬 구현)
+
+| 날짜 | 항목 | 결정 |
+|---|---|---|
+| 2026-11-30 | 팀장 메일(1트랙 검토·승인 요청, 2트랙 자동 게시 알림) 수신 주소 | `users`에서 `role=reviewer`이고 `ACTIVE`인 계정의 이메일. 요청 본문의 주소는 쓰지 않는다. 비활성·중지된 검토자는 자동으로 빠진다 |
+| 2026-11-30 | 팀장 검토 요청 체크(R4) 저장 | 우선 열 없이 생성 작업에 인자로 넘기고 `review_reasons`에 R4로 남긴다. 5·6단계 구현 때 열이 더 낫다고 판단되면 `reports`에 열을 추가하고 DB 설계를 고친다 |
+| 2026-11-30 | 가상 데이터 범위 | 2026-01-01 ~ 2026-12-27(W01~W52) 주별 생성. 기존 W45~W48 표본은 그대로 둔다 |
+| 2026-11-30 | 기록용 원격 저장소 | 기록 관리가 필요할 때 ksunnyoo/cs-weekly(공개 포크)의 `local/kimsun-fullstack` 브랜치에 push한다. 팀 저장소에는 올리지 않는다. 최종본은 완성 뒤 다른 곳에 올린다 |
+| 2026-11-30 | 비밀번호 규칙 (협의 16 잠정값 변경) | 10자 이상(`PASSWORD_MIN_LENGTH`), 영문·숫자·특수문자 중 2종류 이상, 같은 문자 4번 연속·연속된 문자 4개 금지, 흔한 비밀번호 금지, 이메일 아이디·이름 포함 금지. 규칙은 `backend/app/core/password_policy.py` 한 곳 |
+| 2026-11-30 | 로그인 시도 제한 (협의 35 잠정값 변경) | 비밀번호 연속 5회 실패(`LOGIN_MAX_FAILURES`) 시 계정을 15분(`LOGIN_LOCK_MINUTES`) 잠금. 잠긴 동안 응답은 다른 실패와 같은 401. `users`에 `failed_login_count`, `locked_until` 열 추가(마이그레이션 0002, 시트 DB 설계에 없는 열). 없는 이메일·IP 단위 제한은 Ingress에서 한다 |
+| 2026-11-30 | 보안 응답 헤더 | API 응답에 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`, `/api`에는 `Cache-Control: no-store`. HSTS는 Ingress(Q-9) |
+| 2026-11-30 | LLM 호출 방식 | Claude는 공식 SDK(`anthropic`)와 JSON 스키마 출력, Gemini·Groq는 REST(JSON 모드). 업체당 1회(재시도 없음). 모델 이름이 비어 있는 업체도 건너뛴다. LLM에 보내는 상담 행은 `LLM_MAX_ROWS`(기본 400, 제안)까지 |
+| 2026-11-30 | 지시문 형태가 든 입력 | 추가 요청에 있으면 추가 요청 전체를 쓰지 않는다. 문의내용에 있으면 그 행의 본문을 빼고 보낸다. 둘 다 생성은 계속하고 보안 이벤트를 남긴다. 건수 집계에는 영향이 없다 |
+| 2026-11-30 | 5단계의 판정 범위 | R1·R4와 출력 검사(근거 상담ID·숫자·위험도 없음)만 판정하고 모든 보고서를 1트랙(`PENDING_APPROVAL`)으로 둔다. R2·R3·위험도 기준·2트랙은 6단계 |
+| 2026-11-30 | 판정 사유 구분 | `review_reasons`는 `{rule, detail}` 목록. rule은 R1~R4와 `RISK`(위험도 기준 이상), `CHECK`(위험도 없음·근거 상담ID·숫자 불일치·지시문 형태 발견), `POLICY`(자동 게시 꺼짐). 사유가 하나도 없으면 2트랙 |
+| 2026-11-30 | 지시문 형태가 발견된 보고서 | 1트랙으로 보낸다(제안). 조작 시도가 있던 보고서를 승인 없이 게시하지 않는다 |
+| 2026-11-30 | R3에서 비교 기준이 0건인 유형 | 증가율은 계산할 수 없지만 `R3_MIN_COUNT`건 이상 늘었으면 급증으로 본다(제안) |
+| 2026-11-30 | 이슈 담당 부서 | 기본 `ops`(`ISSUE_DEPARTMENT_DEFAULT`), 예외는 `ISSUE_DEPARTMENT_OVERRIDES`("결제:cs" 형식) |
+| 2026-11-30 | 사용 방법 화면 | 화면 7개 밖의 안내 화면 `/help`를 추가한다(역할별 사용 순서, 자주 묻는 질문). 서버 API는 쓰지 않는다. 로그인한 모든 계정이 볼 수 있다 |
+| 2026-11-30 | 문장 수정의 재검사(협의 9) | 개인정보 형태는 가린 채 저장하고 R1 사유를 남긴다. 집계값에 없는 '숫자+건·%·점'이 있으면 400 `NUMBER_MISMATCH`로 저장하지 않는다. 불만 항목은 개수를 바꿀 수 없고 근거 상담ID는 유지한다 |
+| 2026-11-30 | 승인 확인 전달 방식(협의 15) | API-08 본문 `reasons_confirmed: true`. 없거나 false면 400 `REASONS_NOT_CONFIRMED` |
+| 2026-11-30 | 게시·전달 핵심을 7단계에서 구현 | 승인과 자동 게시가 모두 게시·링크 메일을 시작해야 해서 `services/delivery.py`를 7단계에 만들었다. 전달 이력·재전달·열람·재알림 API와 화면은 8단계 |
+| 2026-11-30 | 이슈 중복 방지 | 같은 규칙·같은 상품(문의 유형)의 이슈가 미해결(OPEN·IN_PROGRESS)이면 새로 등록하지 않는다. 다시 생성하거나 다음 주에 이어져도 겹쳐 쌓이지 않는다 |
+| 2026-11-30 | 메일 제목 | `[존배몰 CS 주간리포트] 2026-W48 (11/23~11/29) · 검토 요청 / 게시 / 자동 게시 알림 / 다시 알림` |
+| 2026-11-30 | AI 위험도 기준(Q-15 잠정) | 0~100점. AI에 주는 채점 구간: 0~19 평소, 20~39 낮음, 40~69 주의, 70~84 높음, 85~100 매우 높음. 1트랙 기준값은 70(`RISK_SCORE_THRESHOLD`, '높음' 구간의 시작). 화면에는 `점수/100`과 기준값, 판정 사유를 함께 표시한다. 실제 LLM 점수 분포로 4주 데이터를 돌려 본 뒤 조정한다 |
+| 2026-11-30 | 목록·상세 응답 추가 필드 | API-05에 `risk_max`, `risk_threshold`, 항목별 `review_rules`. API-06에 `risk_max`, `risk_threshold`. 화면 표시용이고 기존 필드는 그대로다 |
+| 2026-11-30 | 재전달 대상(API-10) | 허용 목록 중 이 보고서의 성공(SENT) 이력이 없는 수신자에게만 보낸다. 대상이 남지 않으면 `DELIVERED`. 요청 본문은 읽지 않고, 본문이 있으면 보안 이벤트만 남긴다 |
+| 2026-11-30 | 읽음 기록 대상(협의 8) | 수신자 역할만 기록한다. 검토자·작성자가 호출하면 403 |
+| 2026-11-30 | 수신자 변경(API-11 PUT) | 목록 전체 교체. 빠진 주소는 지우지 않고 `active=false` |
+| 2026-11-30 | 미래 날짜 상담 | 접수일시가 현재보다 미래인 행이 있으면 업로드를 거부한다. 가상 데이터 파일은 12/27까지 만들어 두었지만 개발 DB에는 지난 주(W01~W48)만 넣는다. `load_samples`는 아직 오지 않은 주를 건너뛴다 |
+| 2026-11-30 | 보고서 상태 표시 이름 | 게시가 끝난 상태를 경로별로 나눠 표시한다: 1트랙 `DELIVERED` → "승인 후 게시", 2트랙 `DELIVERED` → "자동 게시". `APPROVED`·`AUTO_APPROVED`(메일 발송 중)는 "게시 처리 중". 상태 값(8개)은 그대로이고 화면 표시 이름만 바꾼다. 시트 '역할·상태' 탭의 표시 이름도 고쳐야 한다 |
+| 2026-11-30 | 재발 연결 기준 | 새 이슈와 같은 상품(또는 문의 유형)의 해결된 이슈가 있으면 가장 최근에 해결된 것을 `recurrence_of`에 연결한다. 규칙(R2·R3)이 달라도 연결한다 |
+| 2026-11-30 | 8절 내용 | 보고서를 만드는 시점의 미해결 이슈와 최근 14일 안에 해결된 이슈를 `metrics_json.followups`에 담는다(제목, 담당, 상태, 조치 내용·결과, 재발 여부). 그 보고서에서 새로 판정된 이슈는 넣지 않는다 |
+| 2026-11-30 | 이슈 상태 전환 | OPEN→IN_PROGRESS(조치 내용 필수)→RESOLVED(조치 결과 필수). 단계를 건너뛰면 409. RESOLVED→IN_PROGRESS는 검토자만. 메모(`note`)는 검토자만 쓰고 수신자가 보내면 무시한다 |
+| 2026-11-30 | 추이 집계 기준(API-27) | 업로드가 있는 가장 최근 N주(기본 4, 최대 12). 같은 주에 업로드가 여러 개면 가장 나중에 올린 것 하나만 쓴다. 응답에 `period_start`·`period_end`를 더했다 |
+| 2026-11-30 | 이슈 응답 추가 필드 | `updated_by_name`, `previous_title`, `previous_action_result`(화면 표시용) |
+| 2026-11-30 | 게시 기준 표시 | 게시판과 보고서 상세에 "자동 게시: 판정 사유 없음 그리고 위험도 0~69점 / 승인 후 게시: 판정 사유 있음 또는 위험도 70~100점"과 위험도 눈금을 표시한다. 숫자는 서버가 주는 `risk_threshold`·`risk_max`를 쓴다 |
+| 2026-11-30 | 이슈 조치 입력 주체 | 조치 내용·결과는 담당 부서(그 수신 그룹의 수신자 계정)가 입력한다. 팀장 화면은 확인·메모·되돌리기 중심이고 입력칸은 '담당 부서 대신 입력'을 눌러야 열린다(API-26 권한은 시트대로 검토자도 가능). 담당자 안내: 게시 메일에 이슈별 조치 담당 부서와 입력 주소, 수신자 게시판에 '조치할 이슈 N건' |
+| 2026-11-30 | 지표 route 라벨 | 요청 경로에서 경로 변수 값만 이름으로 바꿔 만든다(`/api/reports/{report_id}`). 라우터의 route.path에는 `/api` 접두사가 빠져 약속값과 달랐다 |
+| 2026-11-30 | PWA·화면 응답 헤더 | manifest·아이콘·서비스 워커(화면 틀만 저장, `/api`는 건드리지 않음). `frontend/nginx.conf`에 CSP 등 보안 헤더와 캐시 규칙 추가. 백엔드 이미지에는 `scripts/`가 들어가지 않으므로 `db_roles.sql`·`seed.py`를 배포에서 쓰려면 Dockerfile 변경(인프라 담당 리뷰)이 필요하다 |
+| 2026-12-01 | 실제 LLM·메일 연결 | `.env`에 Gemini·Groq 키와 모델, Gmail 발신 계정을 넣었다. `LLM_PROVIDER_ORDER=claude,gemini,groq`(Claude는 모델 이름이 비어 건너뜀). Gemini로 800건 주 보고서 생성 약 6초. Groq는 한 번에 보내는 양(상담 400행)이 무료 한도를 넘어 실패한다. 메일은 Gmail 로그인만 확인하고 `MAIL_PROVIDER=console`로 둔다(수신 주소가 모두 example.com이라) |
+| 2026-12-01 | 가상 데이터 주별 건수 | 모든 주가 800건이던 것을 주마다 다르게 바꿨다(팀장 지시). 7일 주는 700~810건 사이에서 오르내리고 이웃한 주의 차이는 40건 이내. 시연 주는 W45 764·W46 791·W47 778·W48 806건, W01(4일)은 450건, 연간 합계 39,336건. 판정이 나오는 주(W12·W20·W30·W48·W51)와 W48 예시(T5 불량 12건, 배송 38→52건 +36.8%)는 그대로다. PRD 본문의 '주 800건'(V-3, A-5)은 '주 700~810건'으로 읽는다 |
+| 2026-12-01 | 서비스 표시 이름 | 화면·메일 발신자 이름·브라우저 제목·앱 이름을 ‘CS 위클리’에서 ‘CS처리 위클리’로 바꿨다(팀장 지시). 저장소 이름, 문서 본문, 시트 이름, 메일 제목의 ‘[존배몰 CS 주간리포트]’는 그대로다 |
+| 2026-12-01 | 가상 데이터 1위 문의 유형 | 52주 모두 상품 문의가 1위이던 것을 계절에 따라 바뀌게 했다(팀장 지시). W01~W09는 교환·반품, W24~W31은 환불, 그 밖은 상품 문의가 1위다. 구성은 한 주에 7% 이내로 조금씩 옮겨 가서 이 변화만으로는 R3(30%·10건)가 나오지 않는다. 주별 합계, 판정이 나오는 주(W12·W20·W30·W48·W51), 시연 주 W45~W48 파일은 그대로다 |
+| 2026-12-01 | 참고용 비교(주 비교·월 비교) | PRD 범위 밖 기능을 조회 전용 화면 2개로 추가했다(팀장 지시). 메뉴 ‘주 비교’는 올린 자료 가운데 아무 주나 두 개, ‘월 비교’는 달 두 개를 골라 숫자와 그래프만 본다. 보고서가 아니어서 AI 요약·판정·이슈 등록·승인·메일이 없고 DB에 쓰지 않는다. 달은 접수일(한국 시간) 기준으로 세고, 자료가 있는 날짜 수가 다르면 일평균으로 비교하며 빠진 날짜를 알려 준다. 같은 주에 업로드가 여러 개면 가장 나중 것만 쓴다. 건수만 다뤄 열람 승인된 모든 역할이 본다. 시트의 API 28개 밖에 3개 추가: `GET /compare/options`, `GET /compare/weeks`, `GET /compare/months`(시트 미반영). 테이블 변경 없음. 없애려면 `services/period_compare.py`·`routers/period_compare.py`·`schemas/period_compare.py`·`tests/test_period_compare.py`·`pages/Compare.jsx`를 지우고 `main.py`·`App.jsx`·`Layout.jsx`의 등록 줄을 뺀다. 보고서 만들기의 비교 기준 선택과 R3 판정은 바꾸지 않았다 |
+| 2026-12-01 | 문서의 사람 이름 | 저장소 파일의 팀원 이름을 역할 이름(팀장, 백엔드 담당, 인프라 담당, 보안 담당)으로 바꿨다(팀장 지시). `.github/CODEOWNERS`의 GitHub 계정 이름은 기능에 필요해 그대로 둔다 |
+| 2026-12-01 | 지난 기간 보고서 | `scripts/backfill_reports.py`로 W01~W45 보고서 45건을 만들었다(메일 없음, 1트랙은 스크립트가 검토자 이름으로 승인, 시각은 기간 종료 다음 날 09시). Gemini 26건, 사용량 한도로 mock 19건. 게시판에 달 선택과 기간 순 정렬(`sort=period_desc`)을 넣었다 |
+| 2026-12-01 | 화면 안내 | 게시판에 판정 사유(R1~R4) 설명을 넣고 기준 숫자는 API-05 응답(`r2_min_count`, `r3_increase_rate`, `r3_min_count`)에서 받는다. 이슈 목록 응답에 담당 부서 배정(`department_default`, `department_overrides`)을 더해 이슈 화면에 표시한다 |
+| 2026-11-30 | Google 로그인(OAuth) | 구현함. OAuth 2.0 인가 코드 + PKCE, OpenID Connect. 시트의 API 28개 밖에 4개 추가: `GET /auth/providers`, `GET /auth/google/start`, `GET /auth/google/callback`, `POST /auth/google/exchange`. 환경 변수 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`(비밀값), `GOOGLE_ALLOWED_DOMAINS`. 둘 다 비우면 꺼진다. `docs/contract.md` 4절에는 아직 없다(인프라 담당 리뷰 필요) |
+| 2026-11-30 | Google 로그인 계정 규칙 | 처음 로그인하면 `PENDING` 계정을 만들고 팀장 열람 승인을 거친다(역할·그룹 없음). 같은 이메일의 계정이 있으면 연결한다(`users.google_sub`, 마이그레이션 0003). 연결 대상이 승인 전(`PENDING`)이면 비밀번호를 지운다(남이 그 이메일로 먼저 가입해 둔 비밀번호가 남지 않게). 중지·삭제 계정은 거부. Google이 이메일을 확인해 준 계정만 받는다 |
+| 2026-11-30 | Google 로그인의 상태 보관 | 서버에 상태를 두지 않는다. state·nonce·PKCE 검증값은 서명한 HttpOnly 쿠키(10분, 한 번 쓰고 삭제)에, 로그인 결과는 60초짜리 교환권(주소의 # 뒤)으로 화면에 넘긴다. 접근 토큰·교환권·상태 쿠키는 `typ`으로 구분해 서로 바꿔 쓸 수 없다 |
+| 2026-11-30 | 비밀번호 없는 계정의 탈퇴(통제 4) | Google로만 로그인하는 계정은 비밀번호 대신 '로그인한 지 10분 이내'를 확인한다. 지났으면 400 `RELOGIN_REQUIRED` |
+| 2026-11-30 | 게시 조건 표시 방식 | 점수 구간만 보여 주면 점수로 트랙이 정해지는 것처럼 읽혀, 보고서마다 조건 ①판정 사유 ②AI 위험도의 결과(통과·승인 필요)를 따로 보여 준다. 판정 규칙은 그대로다 |
+| 2026-11-30 | DB 계정 분리 | 계정 2개. 소유자 계정(`MIGRATION_DATABASE_URL`)은 마이그레이션·시드·테스트 DB 정리에만, 앱 계정 `cs_app`(`DATABASE_URL`)은 서버 실행과 API 시험에 쓴다. 앱 계정 권한은 업무 테이블 SELECT·INSERT·UPDATE, `security_events`는 INSERT만. 권한 SQL은 `backend/scripts/db_roles.sql`(RDS 공용). `MIGRATION_DATABASE_URL`은 `docs/contract.md` 4·8절에 없는 변수라, 팀 저장소에 올릴 때 인프라 담당 리뷰로 추가한다 |

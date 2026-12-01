@@ -1,0 +1,6 @@
+{#- 1트랙: 팀장에게 보내는 검토·승인 요청 메일 (T4-4-1) -#}
+{% extends "mail/_layout.html.j2" %}
+{% block body %}
+<p style="margin:0 0 12px;">검토가 필요한 보고서가 만들어졌습니다. 내용을 확인하고 승인하거나 반려해 주십시오.</p>
+{% include "mail/_summary.html.j2" %}
+{% endblock %}

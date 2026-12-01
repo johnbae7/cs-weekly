@@ -1,0 +1,171 @@
+"""이슈: 등록, 목록, 부서 조치 입력, 팀장 되돌리기, 재발 연결, 다음 보고서 8절 데이터 (docs/prd.md 6.2, 8.5 / S4-1, S6-1~S6-3).
+
+상태: OPEN(조치 필요) → IN_PROGRESS(조치 중, 조치 내용 필수) → RESOLVED(해결, 조치 결과 필수)
+      RESOLVED → IN_PROGRESS 는 검토자만(되돌리기).
+- 수신자는 자기 부서(= 수신 그룹) 이슈만 보고 바꾼다. 검토자는 전부. 작성자는 볼 수 없다.
+- 상태 전환은 조건부 UPDATE로 한다(동시에 두 사람이 바꾸면 한쪽은 409).
+"""
+
+from datetime import timedelta
+
+from sqlalchemy import func, insert, select, update
+from sqlalchemy.orm import Session, aliased
+
+from app.core.errors import AppError
+from app.models import Issue, User
+from app.services import security_log
+from app.services.review_rules import IssueDraft, department_for
+
+UNRESOLVED = ("OPEN", "IN_PROGRESS")
+STATUS_LABEL = {"OPEN": "조치 필요", "IN_PROGRESS": "조치 중", "RESOLVED": "해결"}
+DEPARTMENT_LABEL = {"cs": "CS팀", "ops": "상품·물류", "exec": "경영진"}
+FOLLOWUP_RESOLVED_DAYS = 14  # 8절에 최근 해결된 이슈를 며칠 동안 보여 줄지
+
+
+def register(db: Session, report_id: int, drafts: list[IssueDraft]) -> int:
+    """판정된 이슈를 OPEN으로 넣는다. 커밋은 호출한 쪽이 한다(보고서 완료 기록과 함께).
+
+    - 같은 규칙·같은 상품(또는 문의 유형)의 이슈가 아직 해결되지 않았으면 새로 만들지 않는다.
+      같은 기간을 다시 생성하거나 문제가 다음 주까지 이어져도 이슈가 겹쳐 쌓이지 않게 하기 위해서다.
+    - 재발(T6-3-1): 같은 상품 또는 같은 문의 유형의 해결된 이슈가 있으면 가장 최근 것을 recurrence_of에 연결한다.
+    """
+    if not drafts:
+        return 0
+    open_keys = set(db.execute(select(Issue.rule, Issue.product_or_type).where(Issue.status.in_(UNRESOLVED))).all())
+    resolved: dict[str, int] = {}
+    for issue_id, name in db.execute(
+        select(Issue.id, Issue.product_or_type).where(Issue.status == "RESOLVED").order_by(Issue.resolved_at, Issue.id)
+    ):
+        resolved[name] = issue_id  # 뒤에 오는(더 최근에 해결된) 것이 남는다
+    rows = [
+        {
+            "report_id": report_id,
+            "rule": draft.rule,
+            "title": draft.title[:200],
+            "product_or_type": draft.product_or_type,
+            "department": department_for(draft.product_or_type),
+            "status": "OPEN",
+            "recurrence_of": resolved.get(draft.product_or_type),
+        }
+        for draft in drafts
+        if (draft.rule, draft.product_or_type) not in open_keys
+    ]
+    if rows:
+        db.execute(insert(Issue), rows)
+    return len(rows)
+
+
+def followups(db: Session) -> list[dict]:
+    """다음 보고서 8절: 미해결 이슈와 최근 해결된 이슈의 상태·조치 결과·재발 여부 (T6-3-2).
+
+    보고서를 만드는 시점의 상태를 숫자 절(metrics_json)에 그대로 담는다. 이 보고서에서 새로 판정되는 이슈는
+    아직 등록 전이라 들어가지 않는다.
+    """
+    recent = func.now() - timedelta(days=FOLLOWUP_RESOLVED_DAYS)
+    rows = db.scalars(
+        select(Issue)
+        .where(Issue.status.in_(UNRESOLVED) | ((Issue.status == "RESOLVED") & (Issue.resolved_at >= recent)))
+        .order_by(Issue.id)
+    ).all()
+    return [
+        {
+            "issue_id": i.id,
+            "title": i.title,
+            "department": DEPARTMENT_LABEL.get(i.department, i.department),
+            "status": STATUS_LABEL[i.status],
+            "action_note": i.action_note,
+            "action_result": i.action_result,
+            "recurrence": i.recurrence_of is not None,
+        }
+        for i in rows
+    ]
+
+
+def _serialize(issue: Issue, updater_name: str | None, updater_status: str | None, previous: Issue | None) -> dict:
+    return {
+        "id": issue.id, "report_id": issue.report_id, "rule": issue.rule, "title": issue.title,
+        "product_or_type": issue.product_or_type, "department": issue.department, "status": issue.status,
+        "action_note": issue.action_note, "action_result": issue.action_result, "recurrence_of": issue.recurrence_of,
+        "note": issue.note, "updated_by": issue.updated_by, "updated_at": issue.updated_at,
+        "resolved_at": issue.resolved_at,
+        # 화면 표시용 추가 필드
+        "updated_by_name": ("삭제된 사용자" if updater_status == "DELETED" else updater_name) if issue.updated_by else None,
+        "previous_title": previous.title if previous else None,
+        "previous_action_result": previous.action_result if previous else None,
+    }
+
+
+def _query():
+    updater, previous = aliased(User), aliased(Issue)
+    return (
+        select(Issue, updater.name, updater.status, previous)
+        .outerjoin(updater, updater.id == Issue.updated_by)
+        .outerjoin(previous, previous.id == Issue.recurrence_of)
+    )
+
+
+def list_issues(
+    db: Session, user: User, *, department: str | None, status: str | None, recurrence_only: bool
+) -> list[dict]:
+    query = _query()
+    if user.role != "reviewer":  # 수신자는 자기 그룹만
+        query = query.where(Issue.department == user.recipient_group)
+    if department:
+        query = query.where(Issue.department == department)
+    if status:
+        query = query.where(Issue.status == status)
+    if recurrence_only:
+        query = query.where(Issue.recurrence_of.is_not(None))
+    query = query.order_by(Issue.status != "OPEN", Issue.status == "RESOLVED", Issue.updated_at.desc(), Issue.id.desc())
+    return [_serialize(*row) for row in db.execute(query).all()]
+
+
+def get_serialized(db: Session, issue_id: int) -> dict:
+    return _serialize(*db.execute(_query().where(Issue.id == issue_id)).one())
+
+
+def update_issue(db: Session, user: User, issue: Issue, changes: dict) -> dict:
+    """조치 내용·결과 입력과 상태 변경. 권한(역할·부서)은 호출한 쪽에서 이미 검사했다."""
+    is_reviewer = user.role == "reviewer"
+    old, new = issue.status, changes.get("status") or issue.status
+    target = f"issue:{issue.id}"
+
+    def conflict(message: str, reason: str) -> AppError:
+        security_log.record(db, "issue_update", security_log.BLOCKED, user_id=user.id, target=target, reason=reason)
+        return AppError(409, "STATE_CONFLICT", message)
+
+    if new != old:
+        allowed = {("OPEN", "IN_PROGRESS"), ("IN_PROGRESS", "RESOLVED")}
+        if (old, new) == ("RESOLVED", "IN_PROGRESS"):
+            if not is_reviewer:  # 해결을 되돌리는 것은 팀장만
+                raise conflict("해결된 이슈는 팀장만 되돌릴 수 있습니다.", f"transition {old}->{new} by recipient")
+        elif (old, new) not in allowed:
+            raise conflict("허용되지 않는 상태 전환입니다.", f"transition {old}->{new}")
+
+    values: dict = {"updated_by": user.id}
+    for key in ("action_note", "action_result"):
+        if changes.get(key) is not None:
+            values[key] = changes[key].strip() or None
+    if changes.get("note") is not None and is_reviewer:  # 메모는 검토자만. 수신자가 보내면 무시한다
+        values["note"] = changes["note"].strip() or None
+
+    note = values.get("action_note", issue.action_note)
+    result = values.get("action_result", issue.action_result)
+    if new == "IN_PROGRESS" and not note:
+        raise AppError(400, "ACTION_NOTE_REQUIRED", "‘조치 중’으로 바꾸려면 조치 내용을 입력해야 합니다.")
+    if new == "RESOLVED" and not result:
+        raise AppError(400, "ACTION_RESULT_REQUIRED", "‘해결’로 바꾸려면 조치 결과를 입력해야 합니다.")
+    if new != old:
+        values["status"] = new
+        values["resolved_at"] = func.now() if new == "RESOLVED" else None
+
+    done = db.execute(update(Issue).where(Issue.id == issue.id, Issue.status == old).values(**values))
+    if done.rowcount == 0:  # 그 사이 다른 사람이 상태를 바꿨다
+        db.rollback()
+        raise AppError(409, "STATE_CONFLICT", "다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시 시도하십시오.")
+    security_log.record(
+        db, "issue_update", security_log.ALLOWED, user_id=user.id, target=target,
+        reason=f"{old}->{new}" if new != old else "edit", commit=False,
+    )
+    db.commit()
+    return get_serialized(db, issue.id)

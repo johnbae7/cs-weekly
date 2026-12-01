@@ -1,0 +1,114 @@
+"""보고서 API 요청·응답 형식 (API-04, 05, 06)."""
+
+from datetime import date, datetime
+from typing import Any
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.models.enums import EXTRA_REQUEST_MAX
+
+
+class ReportCreate(BaseModel):
+    upload_id: int
+    compare_upload_id: int | None = None
+    extra_request: str | None = None
+    request_review: bool = False
+
+    @field_validator("extra_request")
+    @classmethod
+    def _extra(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if len(value) > EXTRA_REQUEST_MAX:
+            raise ValueError(f"추가 요청은 {EXTRA_REQUEST_MAX}자까지 쓸 수 있습니다.")
+        return value or None
+
+
+class ReportAccepted(BaseModel):
+    id: int
+    status: str
+
+
+class ReportListItem(BaseModel):
+    id: int
+    period_start: date
+    period_end: date
+    status: str
+    track: str | None
+    review_required: bool
+    risk_score: int | None
+    published_at: datetime | None
+    is_read: bool
+    rejected_reason: str | None
+    review_rules: list[str] = Field(default_factory=list)  # 판정 사유 규칙 이름(R1~R4, RISK, CHECK, POLICY). 화면 표시용
+
+
+class ReportList(BaseModel):
+    items: list[ReportListItem]
+    risk_max: int  # 위험도 만점
+    risk_threshold: int  # 이 점수 이상이면 1트랙(설정값)
+    # 판정 사유 안내에 쓰는 기준값(설정값). 화면에 숫자를 고정해 두지 않기 위해 내려 준다
+    r2_min_count: int
+    r3_increase_rate: float
+    r3_min_count: int
+
+
+class ReportDetail(BaseModel):
+    id: int
+    status: str
+    track: str | None
+    review_required: bool
+    period_start: date
+    period_end: date
+    compare_period_start: date | None
+    compare_period_end: date | None
+    metrics_json: dict[str, Any] | None
+    sections_json: dict[str, Any] | None
+    report_html: str | None
+    review_reasons: list[Any] = Field(default_factory=list)
+    risk_score: int | None
+    risk_reasons: list[Any] = Field(default_factory=list)
+    rejected_reason: str | None
+    published_at: datetime | None
+    risk_max: int
+    risk_threshold: int
+
+
+class ComplaintEdit(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    detail: str = Field(min_length=1, max_length=500)
+
+
+class SectionsEdit(BaseModel):
+    """고칠 문장 절만 보낸다. 숫자 절이나 다른 필드는 받지 않는다(무시)."""
+
+    summary: str | None = Field(default=None, max_length=1500)
+    complaints: list[ComplaintEdit] | None = None
+    next_actions: list[str] | None = Field(default=None, max_length=5)
+    comparison_text: str | None = Field(default=None, max_length=500)
+
+    @field_validator("next_actions")
+    @classmethod
+    def _actions(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None and any(len(v) > 500 for v in value):
+            raise ValueError("확인 사항은 한 줄에 500자까지 쓸 수 있습니다.")
+        return value
+
+
+class ReportEditBody(BaseModel):
+    sections: SectionsEdit
+
+
+class ApproveBody(BaseModel):
+    reasons_confirmed: bool = False
+
+
+class RejectBody(BaseModel):
+    reason: str = ""
+
+
+class ReportStatusResponse(BaseModel):
+    id: int
+    status: str
+    rejected_reason: str | None = None
