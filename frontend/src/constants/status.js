@@ -2,7 +2,7 @@
 export const REPORT_STATUS = {
   GENERATING: "생성 중",
   GENERATION_FAILED: "생성 실패",
-  PENDING_APPROVAL: "승인 대기",
+  PENDING_APPROVAL: "팀장 검토 대기",
   APPROVED: "게시 처리 중",
   AUTO_APPROVED: "게시 처리 중",
   REJECTED: "반려",

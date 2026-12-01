@@ -11,7 +11,7 @@ import { useAuthStore } from "../store/authStore.js";
 // 검토자 필터 (화면 1): 서버 쿼리로 바꾼다
 const FILTERS = [
   ["", "전체", {}],
-  ["pending", "승인 대기", { status: "PENDING_APPROVAL" }],
+  ["pending", "팀장 검토 대기", { status: "PENDING_APPROVAL" }],
   ["review", "검토 필요", { review_required: "true" }],
   ["auto", "자동 게시", { track: "AUTO" }],
 ];

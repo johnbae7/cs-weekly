@@ -18,7 +18,7 @@ MAX_ACTIONS = 5
 
 
 def _conflict() -> AppError:
-    return AppError(409, "STATE_CONFLICT", "승인 대기 상태의 보고서만 처리할 수 있습니다.")
+    return AppError(409, "STATE_CONFLICT", "팀장 검토 대기 상태의 보고서만 처리할 수 있습니다.")
 
 
 def edit_sections(db: Session, reviewer: User, report: Report, changes: dict) -> dict:

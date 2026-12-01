@@ -1,5 +1,5 @@
 // 화면 3. 보고서 상세 — API-06. 본문(8개 절)은 iframe sandbox, 기간 비교 그래프는 metrics_json으로 그린다.
-// 검토자·1트랙·승인 대기일 때만 문장 수정·승인·반려(ReviewPanel)를 보여 준다. 2트랙은 버튼이 없다.
+// 검토자·1트랙·팀장 검토 대기일 때만 문장 수정·승인·반려(ReviewPanel)를 보여 준다. 2트랙은 버튼이 없다.
 // 검토자에게는 게시 뒤 열람 현황·재알림과 전달 이력·재전달을 보여 준다. 수신자는 읽기 전용이고 열 때 읽음이 기록된다.
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -92,6 +92,7 @@ export default function ReportDetail() {
             max={report.risk_max}
             threshold={report.risk_threshold}
             track={report.track}
+            status={report.status}
           />
         </div>
       )}

@@ -141,7 +141,7 @@ def _reviewable(db, user, report_id: int, action: str) -> Report:
         raise AppError(404, "NOT_FOUND", "보고서를 찾을 수 없습니다.")
     check_access(
         db, user, action, target=target, state_ok=report.status == "PENDING_APPROVAL",
-        state_message="승인 대기 상태의 보고서만 처리할 수 있습니다.",
+        state_message="팀장 검토 대기 상태의 보고서만 처리할 수 있습니다.",
     )
     return report
 

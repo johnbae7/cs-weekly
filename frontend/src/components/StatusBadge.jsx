@@ -59,9 +59,9 @@ export function RuleChips({ rules }) {
 }
 
 // 게시 조건(docs/prd.md 7.3 트랙 표): ① 판정 사유(R1~R4 등)가 없고 ② 위험도가 기준값 미만이며
-// ③ 자동 게시가 켜져 있으면 자동 게시. 하나라도 충족하지 못하면 승인 후 게시다.
+// ③ 자동 게시가 켜져 있으면 자동 게시. 하나라도 충족하지 못하면 바로 게시하지 않고 팀장이 확인한 뒤 게시하거나 반려한다.
 // 점수만으로 정해지지 않으므로, 보고서마다 조건별 결과를 따로 보여 준다. reason은 코드가 낸 위험도 근거다.
-export function PublishConditions({ rules = [], score, reason, max = 100, threshold = 80, track }) {
+export function PublishConditions({ rules = [], score, reason, max = 100, threshold = 80, track, status }) {
   const pct = (value) => `${(value / max) * 100}%`;
   const ruleOk = rules.length === 0 || (rules.length === 1 && rules[0] === "POLICY");
   const policyOff = rules.includes("POLICY");
@@ -70,23 +70,23 @@ export function PublishConditions({ rules = [], score, reason, max = 100, thresh
   return (
     <div className="conditions">
       <h2>게시 조건</h2>
-      <p className="muted small">아래 조건을 모두 통과하고 자동 게시가 켜져 있으면 자동 게시됩니다. 하나라도 충족하지 못하면 팀장 승인 후 게시합니다.</p>
+      <p className="muted small">아래 조건을 모두 통과하고 자동 게시가 켜져 있으면 자동 게시됩니다. 하나라도 충족하지 못하면 바로 게시하지 않고, 팀장이 확인한 뒤 게시하거나 반려합니다.</p>
       <ul className="condition-list">
         <li>
-          <span className={`verdict ${ruleOk ? "pass" : "hold"}`}>{ruleOk ? "통과" : "승인 필요"}</span>
+          <span className={`verdict ${ruleOk ? "pass" : "hold"}`}>{ruleOk ? "통과" : "팀장 검토"}</span>
           <div>
             <strong>① 판정 사유</strong>
-            <span>{ruleOk ? "해당하는 사유가 없습니다." : `${labels} 사유가 있습니다. 위험도 점수와 상관없이 승인이 필요합니다.`}</span>
+            <span>{ruleOk ? "해당하는 사유가 없습니다." : `${labels} 사유가 있습니다. 위험도 점수와 상관없이 팀장이 확인합니다.`}</span>
           </div>
         </li>
         <li>
-          <span className={`verdict ${riskOk ? "pass" : "hold"}`}>{riskOk ? "통과" : "승인 필요"}</span>
+          <span className={`verdict ${riskOk ? "pass" : "hold"}`}>{riskOk ? "통과" : "팀장 검토"}</span>
           <div>
             <strong>② 위험도</strong>
             <span>
               {score == null
                 ? "위험도를 계산하지 못했습니다."
-                : `${formatScore(score)}점 / ${max}점. 기준은 ${threshold}점입니다(${threshold}점 미만 통과, ${threshold}점 이상 승인 필요).`}
+                : `${formatScore(score)}점 / ${max}점. 기준은 ${threshold}점입니다(${threshold}점 미만 통과, ${threshold}점 이상 팀장 검토).`}
             </span>
             {reason && <span className="muted small">근거: {reason}</span>}
             <div className="risk-bar" role="img" aria-label={`위험도 ${score == null ? "없음" : formatScore(score)}점, 만점 ${max}점, 기준 ${threshold}점`}>
@@ -104,9 +104,16 @@ export function PublishConditions({ rules = [], score, reason, max = 100, thresh
       </ul>
       {track && (
         <p className="condition-result">
-          결과: <strong>{track === "AUTO" ? "자동 게시" : "승인 후 게시"}</strong>
-          {track === "REVIEW" && riskOk && !ruleOk && " — 위험도는 기준 미만이지만 판정 사유가 있어 승인이 필요합니다."}
-          {track === "REVIEW" && policyOff && " — 자동 게시를 쓰지 않도록 설정되어 있어 모든 보고서가 승인을 거칩니다."}
+          결과: <strong>{track === "AUTO" ? "자동 게시" : "팀장 검토 후 게시"}</strong>
+          {track === "REVIEW" && riskOk && !ruleOk && " — 위험도는 기준 미만이지만 판정 사유가 있어 팀장이 확인합니다."}
+          {track === "REVIEW" && policyOff && " — 자동 게시를 쓰지 않도록 설정되어 있어 모든 보고서를 팀장이 확인합니다."}
+        </p>
+      )}
+      {track === "REVIEW" && status === "PENDING_APPROVAL" && (
+        <p className="alert alert-warn hold-note">
+          {score != null && score >= threshold
+            ? `이슈가 확인된 주입니다(위험도 ${formatScore(score)}점). 아직 게시하지 않았고 아무에게도 보내지 않았습니다. 팀장이 승인하면 CS팀·상품물류·경영진에게 게시되고, 반려하면 게시하지 않습니다.`
+            : "아직 게시하지 않았고 아무에게도 보내지 않았습니다. 팀장이 승인하면 CS팀·상품물류·경영진에게 게시되고, 반려하면 게시하지 않습니다."}
         </p>
       )}
     </div>
@@ -118,7 +125,7 @@ export function TrackCriteria({ max = 100, threshold = 80 }) {
   return (
     <div className="criteria">
       <div><span className="badge plain ok">자동 게시</span> ① 판정 사유(R1~R4)가 없고 ② 위험도가 {threshold}점 미만이며 ③ 자동 게시가 켜져 있을 때 (모두)</div>
-      <div><span className="badge plain warn">승인 후 게시</span> 위 조건 중 하나라도 충족하지 못할 때 (위험도 {threshold}~{max}점 포함)</div>
+      <div><span className="badge plain warn">팀장 검토</span> 판정 사유가 있거나 위험도가 {threshold}점 이상일 때: 바로 게시하지 않고, 팀장이 확인한 뒤 게시(경영진 포함)하거나 반려</div>
       <div className="muted small">위험도는 R2·R3 기준에 얼마나 가까운지를 코드가 계산한 점수입니다. R2·R3에 해당하면 100점입니다.</div>
     </div>
   );
@@ -149,7 +156,7 @@ export function RuleLegend({ criteria }) {
           ))}
         </tbody>
       </table>
-      <p className="muted small">하나라도 해당하면 ‘검토 필요’가 되어 팀장 승인 후 게시합니다. R2·R3는 이슈로도 등록됩니다.</p>
+      <p className="muted small">하나라도 해당하면 ‘검토 필요’가 되어 바로 게시하지 않고 팀장이 확인한 뒤 게시하거나 반려합니다. R2·R3는 이슈로도 등록됩니다.</p>
     </details>
   );
 }
