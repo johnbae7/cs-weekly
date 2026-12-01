@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client.js";
 import { passwordChecks } from "../constants/password.js";
 import { ROLES } from "../constants/status.js";
@@ -17,6 +17,7 @@ export default function Layout({ children }) {
   const { name, role, status, logout } = useAuthStore();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const hasPassword = useAuthStore((s) => s.hasPassword);
@@ -63,52 +64,56 @@ export default function Layout({ children }) {
         <div className="sidebar-brand"><Brand /></div>
         <nav className="side-nav" aria-label="주 메뉴" onClick={(e) => e.target.closest("a") && close()}>
           {approved && (
-            <div className="nav-group">
-              <div className="nav-label">업무</div>
+            <NavGroup id="work" label="업무" paths={["/", "/upload", "/issues", "/reports"]}>
               <NavLink to="/" end>CS보고게시판</NavLink>
               {role === "uploader" && <NavLink to="/upload">새 보고서</NavLink>}
               {role !== "uploader" && <NavLink to="/issues">이슈·추이</NavLink>}
-            </div>
+            </NavGroup>
           )}
           {approved && (
-            <div className="nav-group">
-              <div className="nav-label">{COMPARE_GROUP}</div>
+            <NavGroup id="compare" label={COMPARE_GROUP} paths={["/compare"]}>
               <NavLink to="/compare/weeks">주간 비교 분석</NavLink>
               <NavLink to="/compare/months">월간 비교 분석</NavLink>
-            </div>
+            </NavGroup>
           )}
           {approved && role === "reviewer" && (
-            <div className="nav-group">
-              <div className="nav-label">관리</div>
+            <NavGroup id="admin" label="관리" paths={["/admin"]}>
               <NavLink to="/admin/users">열람 승인</NavLink>
-            </div>
+            </NavGroup>
           )}
-          <div className="nav-group">
-            <div className="nav-label">도움말</div>
+          <NavGroup id="help" label="도움말" paths={["/help"]}>
             <NavLink to="/help">사용 방법</NavLink>
-          </div>
+          </NavGroup>
         </nav>
         <div className="side-account">
-          <span className="who">
+          {accountOpen && (
+            <div id="account-actions" className="account-actions">
+              {hasPassword && (
+                <button type="button" onClick={() => { close(); setAccountOpen(false); setPasswordOpen(true); }}>
+                  비밀번호 변경
+                </button>
+              )}
+              <button type="button" onClick={signOut}>로그아웃</button>
+              <button type="button" className="danger" onClick={() => { close(); setAccountOpen(false); setWithdrawOpen(true); }}>
+                탈퇴
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="who who-toggle"
+            aria-expanded={accountOpen}
+            aria-controls="account-actions"
+            onClick={() => setAccountOpen((v) => !v)}
+          >
             <span className="avatar" aria-hidden="true">{(name ?? "?").slice(0, 1)}</span>
             <span className="who-text">
-              <div className="who-name">{name}</div>
-              <div className="who-role">{role ? ROLES[role] : "열람 승인 전"}</div>
+              <span className="who-name">{name}</span>
+              <span className="who-role">{role ? ROLES[role] : "열람 승인 전"}</span>
             </span>
-          </span>
-          <div className="side-actions">
-            {hasPassword && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { close(); setPasswordOpen(true); }}>
-                비밀번호 변경
-              </button>
-            )}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={signOut}>
-              로그아웃
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { close(); setWithdrawOpen(true); }}>
-              탈퇴
-            </button>
-          </div>
+            <span className={`chevron${accountOpen ? " open" : ""}`} aria-hidden="true" />
+            <span className="sr-only">계정 메뉴 {accountOpen ? "접기" : "펼치기"}</span>
+          </button>
         </div>
       </aside>
       {menuOpen && <div className="scrim" aria-hidden="true" onClick={close} />}
@@ -116,6 +121,56 @@ export default function Layout({ children }) {
       <main className="page">{children}</main>
       {withdrawOpen && <WithdrawDialog onClose={() => setWithdrawOpen(false)} onDone={leave} />}
       {passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />}
+    </div>
+  );
+}
+
+// 접었다 펼 수 있는 메뉴 묶음. 접은 상태는 이 브라우저에만 기억한다(저장이 막혀 있으면 기억하지 않음).
+// 접혀 있는 묶음의 화면으로 이동하면(메일 링크 등) 그 묶음을 다시 편다.
+const COLLAPSED_KEY = "nav-collapsed";
+function readCollapsed() {
+  try {
+    return JSON.parse(localStorage.getItem(COLLAPSED_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+function saveCollapsed(id, collapsed) {
+  try {
+    const rest = readCollapsed().filter((x) => x !== id);
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed ? [...rest, id] : rest));
+  } catch {
+    /* 저장하지 못해도 이번 화면에서는 접고 편다 */
+  }
+}
+
+function NavGroup({ id, label, paths, children }) {
+  const { pathname } = useLocation();
+  const [collapsed, setCollapsed] = useState(() => readCollapsed().includes(id));
+  const current = paths.some((p) => (p === "/" ? pathname === "/" : pathname.startsWith(p)));
+  const open = !collapsed;
+
+  // 이동한 화면이 접힌 묶음 안에 있으면 편다(접은 채로 두면 지금 위치가 메뉴에서 안 보인다)
+  useEffect(() => {
+    if (current && collapsed) {
+      setCollapsed(false);
+      saveCollapsed(id, false);
+    }
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggle = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    saveCollapsed(id, next);
+  };
+
+  return (
+    <div className="nav-group">
+      <button type="button" className="nav-label" aria-expanded={open} aria-controls={`nav-${id}`} onClick={toggle}>
+        <span>{label}</span>
+        <span className={`chevron${open ? " open" : ""}`} aria-hidden="true" />
+      </button>
+      {open && <div id={`nav-${id}`} className="nav-items">{children}</div>}
     </div>
   );
 }
