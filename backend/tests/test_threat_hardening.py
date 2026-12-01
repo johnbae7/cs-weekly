@@ -32,7 +32,7 @@ def test_signups_from_one_ip_are_limited(client, db, monkeypatch):
     monkeypatch.setattr(get_settings(), "rate_limit_signup_per_hour", 2)
     codes = [
         client.post(
-            "/api/auth/signup", json={"name": "가입자", "email": f"new{i}@example.com", "password": "blue-harbor-27"}
+            "/api/auth/signup", json={"name": f"가입자{i}", "email": f"new{i}@example.com", "password": "blue-harbor-27"}
         ).status_code
         for i in range(3)
     ]

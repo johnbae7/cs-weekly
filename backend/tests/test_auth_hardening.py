@@ -192,3 +192,51 @@ def test_unapproved_accounts_can_only_withdraw_or_log_out(client, db, status):
     )
     assert change.status_code == 403
     assert client.post("/api/auth/logout", headers=headers).status_code == 204
+
+
+# ---------------------------------------------------------------- 이름 중복, 역할 변경
+
+
+def test_signup_refuses_a_name_that_is_already_used(client, db):
+    """동명이인이 화면에서 섞이지 않게 같은 이름(띄어쓰기·대소문자 무시)은 받지 않는다. 삭제된 계정의 이름은 다시 쓸 수 있다."""
+    lead = make_user(db, "lead@example.com", "reviewer", name="팀장")
+    old = make_user(db, "old@example.com", "uploader", name="홍길동")
+
+    def signup(name, email):
+        return client.post("/api/auth/signup", json={"name": name, "email": email, "password": "blue-harbor-27"})
+
+    res = signup("홍 길동", "a@example.com")
+    assert res.status_code == 409 and res.json()["code"] == "NAME_EXISTS" and "소속" in res.json()["message"]
+    assert signup("홍길동(CS팀)", "a@example.com").status_code == 201
+    assert client.patch(f"/api/admin/users/{old.id}/status", json={"status": "DELETED"}, headers=auth(lead)).status_code == 200
+    assert signup("홍길동", "b@example.com").status_code == 201
+
+
+def test_reviewer_can_change_role_and_group_after_approval(client, db):
+    lead = make_user(db, "lead@example.com", "reviewer", name="팀장")
+    user = make_user(db, "who@example.com", "recipient", group="cs", name="사용자")
+    db.execute(text("INSERT INTO recipients (recipient_group, name, email) VALUES ('cs', '사용자', 'who@example.com')"))
+    db.commit()
+    lead_h, user_h = auth(lead), auth(user)
+
+    def change(target, **body):
+        return client.patch(f"/api/admin/users/{target.id}/role", json=body, headers=lead_h)
+
+    assert client.get("/api/uploads", headers=user_h).status_code == 403  # 수신자는 업로드 화면을 쓸 수 없다
+    res = change(user, role="uploader")
+    assert res.status_code == 200 and res.json() == {"id": user.id, "role": "uploader", "recipient_group": None, "status": "ACTIVE"}
+    assert client.get("/api/uploads", headers=user_h).status_code == 200  # 같은 토큰으로 바로 적용된다
+    assert db.execute(text("SELECT active FROM recipients WHERE email = 'who@example.com'")).scalar_one() is False
+
+    assert change(user, role="recipient").status_code == 400  # 수신자는 그룹이 필요하다
+    assert change(user, role="recipient", recipient_group="ops").json()["recipient_group"] == "ops"
+    assert db.execute(text("SELECT recipient_group FROM recipients WHERE email = 'who@example.com'")).scalar_one() == "ops"
+    assert events(db, "user_role")[-1]["reason"] == "uploader/-->recipient/ops"
+
+    # 권한: 검토자만. 마지막 검토자는 다른 역할로 바꿀 수 없다. 활성 계정만 바꾼다
+    assert client.patch(f"/api/admin/users/{lead.id}/role", json={"role": "reviewer"}, headers=user_h).status_code == 403
+    last = change(lead, role="uploader")
+    assert last.status_code == 409 and last.json()["code"] == "LAST_REVIEWER"
+    pending = make_user(db, "p@example.com", None, status="PENDING", name="대기")
+    assert change(pending, role="uploader").status_code == 409
+    assert change(user, role="admin").status_code == 400

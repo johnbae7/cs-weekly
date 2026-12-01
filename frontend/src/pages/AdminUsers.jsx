@@ -24,6 +24,7 @@ export default function AdminUsers() {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [toDelete, setToDelete] = useState(null);
+  const [toEdit, setToEdit] = useState(null); // 역할·수신 그룹을 바꿀 계정
 
   const load = useCallback(async () => {
     try {
@@ -119,6 +120,11 @@ export default function AdminUsers() {
                       <td data-label="상태"><span className={`badge ${BADGE[u.status] ?? ""}`}>{USER_STATUS[u.status]}</span></td>
                       <td className="actions-cell">
                         <span className="row-actions">
+                          {u.status === "ACTIVE" && (
+                            <button type="button" className="btn btn-sm btn-ghost" disabled={busyId === u.id} onClick={() => setToEdit(u)}>
+                              역할 변경
+                            </button>
+                          )}
                           {(ACTIONS[u.status] ?? []).map(([status, label]) => (
                             <button
                               key={status}
@@ -159,7 +165,54 @@ export default function AdminUsers() {
           </p>
         </Dialog>
       )}
+      {toEdit && (
+        <RoleDialog
+          user={toEdit}
+          onClose={() => setToEdit(null)}
+          onSave={(role, group) => {
+            const user = toEdit;
+            setToEdit(null);
+            run(user.id, () =>
+              api(`/admin/users/${user.id}/role`, {
+                method: "PATCH",
+                body: { role, recipient_group: role === "recipient" ? group : null },
+              }),
+            );
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+// 열람 승인된 계정의 역할·수신 그룹 변경(승인 때 잘못 골랐거나 담당이 바뀐 경우)
+function RoleDialog({ user, onClose, onSave }) {
+  const [role, setRole] = useState(user.role ?? "recipient");
+  const [group, setGroup] = useState(user.recipient_group ?? "cs");
+  return (
+    <Dialog title="역할 변경" confirmLabel="변경" onClose={onClose} onConfirm={() => onSave(role, group)}>
+      <p>
+        <strong>{user.name}</strong> ({user.email}) 계정의 역할을 바꿉니다. 바꾸면 바로 적용됩니다.
+      </p>
+      <label className="field">
+        <span>역할</span>
+        <select value={role} onChange={(e) => setRole(e.target.value)}>
+          {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+      </label>
+      {role === "recipient" && (
+        <label className="field">
+          <span>수신 그룹(팀)</span>
+          <select value={group} onChange={(e) => setGroup(e.target.value)}>
+            {Object.entries(RECIPIENT_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+      )}
+      <p className="muted small">
+        작성자는 파일을 올리고 보고서를 만듭니다. 검토자(팀장)는 승인과 계정 관리를 합니다. 수신자는 자기 그룹에 게시된 보고서를 봅니다.
+        수신자가 아니게 되면 이 주소로 가던 알림 메일도 멈춥니다.
+      </p>
+    </Dialog>
   );
 }
 
@@ -179,7 +232,8 @@ function UserCell({ name, sub, me }) {
 }
 
 function PendingRow({ user, busy, run }) {
-  const [role, setRole] = useState("recipient");
+  // 역할은 기본값 없이 직접 고르게 한다(무심코 '수신자'로 승인되지 않게)
+  const [role, setRole] = useState("");
   const [group, setGroup] = useState("cs");
   const approve = () =>
     run(user.id, () =>
@@ -198,6 +252,7 @@ function PendingRow({ user, busy, run }) {
       <td>
         <span className="row-actions" style={{ justifyContent: "flex-start" }}>
           <select className="select-sm" aria-label={`${user.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} disabled={busy}>
+            <option value="">역할 선택</option>
             {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           {role === "recipient" && (
@@ -209,7 +264,7 @@ function PendingRow({ user, busy, run }) {
       </td>
       <td className="actions-cell">
         <span className="row-actions">
-          <button type="button" className="btn btn-sm btn-primary" onClick={approve} disabled={busy}>승인</button>
+          <button type="button" className="btn btn-sm btn-primary" onClick={approve} disabled={busy || !role} title={role ? "" : "역할을 먼저 고르십시오"}>승인</button>
           <button type="button" className="btn btn-sm" onClick={reject} disabled={busy}>거절</button>
         </span>
       </td>

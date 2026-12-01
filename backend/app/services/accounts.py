@@ -44,6 +44,11 @@ def signup(db: Session, *, name: str, email: str, password: str, department: str
     if existing is not None:
         security_log.record(db, "signup", security_log.BLOCKED, user_id=existing, reason="duplicate_email")
         raise AppError(409, "EMAIL_EXISTS", "이미 가입된 이메일입니다.")
+    if name_taken(db, name):
+        raise AppError(
+            409, "NAME_EXISTS",
+            "같은 이름으로 가입한 계정이 있습니다. 소속이나 구분을 붙여 주십시오(예: 홍길동(CS팀), 홍길동B).",
+        )
     user = User(email=email, password_hash=hash_password(password), name=name, department=department or None)
     db.add(user)
     try:
@@ -106,6 +111,48 @@ def login(db: Session, *, email: str, password: str) -> User:
         return user
     security_log.record(db, "login", security_log.BLOCKED, user_id=user.id if user else None, reason=reason)
     raise AppError(401, "LOGIN_FAILED", LOGIN_FAILED_MESSAGE)
+
+
+def _name_key(name: str) -> str:
+    return "".join(name.split()).lower()  # 띄어쓰기·대소문자만 다른 이름은 같은 이름으로 본다
+
+
+def name_taken(db: Session, name: str, *, except_id: int | None = None) -> bool:
+    """삭제되지 않은 계정 가운데 같은 이름이 있는가.
+
+    화면(열람 현황, 조치 기록, 승인자)에 이름이 나오므로 동명이인이 섞이지 않게 가입 때 막는다.
+    삭제된 계정은 이름이 비워져 있어 걸리지 않는다. 계정 수가 적어 목록을 읽어 비교한다.
+    """
+    key = _name_key(name)
+    rows = db.execute(select(User.id, User.name).where(User.name.is_not(None), User.status != "DELETED")).all()
+    return any(_name_key(n) == key for i, n in rows if i != except_id)
+
+
+def change_role(db: Session, actor: User, target: User, *, role: str, recipient_group: str | None) -> User:
+    """열람 승인된 계정의 역할·수신 그룹을 바꾼다(승인 때 잘못 고른 경우, 담당이 바뀐 경우).
+
+    - 활성(ACTIVE) 계정만 바꾼다. 마지막 남은 활성 검토자는 다른 역할로 바꿀 수 없다(T-38).
+    - 수신자가 아니게 되면 같은 이메일의 수신자 목록 행을 발송에서 빼고, 수신 그룹이 바뀌면 그 행의 그룹도 맞춘다.
+    - 역할은 요청마다 DB에서 읽으므로 바꾼 즉시 적용된다.
+    """
+    if role == "recipient" and not recipient_group:
+        raise AppError(400, "GROUP_REQUIRED", "수신자는 수신 그룹을 지정해야 합니다.")
+    group = recipient_group if role == "recipient" else None
+    old = f"{target.role}/{target.recipient_group or '-'}"
+    if target.role == "reviewer" and role != "reviewer":
+        _guard_last_reviewer(db, actor, target, "user_role")
+    _transition(db, target, "ACTIVE", {"role": role, "recipient_group": group})
+    if role == "recipient":
+        db.execute(update(Recipient).where(Recipient.email == target.email).values(recipient_group=group))
+    else:
+        db.execute(update(Recipient).where(Recipient.email == target.email).values(active=False))
+    security_log.record(
+        db, "user_role", security_log.ALLOWED, user_id=actor.id, target=f"user:{target.id}",
+        reason=f"{old}->{role}/{group or '-'}", commit=False,
+    )
+    db.commit()
+    db.refresh(target)
+    return target
 
 
 def revoke_tokens(db: Session, user: User, action: str) -> None:
@@ -292,7 +339,10 @@ def login_with_google(db: Session, *, sub: str, email: str, name: str | None) ->
             security_log.record(db, "oauth_login", security_log.BLOCKED, user_id=user.id, reason="sub_mismatch")
             raise AppError(401, "LOGIN_FAILED", LOGIN_FAILED_MESSAGE)
     if user is None:
-        user = User(email=email, password_hash="", name=(name or email.split("@")[0])[:50], google_sub=sub)
+        display = (name or email.split("@")[0])[:50]
+        if name_taken(db, display):  # Google이 준 이름이 이미 있으면 이메일 아이디를 붙여 구분한다
+            display = f"{display[:30]} ({email.split('@')[0][:17]})"
+        user = User(email=email, password_hash="", name=display, google_sub=sub)
         db.add(user)
         try:
             db.flush()

@@ -44,6 +44,7 @@ export default function Signup() {
         <label className="field">
           <span>이름</span>
           <input value={form.name} onChange={set("name")} maxLength={50} autoComplete="name" required autoFocus />
+          <small className="muted">같은 이름이 이미 있으면 가입되지 않습니다. 그때는 소속이나 구분을 붙여 주십시오(예: 홍길동(CS팀)).</small>
         </label>
         <label className="field">
           <span>이메일</span>

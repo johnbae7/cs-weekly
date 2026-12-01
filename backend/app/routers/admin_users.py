@@ -54,6 +54,18 @@ def reject(user_id: int, user: UserDep, db: DbDep):
     return UserStatusResponse(id=target.id, status=target.status)
 
 
+@router.patch("/{user_id}/role", response_model=ApproveResponse, summary="역할·수신 그룹 변경")
+def change_role(user_id: int, body: ApproveRequest, user: UserDep, db: DbDep):
+    """열람 승인된 계정의 역할(작성자·검토자·수신자)과 수신 그룹을 바꾼다. 시트의 API 28개 밖(docs/prd.md 부록 C)."""
+    check_access(db, user, "user_role", target=f"user:{user_id}", roles=["reviewer"])
+    target = _target(db, user_id)
+    check_access(db, user, "user_role", target=f"user:{user_id}", state_ok=target.status == "ACTIVE")
+    target = accounts.change_role(db, user, target, role=body.role, recipient_group=body.recipient_group)
+    return ApproveResponse(
+        id=target.id, role=target.role, recipient_group=target.recipient_group, status=target.status
+    )
+
+
 @router.patch("/{user_id}/status", response_model=UserStatusResponse, summary="API-21 사용자 상태 변경")
 def change_status(user_id: int, body: StatusChangeRequest, user: UserDep, db: DbDep):
     """열람 비활성화·활성화, 중지·복구, 삭제. 마지막 남은 활성 검토자는 바꿀 수 없다(409 LAST_REVIEWER)."""
