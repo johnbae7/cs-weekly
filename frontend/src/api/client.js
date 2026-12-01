@@ -39,7 +39,19 @@ export async function api(path, { method = "GET", body, headers = {}, redirectOn
     throw err;
   }
 
-  const data = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
+  // 본문이 없는 응답(204: 로그아웃, 비밀번호 재설정, 목록에서 지우기)도 JSON 머리글을 달고 올 수 있다.
+  // 글자로 읽은 뒤 내용이 있을 때만 JSON으로 해석한다
+  let data = null;
+  if (res.status !== 204 && res.headers.get("content-type")?.includes("application/json")) {
+    const raw = await res.text();
+    if (raw) {
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        data = null;
+      }
+    }
+  }
 
   if (res.status === 401 && redirectOn401) {
     // 토큰 만료, 중지·삭제된 계정: 로그인 정보를 지우고 로그인 화면으로

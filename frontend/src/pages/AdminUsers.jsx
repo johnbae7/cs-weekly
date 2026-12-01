@@ -150,6 +150,10 @@ export default function AdminUsers() {
                             <input type="checkbox" checked={mailOn(u)} disabled={busyId === u.id} onChange={(e) => setMail(u, e.target.checked)} />
                             <span className={`badge plain ${mailOn(u) ? "ok" : ""}`}>{mailOn(u) ? "받음" : "꺼짐"}</span>
                           </label>
+                        ) : u.role === "uploader" && u.status === "ACTIVE" ? (
+                          <span className="badge plain" title="본인이 만든 보고서의 게시·반려·생성 실패는 항상 메일로 알립니다(끄는 칸 없음)">결과 알림</span>
+                        ) : u.role === "reviewer" && u.status === "ACTIVE" ? (
+                          <span className="badge plain" title="검토·승인 요청과 자동 게시 알림은 항상 메일로 알립니다(끄는 칸 없음)">검토 알림</span>
                         ) : (
                           <span className="muted">–</span>
                         )}
