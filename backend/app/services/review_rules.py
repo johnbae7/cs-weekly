@@ -28,7 +28,8 @@ from app.core.config import get_settings
 
 RISK_MAX = 100  # 위험도 만점
 
-R1_LABELS = {"phone": "전화번호", "rrn": "주민번호", "card": "카드번호", "account": "계좌번호", "api_key": "API 키"}
+R1_LABELS = {"phone": "전화번호", "rrn": "주민번호", "card": "카드번호", "account": "계좌번호", "api_key": "API 키",
+             "customer": "고객 정보(이름·주소·주문번호)"}
 
 
 @dataclass

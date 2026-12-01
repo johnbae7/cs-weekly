@@ -91,7 +91,7 @@ def test_request_validation_and_permissions(client, db, uploader, llm):
     assert _create(client, uploader, upload_id=theirs).status_code == 403  # 타인 업로드
     assert _create(client, uploader, upload_id=mine, compare_upload_id=theirs).status_code == 403  # 비교 기준도 소유 검사
     assert _create(client, uploader, upload_id=mine, compare_upload_id=mine).status_code == 400
-    assert _create(client, uploader, upload_id=999).status_code == 404
+    assert _create(client, uploader, upload_id=999).status_code == 403  # 없는 것과 남의 것을 구분해 주지 않는다
     assert _create(client, uploader, upload_id=mine, extra_request="가" * 201).status_code == 400
     assert _create(client, uploader).status_code == 400
     assert _create(client, reviewer, upload_id=mine).status_code == 403  # 작성자만 요청
@@ -356,9 +356,11 @@ def test_list_and_detail_are_scoped(client, db, uploader, llm):
     assert client.get("/api/reports/1", headers=auth(other)).status_code == 403  # 타인 보고서
     assert client.get("/api/reports/1", headers=auth(recipient)).status_code == 403  # 게시 전 (A1-2)
     assert client.get("/api/reports/999", headers=auth(recipient)).status_code == 403
-    assert client.get("/api/reports/999", headers=auth(uploader)).status_code == 404
+    assert client.get("/api/reports/999", headers=auth(uploader)).status_code == 403  # 작성자에게도 유무를 알려 주지 않는다
     blocked = [(e["user_id"], e["reason"]) for e in events(db, "report_read")]
-    assert blocked == [(other.id, "ownership"), (recipient.id, "ownership"), (recipient.id, "ownership")]
+    assert blocked == [
+        (other.id, "ownership"), (recipient.id, "ownership"), (recipient.id, "ownership"), (uploader.id, "ownership"),
+    ]
 
 
 def test_report_html_escapes_content(client, db, uploader, llm):

@@ -5,6 +5,8 @@
 
 from fastapi import APIRouter, BackgroundTasks, Request
 
+from app.core import rate_limit
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.permissions import DbDep, UserDep, check_access
 from app.models import Report
@@ -22,6 +24,17 @@ def _for_reviewer(db, user, report_id: int, action: str) -> Report:
     if report is None:
         raise AppError(404, "NOT_FOUND", "보고서를 찾을 수 없습니다.")
     return report
+
+
+def _mail_interval(db, user, action: str, report_id: int) -> None:
+    """같은 보고서의 재알림을 잇달아 누르지 못하게 한다(발신 계정 보호: T-23).
+
+    재전달(API-10)은 묶지 않는다. 이미 받은 수신자에게는 다시 보내지 않아 중복이 없고, 실패 뒤 바로 다시 시도할 수 있어야 한다.
+    """
+    seconds = get_settings().remind_min_interval_seconds
+    if not rate_limit.allow("remind", str(report_id), 1, seconds):
+        security_log.record(db, action, security_log.BLOCKED, user_id=user.id, target=f"report:{report_id}", reason="rate_limit")
+        raise rate_limit.too_many(f"같은 보고서의 재알림은 {max(1, seconds // 60)}분에 한 번만 보낼 수 있습니다.")
 
 
 @router.post("/reports/{report_id}/deliveries", status_code=202, response_model=Queued, summary="API-10 링크 메일 전달·재전달")
@@ -75,6 +88,7 @@ def remind(report_id: int, user: UserDep, db: DbDep, tasks: BackgroundTasks):
         db, user, "remind", target=f"report:{report_id}", state_ok=report.published_at is not None,
         state_message="게시된 보고서만 다시 알릴 수 있습니다.",
     )
+    _mail_interval(db, user, "remind", report_id)
     queued = len(reads.remind_targets(db, report))
     tasks.add_task(reads.run_remind, report_id)
     return Queued(queued=queued)

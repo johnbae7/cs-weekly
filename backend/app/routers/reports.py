@@ -3,7 +3,9 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Query
+from sqlalchemy import func, select
 
+from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.permissions import DbDep, UserDep, check_access
@@ -18,7 +20,7 @@ from app.schemas.reports import (
     ReportList,
     ReportStatusResponse,
 )
-from app.services import delivery, generation, report_builder, review
+from app.services import delivery, generation, report_builder, review, security_log
 from app.services import reports as report_service
 from app.services.review_rules import RISK_MAX
 
@@ -38,19 +40,31 @@ def create_report(body: ReportCreate, user: UserDep, db: DbDep, tasks: Backgroun
     """
     check_access(db, user, "report_create", roles=["uploader"])
     upload = db.get(Upload, body.upload_id)
-    if upload is None:
-        raise AppError(404, "NOT_FOUND", "업로드를 찾을 수 없습니다.")
-    check_access(db, user, "report_create", target=f"upload:{upload.id}", owned=upload.uploader_id == user.id)
+    # 없는 업로드와 남의 업로드를 구분해 주지 않는다(T-01, T-32)
+    check_access(
+        db, user, "report_create", target=f"upload:{body.upload_id}",
+        owned=upload is not None and upload.uploader_id == user.id,
+    )
     compare_upload = None
     if body.compare_upload_id is not None:
         if body.compare_upload_id == body.upload_id:
             raise AppError(400, "VALIDATION_ERROR", "비교 기준은 대상 업로드와 달라야 합니다.")
         compare_upload = db.get(Upload, body.compare_upload_id)
-        if compare_upload is None:
-            raise AppError(404, "NOT_FOUND", "비교 기준 업로드를 찾을 수 없습니다.")
-        check_access(  # 비교 기준도 소유 검사를 한다
-            db, user, "report_create", target=f"upload:{compare_upload.id}", owned=compare_upload.uploader_id == user.id
+        check_access(  # 비교 기준도 소유 검사를 한다. 없는 것과 남의 것을 구분해 주지 않는다
+            db, user, "report_create", target=f"upload:{body.compare_upload_id}",
+            owned=compare_upload is not None and compare_upload.uploader_id == user.id,
         )
+    # 생성 남용 방지(T-20, T-35): 동시에 생성 중인 수와 시간당 요청 수를 묶는다
+    settings = get_settings()
+    generating = db.scalar(
+        select(func.count()).select_from(Report).where(Report.requested_by == user.id, Report.status == "GENERATING")
+    )
+    limit = settings.generation_max_concurrent_per_user
+    if (limit > 0 and generating >= limit) or not rate_limit.allow(
+        "report_create", str(user.id), settings.generation_max_per_hour, 3600
+    ):
+        security_log.record(db, "report_create", security_log.BLOCKED, user_id=user.id, reason="rate_limit")
+        raise rate_limit.too_many("보고서 생성 요청이 너무 많습니다. 생성 중인 보고서가 끝난 뒤 다시 시도해 주십시오.")
     report = generation.create_report(
         db, requested_by=user.id, upload=upload, compare_upload=compare_upload, extra_request=body.extra_request
     )
@@ -85,8 +99,8 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
     check_access(db, user, "report_read", target=target)
     report = db.get(Report, report_id)
     if report is None:
-        # 수신자에게는 없는 보고서와 볼 수 없는 보고서를 구분해 주지 않는다
-        check_access(db, user, "report_read", target=target, owned=user.role != "recipient")
+        # 전체를 볼 수 있는 검토자 말고는 없는 보고서와 볼 수 없는 보고서를 구분해 주지 않는다(T-01, T-32)
+        check_access(db, user, "report_read", target=target, owned=user.role == "reviewer")
         raise AppError(404, "NOT_FOUND", "보고서를 찾을 수 없습니다.")
     check_access(db, user, "report_read", target=target, owned=report_service.can_view(user, report))
     upload = db.get(Upload, report.upload_id)

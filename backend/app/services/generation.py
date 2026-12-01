@@ -44,7 +44,11 @@ def create_report(
 def _llm_rows(db: Session, upload_id: int) -> list[dict]:
     """LLM에 보낼 열만 읽는다. 상한을 넘으면 접수 순서대로 고르게 뽑는다."""
     rows = db.execute(
-        select(Consult.consult_id, Consult.inquiry_type, Consult.product_name, Consult.content, Consult.resolution)
+        select(
+            Consult.consult_id, Consult.inquiry_type, Consult.product_name, Consult.content, Consult.resolution,
+            # 아래 3개 열은 LLM에 보내지 않는다. 본문에 같은 값이 적혀 있으면 가리는 데만 쓴다(T-16)
+            Consult.customer_name, Consult.address, Consult.order_no,
+        )
         .where(Consult.upload_id == upload_id)
         .order_by(Consult.received_at, Consult.id)
     ).all()
@@ -52,7 +56,14 @@ def _llm_rows(db: Session, upload_id: int) -> list[dict]:
     if len(rows) > limit:
         step = len(rows) / limit
         rows = [rows[int(i * step)] for i in range(limit)]
-    return [dict(row._mapping) for row in rows]
+    return [
+        {
+            "consult_id": r.consult_id, "inquiry_type": r.inquiry_type, "product_name": r.product_name,
+            "content": r.content, "resolution": r.resolution,
+            "private": [r.customer_name, r.address, r.order_no],
+        }
+        for r in rows
+    ]
 
 
 def _finish(db: Session, report_id: int, values: dict) -> bool:

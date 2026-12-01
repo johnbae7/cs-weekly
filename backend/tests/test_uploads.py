@@ -271,9 +271,9 @@ def test_raw_rows_access(client, db, uploader):
     assert client.get("/api/uploads/1/consults", headers=auth(recipient)).status_code == 403
     assert client.get("/api/uploads/1/consults", headers=auth(other)).status_code == 403
     assert client.get("/api/uploads/999/consults", headers=auth(recipient)).status_code == 403  # 수신자는 유무도 모른다
-    assert client.get("/api/uploads/999/consults", headers=auth(uploader)).status_code == 404
+    assert client.get("/api/uploads/999/consults", headers=auth(uploader)).status_code == 403  # 작성자도 유무를 모른다
     blocked = [(e["user_id"], e["reason"]) for e in events(db, "consult_read")]
-    assert blocked == [(recipient.id, "role"), (other.id, "ownership"), (recipient.id, "role")]
+    assert blocked == [(recipient.id, "role"), (other.id, "ownership"), (recipient.id, "role"), (uploader.id, "ownership")]
     assert client.get("/api/uploads/1/consults?size=101", headers=auth(uploader)).status_code == 400
 
 

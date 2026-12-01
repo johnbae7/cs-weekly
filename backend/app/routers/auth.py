@@ -5,6 +5,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
+from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.permissions import DbDep, UserDep, check_access
@@ -26,6 +27,13 @@ from app.services import accounts, google_oauth, security_log
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _limit(db, request: Request, scope: str, limit: int, window: int) -> None:
+    """같은 IP의 반복 시도를 막는다(무차별 대입·계정 열거·대량 가입, T-05)."""
+    if not rate_limit.allow(scope, rate_limit.client_ip(request), limit, window):
+        security_log.record(db, scope, security_log.BLOCKED, reason="rate_limit")
+        raise rate_limit.too_many()
+
+
 def _login_response(user: User) -> LoginResponse:
     return LoginResponse(
         access_token=create_access_token(user.id), user=UserBrief.model_validate(user), has_password=bool(user.password_hash)
@@ -33,8 +41,9 @@ def _login_response(user: User) -> LoginResponse:
 
 
 @router.post("/signup", status_code=201, response_model=SignupResponse, summary="API-17 회원가입")
-def signup(body: SignupRequest, db: DbDep):
+def signup(body: SignupRequest, request: Request, db: DbDep):
     """가입하면 PENDING(열람 승인 대기)으로 만들어진다. 요청에 든 role·recipient_group은 쓰지 않는다."""
+    _limit(db, request, "signup", get_settings().rate_limit_signup_per_hour, 3600)
     user = accounts.signup(
         db,
         name=body.name,
@@ -47,8 +56,9 @@ def signup(body: SignupRequest, db: DbDep):
 
 
 @router.post("/login", response_model=LoginResponse, summary="API-01 로그인")
-def login(body: LoginRequest, db: DbDep):
+def login(body: LoginRequest, request: Request, db: DbDep):
     """열람 승인 전 계정도 로그인된다. 실패 응답은 사유와 상관없이 하나다."""
+    _limit(db, request, "login", get_settings().rate_limit_login_per_minute, 60)
     user = accounts.login(db, email=body.email, password=body.password)
     return _login_response(user)
 

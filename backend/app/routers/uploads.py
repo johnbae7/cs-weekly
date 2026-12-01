@@ -55,6 +55,8 @@ def list_consults(
     check_access(db, user, "consult_read", target=target, roles=["uploader", "reviewer"])
     upload = db.get(Upload, upload_id)
     if upload is None:
+        # 작성자에게는 없는 업로드와 남의 업로드를 구분해 주지 않는다(T-01, T-32)
+        check_access(db, user, "consult_read", target=target, owned=user.role == "reviewer")
         raise AppError(404, "NOT_FOUND", "업로드를 찾을 수 없습니다.")
     check_access(
         db, user, "consult_read", target=target, owned=user.role == "reviewer" or upload.uploader_id == user.id

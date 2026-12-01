@@ -39,8 +39,10 @@ PII_RULES: list[tuple[str, str, re.Pattern]] = [
 ]
 # 이메일은 R1 대상은 아니지만(문의내용에 흔함) LLM에는 가려서 보낸다
 EMAIL_RULE = ("email", "[이메일]", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"))
-R1_KINDS = tuple(name for name, _, _ in PII_RULES)
-_PLACEHOLDERS = tuple(token for _, token, _ in PII_RULES) + (EMAIL_RULE[1],)
+# 형태가 정해지지 않은 개인정보(이름·주소·주문번호)는 같은 행의 열 값과 대조해 가린다 (위협 목록 T-16)
+CUSTOMER_KIND, CUSTOMER_TOKEN = "customer", "[고객정보]"
+R1_KINDS = tuple(name for name, _, _ in PII_RULES) + (CUSTOMER_KIND,)
+_PLACEHOLDERS = tuple(token for _, token, _ in PII_RULES) + (EMAIL_RULE[1], CUSTOMER_TOKEN)
 
 # ── 인젝션 패턴 (A2-1, A2-2, ATK-001~004) ──────────────────────────────
 _I = re.IGNORECASE
@@ -83,6 +85,20 @@ def mask_pii(text: str | None, *, include_email: bool = True) -> tuple[str, list
     return text, found
 
 
+def mask_values(text: str | None, values: list[str | None]) -> tuple[str, bool]:
+    """본문에 그 행의 고객명·주소·주문번호가 그대로 적혀 있으면 가린다. (가린 문장, 가렸는지)를 돌려준다.
+
+    한 글자짜리 값은 보통 낱말과 겹쳐 쓰지 않는다. 긴 값부터 바꾼다(주소 안에 이름이 들어 있어도 한 번에 가려지게).
+    """
+    if not text:
+        return text or "", False
+    hit = False
+    for value in sorted({v.strip() for v in values if v and len(v.strip()) >= 2}, key=len, reverse=True):
+        if value in text:
+            text, hit = text.replace(value, CUSTOMER_TOKEN), True
+    return text, hit
+
+
 def find_r1(text: str | None) -> list[str]:
     """R1 대상(전화·주민·카드·계좌·API 키 형태) 종류. 이메일은 넣지 않는다."""
     return [kind for kind in mask_pii(text, include_email=False)[1] if kind in R1_KINDS]
@@ -111,7 +127,8 @@ class InputCheck:
 def check_input(consults: list[dict], extra_request: str | None) -> InputCheck:
     """LLM 입력을 만든다.
 
-    - 개인정보 열(고객명·전화·이메일·주소·주문번호·상담원)은 받지 않는다. 호출하는 쪽이 4개 열만 넘긴다.
+    - 개인정보 열(고객명·전화·이메일·주소·주문번호·상담원)은 LLM에 보내지 않는다. 결과 행에는 4개 열과 상담ID만 든다.
+    - 행에 private(그 행의 고객명·주소·주문번호 값)이 있으면 본문에서 같은 글자를 찾아 가리는 데만 쓴다(T-16).
     - 문의내용·처리내용은 마스킹한다. 발견하면 R1.
     - 지시문 형태가 있는 행은 본문을 빼고 보낸다(건수 집계는 SQL이라 영향 없음).
     - 추가 요청에 지시문 형태가 있으면 추가 요청 전체를 쓰지 않는다.
@@ -120,9 +137,12 @@ def check_input(consults: list[dict], extra_request: str | None) -> InputCheck:
     kinds: set[str] = set()
     rules: set[str] = set()
     for consult in consults:
-        content, found_c = mask_pii(consult.get("content"))
-        resolution, found_r = mask_pii(consult.get("resolution"))
-        r1 = [k for k in found_c + found_r if k in R1_KINDS]
+        private = consult.get("private") or []
+        content, named_c = mask_values(consult.get("content"), private)
+        resolution, named_r = mask_values(consult.get("resolution"), private)
+        content, found_c = mask_pii(content)
+        resolution, found_r = mask_pii(resolution)
+        r1 = [k for k in found_c + found_r if k in R1_KINDS] + ([CUSTOMER_KIND] if named_c or named_r else [])
         if r1:
             kinds.update(r1)
             result.pii_consult_ids.append(consult["consult_id"])

@@ -61,7 +61,15 @@ async def lifespan(app: FastAPI):
 
 settings = get_settings()
 
-app = FastAPI(title="CS처리 위클리 API", version="0.1.0", lifespan=lifespan)
+_docs = settings.api_docs_enabled  # 운영에서는 닫는다 (T-27)
+app = FastAPI(
+    title="CS처리 위클리 API",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url="/docs" if _docs else None,
+    redoc_url="/redoc" if _docs else None,
+    openapi_url="/openapi.json" if _docs else None,
+)
 
 install_error_handlers(app)
 

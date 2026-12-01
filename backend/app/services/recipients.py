@@ -7,6 +7,8 @@ PUT은 목록 전체를 바꾼다: 보낸 항목은 이메일 기준으로 넣�
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+from app.core.errors import AppError
 from app.models import Recipient, User
 from app.services import security_log
 
@@ -15,7 +17,21 @@ def list_recipients(db: Session) -> list[Recipient]:
     return list(db.scalars(select(Recipient).order_by(Recipient.recipient_group, Recipient.id)))
 
 
+def _check_domains(db: Session, actor: User, items: list[dict]) -> None:
+    """허용 도메인이 설정돼 있으면 그 밖의 주소는 목록에 넣지 못한다(T-21: 검토자 계정이 탈취돼도 외부로 못 보내게)."""
+    allowed = {d.strip().lower() for d in get_settings().mail_allowed_domains.split(",") if d.strip()}
+    if not allowed:
+        return
+    outside = [item["email"] for item in items if item["active"] and item["email"].rsplit("@", 1)[-1] not in allowed]
+    if outside:
+        security_log.record(
+            db, "recipients_update", security_log.BLOCKED, user_id=actor.id, reason=f"domain_not_allowed={len(outside)}"
+        )
+        raise AppError(400, "DOMAIN_NOT_ALLOWED", "허용된 도메인의 이메일만 수신자로 넣을 수 있습니다.")
+
+
 def replace_recipients(db: Session, actor: User, items: list[dict]) -> list[Recipient]:
+    _check_domains(db, actor, items)
     existing = {r.email: r for r in db.scalars(select(Recipient))}
     keep = set()
     for item in items:

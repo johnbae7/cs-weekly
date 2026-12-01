@@ -30,6 +30,16 @@ class Settings(BaseSettings):
     login_max_failures: int = 5  # 연속 실패가 이 횟수에 이르면 계정을 잠근다. 0이면 잠그지 않는다
     login_lock_minutes: int = 15
 
+    # 요청 횟수 제한 (위협 목록 T-05, T-20, T-23, T-35. 잠정). 0이면 끈다. 세는 방법은 core/rate_limit.py
+    rate_limit_login_per_minute: int = 30  # 같은 IP의 로그인 시도(사무실처럼 여러 사람이 한 IP를 쓰는 경우를 감안)
+    rate_limit_signup_per_hour: int = 5  # 같은 IP의 가입 요청
+    generation_max_concurrent_per_user: int = 2  # 한 작성자가 동시에 생성 중일 수 있는 보고서 수
+    generation_max_per_hour: int = 20  # 한 작성자의 시간당 생성 요청
+    remind_min_interval_seconds: int = 600  # 같은 보고서의 재알림·재전달 최소 간격
+
+    # 운영에서는 false로 두어 Swagger(/docs, /redoc, /openapi.json)를 닫는다 (T-27)
+    api_docs_enabled: bool = True
+
     # LLM 실패 전환 (AD-1): 쉼표로 구분한 순서. 앞 업체 실패 시 다음 업체. 로컬은 mock 가능
     llm_provider_order: str = "claude,gemini,groq"
     claude_model: str = ""
@@ -52,6 +62,8 @@ class Settings(BaseSettings):
     mail_from: str = ""
     smtp_user: str = ""
     smtp_password: str = ""
+    # 수신자 허용 목록에 넣을 수 있는 이메일 도메인(쉼표 구분). 비면 제한 없음 (T-21)
+    mail_allowed_domains: str = ""
 
     app_base_url: str = "http://localhost:5173"  # 메일 링크 주소 (Q-9)
 

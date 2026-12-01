@@ -192,3 +192,13 @@ def no_external_services(monkeypatch):
     """
     monkeypatch.setattr(get_settings(), "llm_provider_order", "mock")
     monkeypatch.setattr(get_settings(), "mail_provider", "console")
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limits():
+    """요청 횟수 제한 기록은 프로세스 메모리에 있으므로 시험마다 비운다."""
+    from app.core import rate_limit
+
+    rate_limit.reset()
+    yield
+    rate_limit.reset()
