@@ -80,6 +80,7 @@
 {% set c = m.compare %}
 <p class="muted">비교 기준 {{ c.previous.week_key }} ({{ c.previous.period_start }} ~ {{ c.previous.period_end }}, {{ c.previous.days }}일)
   → 이번 {{ c.current.week_key }} ({{ c.current.period_start }} ~ {{ c.current.period_end }}, {{ c.current.days }}일){% if not c.same_length %}. 기간 길이가 달라 일평균으로 비교합니다.{% endif %}</p>
+{% if c.reference_only %}<p style="color:#6b7280;font-size:13px;margin:4px 0 0;">참고용 비교입니다. 직전 기간이 아니어서 문의 급증 판정(R3)에는 쓰지 않았습니다.</p>{% endif %}
 {% if s.comparison_text %}<p>{{ s.comparison_text }}</p>{% endif %}
 <table><thead><tr><th>문의 유형</th><th class="num">이전</th><th class="num">이번</th><th class="num">증감</th><th class="num">일평균(이전→이번)</th><th class="num">증가율</th></tr></thead><tbody>
 {% for row in c.by_type %}

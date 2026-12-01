@@ -173,4 +173,5 @@ def reject_report(report_id: int, body: RejectBody, user: UserDep, db: DbDep):
     if len(reason) > 500:
         raise AppError(400, "VALIDATION_ERROR", "반려 사유는 500자까지 쓸 수 있습니다.")
     review.reject(db, user, report, reason)
+    delivery.notify_requester(db, report_id, "rejected")  # 작성자가 다시 만들 수 있게 알린다
     return ReportStatusResponse(id=report_id, status="REJECTED", rejected_reason=reason)

@@ -52,6 +52,7 @@ export function CompareChart({ compare, by = "by_type", title = "문의 유형�
             {daily
               ? ` 기간 길이가 달라(${compare.previous.days}일·${compare.current.days}일) 일평균으로 비교합니다.`
               : ` 단위: 건`}
+            {compare.reference_only && " · 참고용 비교: 직전 기간이 아니어서 급증 판정(R3)에는 쓰지 않았습니다."}
           </span>
         </div>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAsTable((v) => !v)} aria-pressed={asTable}>

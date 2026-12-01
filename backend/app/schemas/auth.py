@@ -97,6 +97,19 @@ class PasswordChangeRequest(BaseModel):
     new_password: str = Field(max_length=200)
 
 
+class PasswordForgotRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class PasswordResetRequest(BaseModel):
+    ticket: str = Field(max_length=2000)
+    new_password: str = Field(max_length=200)
+
+
+class Accepted(BaseModel):
+    accepted: bool = True
+
+
 class WithdrawRequest(BaseModel):
     password: str = Field(default="", max_length=200)  # Google로만 로그인하는 계정은 비밀번호가 없다
 

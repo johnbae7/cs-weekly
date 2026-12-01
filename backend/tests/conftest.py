@@ -210,3 +210,5 @@ def mfa_off_by_default(monkeypatch):
     from app.core.config import get_settings
 
     monkeypatch.setattr(get_settings(), "mfa_reviewer_enabled", False)
+    # 작성자 알림 메일도 전용 시험에서만 켠다(다른 시험의 발송함 검사에 섞이지 않게)
+    monkeypatch.setattr(get_settings(), "notify_requester_enabled", False)

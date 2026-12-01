@@ -5,6 +5,7 @@
 - 행은 지우지 않는다(앱 DB 계정에 DELETE 권한 없음).
 """
 
+import logging
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, update
@@ -15,10 +16,11 @@ from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.password_policy import password_problems
-from app.core.security import burn_password_check, hash_password, verify_password
+from app.core.security import burn_password_check, hash_password, read_short, sign_short, verify_password
 from app.models import Recipient, User
-from app.services import security_log
+from app.services import mailer, security_log
 
+logger = logging.getLogger(__name__)
 LOGIN_FAILED_MESSAGE = "이메일 또는 비밀번호가 올바르지 않습니다."
 
 # API-21에서 허용하는 전환 (docs/prd.md 4.1). PENDING은 승인·거절 API로만 바뀐다
@@ -191,6 +193,70 @@ def change_password(db: Session, user: User, current: str, new: str) -> User:
     db.commit()
     db.refresh(user)
     return user
+
+
+RESET_TICKET = "pwreset"
+
+
+def start_password_reset(db: Session, email: str) -> bool:
+    """비밀번호 찾기: 계정이 있으면 재설정 링크를 메일로 보낸다. 보냈으면 True.
+
+    호출하는 쪽은 결과와 상관없이 같은 응답을 준다(계정 유무를 드러내지 않는다).
+    링크에는 짧은 수명의 서명 ticket이 들어 있다. ticket에는 계정 번호와 현재 토큰 버전만 넣는다:
+    비밀번호를 바꾸면 버전이 올라 같은 링크를 다시 쓸 수 없다. 중지·삭제 계정과 비밀번호가 없는 계정(Google)은 보내지 않는다.
+    """
+    settings = get_settings()
+    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    if user is None or user.status in ("SUSPENDED", "DELETED") or not user.password_hash:
+        security_log.record(db, "password_reset_request", security_log.BLOCKED, reason="no_account")
+        return False
+    ticket = sign_short(RESET_TICKET, {"sub": str(user.id), "ver": user.token_version}, settings.password_reset_minutes * 60)
+    link = f"{settings.app_base_url.rstrip('/')}/reset-password#ticket={ticket}"
+    html = (
+        "<p>CS처리 위클리 비밀번호 재설정 안내입니다.</p>"
+        f'<p><a href="{link}">비밀번호 다시 정하기</a></p>'
+        f"<p>{settings.password_reset_minutes}분 안에 눌러 주십시오. 한 번 쓰면 다시 쓸 수 없습니다. "
+        "본인이 요청하지 않았다면 이 메일을 무시하십시오. 비밀번호는 바뀌지 않습니다.</p>"
+        f'<p style="font-size:12px;color:#6b7280">버튼이 열리지 않으면 이 주소를 복사하십시오: {link}</p>'
+    )
+    try:
+        mailer.send(user.email, "[CS처리 위클리] 비밀번호 재설정", html)
+    except mailer.MailError:
+        security_log.record(db, "password_reset_request", security_log.BLOCKED, user_id=user.id, reason="mail_failed")
+        return False
+    if settings.mail_provider.strip().lower() != "smtp":
+        logger.warning("[개발용] 메일을 보내지 않는 설정이라 재설정 링크를 로그에 남깁니다: user=%s link=%s", user.id, link)
+    security_log.record(db, "password_reset_request", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}")
+    return True
+
+
+def finish_password_reset(db: Session, ticket: str, new: str) -> None:
+    """재설정 링크의 ticket이 맞으면 새 비밀번호로 바꾼다. 이전 토큰은 모두 무효가 되고 로그인 잠금도 풀린다."""
+    failed = AppError(400, "RESET_INVALID", "재설정 링크가 올바르지 않거나 만료되었습니다. 다시 요청해 주십시오.")
+    claims = read_short(RESET_TICKET, ticket)
+    try:
+        user = db.get(User, int(claims["sub"])) if claims else None
+    except (KeyError, TypeError, ValueError):
+        user = None
+    if user is None or user.status in ("SUSPENDED", "DELETED") or claims.get("ver") != user.token_version:
+        security_log.record(db, "password_reset", security_log.BLOCKED, user_id=user.id if user else None, reason="bad_ticket")
+        raise failed
+    problems = password_problems(new, email=user.email, name=user.name)
+    if problems:
+        raise AppError(400, "VALIDATION_ERROR", " ".join(problems))
+    result = db.execute(
+        update(User)
+        .where(User.id == user.id, User.token_version == claims["ver"])  # 같은 링크로 동시에 두 번 바꾸지 못하게
+        .values(
+            password_hash=hash_password(new), token_version=User.token_version + 1, failed_login_count=0,
+            locked_until=None,
+        )
+    )
+    if result.rowcount == 0:
+        db.rollback()
+        raise failed
+    security_log.record(db, "password_reset", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}", commit=False)
+    db.commit()
 
 
 def _is_last_active_reviewer(db: Session, target: User) -> bool:

@@ -19,7 +19,7 @@ from app.core import database
 from app.core.config import get_settings
 from app.models import Delivery, Issue, Recipient, Report, Upload, User
 from app.models.enums import DELIVERY_ERROR_MAX
-from app.services import mailer, security_log
+from app.services import guardrails, mailer, security_log
 from app.services.issues import DEPARTMENT_LABEL
 from app.services.reports import GROUPS_BY_TRACK
 
@@ -80,6 +80,42 @@ def _notify_reviewers(db: Session, report: Report, upload: Upload, template: str
         except mailer.MailError as exc:
             logger.warning("팀장 메일 실패: report=%s reason=%s", report.id, exc)
     return sent
+
+
+REQUESTER_NOTICES = {
+    # event: (제목에 붙는 말, 메일 머리글, 본문 문장, 요약을 보여 줄지)
+    "published": ("게시 완료", "보고서 게시 완료", "만드신 보고서가 게시되어 수신자에게 알림이 나갔습니다.", True),
+    "rejected": ("반려", "보고서 반려", "팀장이 보고서를 반려했습니다. 사유를 확인하고 필요하면 다시 생성해 주십시오.", False),
+    "failed": ("생성 실패", "보고서 생성 실패", "보고서를 만들지 못했습니다. 잠시 후 다시 생성해 주십시오.", False),
+}
+
+
+def notify_requester(db: Session, report_id: int, event: str) -> bool:
+    """작성자에게 처리 결과를 메일로 알린다(게시·반려·생성 실패). 보냈으면 True.
+
+    작성자는 수신자 목록에 없어도 자기 보고서의 결과는 알아야 다음 일을 할 수 있다(반려되면 다시 생성).
+    받는 주소는 보고서를 요청한 계정의 이메일뿐이다(요청에서 받은 주소를 쓰지 않는다).
+    계정이 활성 작성자가 아니면 보내지 않는다. 메일 실패는 처리 결과를 되돌리지 않는다.
+    """
+    if not get_settings().notify_requester_enabled or event not in REQUESTER_NOTICES:
+        return False
+    report = db.get(Report, report_id)
+    requester = db.get(User, report.requested_by) if report and report.requested_by else None
+    if requester is None or requester.status != "ACTIVE" or requester.role != "uploader":
+        return False
+    upload = db.get(Upload, report.upload_id)
+    kind, heading, message, show_summary = REQUESTER_NOTICES[event]
+    reason = guardrails.mask_pii(report.rejected_reason)[0] if event == "rejected" and report.rejected_reason else None
+    context = _context(db, report, upload) | {
+        "heading": heading, "link_label": "보고서 보기", "message": message, "rejected_reason": reason,
+        "show_summary": show_summary and bool(report.sections_json),
+    }
+    try:
+        mailer.send(requester.email, _subject(upload, kind), mailer.render("requester_notice", **context))
+        return True
+    except mailer.MailError as exc:
+        logger.warning("작성자 알림 메일 실패: report=%s reason=%s", report.id, exc)
+        return False
 
 
 def notify_review_request(db: Session, report_id: int) -> int:
@@ -159,6 +195,8 @@ def publish(db: Session, report_id: int, *, send_mail: bool = True) -> str | Non
     if report.track == "AUTO" and send_mail:  # 2트랙: 팀장에게 자동 게시 알림
         db.refresh(report)
         _notify_reviewers(db, report, upload, "auto_published", "자동 게시 알림", "자동 게시 알림", "보고서 보기")
+    if send_mail:
+        notify_requester(db, report_id, "published")
     logger.info("게시: report=%s recipients=%s failed=%s", report_id, len(recipients), failed)
     return new_status
 

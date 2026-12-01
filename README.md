@@ -140,3 +140,21 @@ alembic revision --autogenerate -m "설명"  # 모델을 바꾼 뒤 새 마이�
 ```
 
 테이블을 새로 만드는 마이그레이션을 추가하면 `backend/scripts/db_roles.sql`의 목록에도 넣고 다시 실행합니다.
+
+## 비상 복구: 팀장이 아무도 로그인할 수 없을 때
+
+평소에는 로그인 화면의 "비밀번호를 잊으셨나요?"로 메일을 받아 비밀번호를 다시 정합니다.
+팀장(검토자) 전원이 비밀번호를 잊었거나 인증 코드 메일을 받을 수 없으면, DB 소유자 계정에 접속할 수 있는 관리자가 아래 스크립트로 복구합니다.
+
+```bash
+cd backend
+# 비밀번호만 다시 정하기 (화면에 보이지 않게 두 번 입력받음)
+.venv/bin/python -m scripts.set_password --account reviewer@example.com
+# 인증 코드를 받을 수 있는 주소로 옮기면서 비밀번호도 다시 정하기
+.venv/bin/python -m scripts.set_password --account old@example.com --email new@example.com
+```
+
+- `MIGRATION_DATABASE_URL`(소유자 계정)로 접속합니다. 앱 계정으로는 실행하지 않습니다.
+- 바꾸면 그 계정의 로그인 잠금이 풀리고 이전 토큰이 모두 무효가 됩니다. `security_events`에 `password_reset_admin`으로 남습니다.
+- 메일 발송 자체가 막혀 인증 코드를 받을 수 없으면 `.env`의 `MFA_REVIEWER_ENABLED=false`로 잠시 끄고 서버를 다시 시작한 뒤, 복구가 끝나면 다시 켭니다.
+

@@ -250,6 +250,7 @@ function GenerateForm({ uploads, preferredId }) {
             <option value="">비교하지 않음</option>
             {uploads.filter((u) => String(u.id) !== targetId).map((u) => <option key={u.id} value={u.id}>{label(u)}</option>)}
           </select>
+          <small className="muted">직전 기간이 아닌 주를 고르면 숫자와 그래프만 비교하고(참고용), 문의 급증 판정은 하지 않습니다.</small>
         </label>
       </div>
       <label className="field">

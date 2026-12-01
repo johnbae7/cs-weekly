@@ -8,6 +8,7 @@ import Help from "./pages/Help.jsx";
 import Issues from "./pages/Issues.jsx";
 import Login from "./pages/Login.jsx";
 import OAuthCallback from "./pages/OAuthCallback.jsx";
+import { Forgot, ResetPassword } from "./pages/PasswordReset.jsx";
 import Pending from "./pages/Pending.jsx";
 import ReportDetail from "./pages/ReportDetail.jsx";
 import Signup from "./pages/Signup.jsx";
@@ -33,6 +34,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
+      <Route path="/forgot" element={<Forgot />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/oauth/callback" element={<OAuthCallback />} />
       <Route path="/" element={<Protected><Board /></Protected>} />
       <Route path="/upload" element={<Protected roles={["uploader"]}><UploadCreate /></Protected>} />

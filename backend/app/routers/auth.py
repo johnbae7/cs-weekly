@@ -12,11 +12,14 @@ from app.core.permissions import DbDep, UserDep, check_access
 from app.core.security import create_access_token
 from app.models import User
 from app.schemas.auth import (
+    Accepted,
     LoginRequest,
     LoginResponse,
     MfaChallenge,
     MfaVerifyRequest,
     PasswordChangeRequest,
+    PasswordForgotRequest,
+    PasswordResetRequest,
     Providers,
     SignupRequest,
     SignupResponse,
@@ -109,6 +112,22 @@ def change_password(body: PasswordChangeRequest, user: UserDep, db: DbDep):
     """
     check_access(db, user, "password_change", target=f"user:{user.id}")
     return _login_response(accounts.change_password(db, user, body.current_password, body.new_password))
+
+
+@router.post("/password/forgot", status_code=202, response_model=Accepted, summary="비밀번호 찾기(재설정 메일 요청)")
+def password_forgot(body: PasswordForgotRequest, request: Request, db: DbDep):
+    """계정이 있으면 재설정 링크를 메일로 보낸다. 계정이 있든 없든 응답은 같다(계정 유무를 드러내지 않는다)."""
+    _limit(db, request, "password_forgot", 5, 3600)
+    email = body.email.strip().lower()
+    if rate_limit.allow("password_forgot_email", email, 3, 3600):  # 같은 주소로 메일을 계속 보내지 못하게
+        accounts.start_password_reset(db, email)
+    return Accepted()
+
+
+@router.post("/password/reset", status_code=204, summary="비밀번호 재설정(메일 링크)")
+def password_reset(body: PasswordResetRequest, request: Request, db: DbDep):
+    _limit(db, request, "password_reset", 10, 3600)
+    accounts.finish_password_reset(db, body.ticket, body.new_password)
 
 
 @router.delete("/me", response_model=UserStatusResponse, summary="API-28 본인 탈퇴")

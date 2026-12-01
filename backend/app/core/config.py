@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     mfa_code_minutes: int = 5
     mfa_max_attempts: int = 5
 
+    # 비밀번호 찾기: 메일로 보내는 재설정 링크의 유효 시간(분)
+    password_reset_minutes: int = 30
+    # 작성자에게 처리 결과(게시·반려·생성 실패)를 메일로 알린다
+    notify_requester_enabled: bool = True
+
     # 운영에서는 false로 두어 Swagger(/docs, /redoc, /openapi.json)를 닫는다 (T-27)
     api_docs_enabled: bool = True
 

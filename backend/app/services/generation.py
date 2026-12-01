@@ -89,9 +89,36 @@ def run_generation(report_id: int, request_review: bool = False) -> None:
         except llm_client.LLMUnavailable:
             logger.warning("보고서 생성 실패: report=%s LLM 업체 모두 실패", report_id)
             _fail(db, report_id)
+            _notify_failure(db, report_id)
         except Exception:
             logger.exception("보고서 생성 실패: report=%s", report_id)
             _fail(db, report_id)
+            _notify_failure(db, report_id)
+
+
+def _notify_failure(db: Session, report_id: int) -> None:
+    try:
+        delivery.notify_requester(db, report_id, "failed")
+    except Exception:
+        logger.exception("생성 실패 알림을 보내지 못함: report=%s", report_id)
+        db.rollback()
+
+
+def is_previous_period(db: Session, upload: Upload, compare_upload: Upload) -> bool:
+    """비교 기준이 대상 바로 앞 기간인가(같은 작성자의 업로드 가운데 둘 사이에 다른 기간이 없다)."""
+    if compare_upload.period_end >= upload.period_start:
+        return False
+    between = db.scalar(
+        select(func.count())
+        .select_from(Upload)
+        .where(
+            Upload.uploader_id == upload.uploader_id,
+            Upload.week_key.notin_([upload.week_key, compare_upload.week_key]),
+            Upload.period_end > compare_upload.period_end,
+            Upload.period_end < upload.period_start,
+        )
+    )
+    return between == 0
 
 
 def _generate(db: Session, report_id: int, request_review: bool, notify: bool = True) -> None:
@@ -104,6 +131,11 @@ def _generate(db: Session, report_id: int, request_review: bool, notify: bool = 
 
     # 3) 집계 (숫자는 여기서만 나온다)
     metrics = build_metrics(db, upload, compare_upload)
+    # 급증(R3)은 바로 앞 기간과 비교할 때만 판정한다. 멀리 떨어진 주를 고르면 자연히 늘어난 것까지 급증으로 잡히므로
+    # 그때는 숫자와 그래프만 '참고용 비교'로 보여 주고 판정·이슈 등록에는 쓰지 않는다
+    reference_only = compare_upload is not None and not is_previous_period(db, upload, compare_upload)
+    if metrics["compare"] is not None:
+        metrics["compare"]["reference_only"] = reference_only
     metrics["followups"] = issue_service.followups(db)  # 8절: 지난 이슈 후속 상태(코드가 채운다)
 
     # 4) 입력 가드레일
@@ -152,7 +184,7 @@ def _generate(db: Session, report_id: int, request_review: bool, notify: bool = 
         number_mismatches=len(output.number_mismatches),
         risk_score=output.risk_score,
         defects_by_product=aggregator.defects_by_product(db, upload.id),
-        compare=metrics["compare"],
+        compare=None if reference_only else metrics["compare"],
         injection_found=bool(checked.injection_consult_ids or checked.extra_request_blocked),
     )
     # 보고서 완료 기록과 이슈 등록을 한 트랜잭션으로 한다(완료 기록이 안 되면 이슈도 만들지 않는다)

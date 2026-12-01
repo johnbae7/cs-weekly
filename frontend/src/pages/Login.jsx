@@ -102,6 +102,7 @@ export default function Login() {
         <h1>로그인</h1>
         <p className="muted">{next !== "/" ? "로그인하면 보고서로 이동합니다." : "CS보고서를 열람하려면 로그인하십시오."}</p>
         {params.get("joined") && <p className="alert alert-ok">가입되었습니다. 로그인하십시오.</p>}
+        {params.get("reset") && <p className="alert alert-ok">비밀번호를 바꿨습니다. 새 비밀번호로 로그인하십시오.</p>}
         {params.get("oauth_error") && !error && (
           <p className="alert alert-error" role="alert">Google 계정으로 로그인하지 못했습니다. 다시 시도하거나 이메일로 로그인해 주십시오.</p>
         )}
@@ -119,7 +120,7 @@ export default function Login() {
         </button>
         <GoogleButton next={next} />
         <p className="auth-foot">
-          계정이 없으신가요? <Link to="/signup">회원가입</Link>
+          계정이 없으신가요? <Link to="/signup">회원가입</Link> · <Link to="/forgot">비밀번호를 잊으셨나요?</Link>
         </p>
       </form>
     </AuthShell>
