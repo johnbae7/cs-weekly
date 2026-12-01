@@ -138,3 +138,22 @@ def test_surge_is_judged_only_against_the_previous_period(client, db, world):
     near = create(w47)
     assert near["metrics_json"]["compare"]["reference_only"] is False
     assert "R3" in [r["rule"] for r in near["review_reasons"]]
+
+
+def test_reports_made_before_the_reference_flag_still_open(client, db, world):
+    """예전에 만든 보고서에는 compare.reference_only 값이 없다. 그런 보고서도 상세 화면이 열려야 한다."""
+    import json
+
+    writer = world["uploader"]
+    w47, w48 = _upload(client, writer, "W47"), _upload(client, writer, "W48")
+    rid = client.post("/api/reports", json={"upload_id": w48, "compare_upload_id": w47}, headers=auth(writer)).json()["id"]
+    # 예전 형식으로 되돌린다(값을 뺀다)
+    metrics = db.execute(text("SELECT metrics_json FROM reports WHERE id = :i"), {"i": rid}).scalar_one()
+    del metrics["compare"]["reference_only"]
+    db.execute(
+        text("UPDATE reports SET metrics_json = CAST(:m AS jsonb) WHERE id = :i"), {"m": json.dumps(metrics), "i": rid}
+    )
+    db.commit()
+    res = client.get(f"/api/reports/{rid}", headers=auth(writer))
+    assert res.status_code == 200, res.text
+    assert "참고용 비교" not in res.json()["report_html"] and res.json()["report_html"]
