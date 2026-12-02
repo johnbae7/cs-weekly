@@ -34,6 +34,8 @@ export default function Issues() {
   const [status, setStatus] = useState("");
   const [department, setDepartment] = useState("");
   const [recurrenceOnly, setRecurrenceOnly] = useState(false);
+  // 재발 필터 옆 건수: 지금 받은 목록(상태·부서 조건) 가운데 재발 이슈 수. 필터를 켜면 목록 전체가 재발이라 같은 값이다
+  const recurCount = issues ? issues.filter((i) => i.recurrence_of).length : 0;
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -97,10 +99,15 @@ export default function Issues() {
               </select>
             </label>
           )}
-          <label className="check compact">
-            <input type="checkbox" checked={recurrenceOnly} onChange={(e) => setRecurrenceOnly(e.target.checked)} />
-            <span title="예전에 해결한 이슈와 같은 상품·문의 유형이 다시 판정된 이슈만 봅니다. 지난 조치가 충분했는지 확인할 때 씁니다">재발 이슈만 보기</span>
-          </label>
+          {/* 지금 상태·부서 조건에서 재발 이슈가 몇 건인지 보여 준다. 0건이면 숨긴다(켜 둔 상태면 끌 수 있게 남긴다) */}
+          {issues && (recurCount > 0 || recurrenceOnly) && (
+            <label className="check compact">
+              <input type="checkbox" checked={recurrenceOnly} onChange={(e) => setRecurrenceOnly(e.target.checked)} />
+              <span title="예전에 해결한 이슈와 같은 상품·문의 유형이 다시 판정된 이슈만 봅니다. 지난 조치가 충분했는지 확인할 때 씁니다">
+                재발 이슈만 보기 ({recurCount})
+              </span>
+            </label>
+          )}
         </div>
       </div>
 
@@ -163,7 +170,11 @@ function IssueCard({ issue, role, accounts, onChanged }) {
         <div>
           <span className={`badge ${TONE[issue.status]}`}>{ISSUE_STATUS[issue.status]}</span>
           <span className="chip">{issue.rule}</span>
-          {issue.recurrence_of && <span className="chip recur">재발</span>}
+          {issue.recurrence_of && (
+            <span className="chip recur" title="예전에 해결한 이슈와 같은 상품·문의 유형이 더 뒤 기간에 다시 판정되었습니다. 아래에 이전 이슈와 조치 결과가 있습니다">
+              재발
+            </span>
+          )}
           <h2>{issue.title}</h2>
           <p className="muted small">
             조치 담당 {RECIPIENT_GROUPS[issue.department]} · <Link to={`/reports/${issue.report_id}`}>판정된 보고서</Link>

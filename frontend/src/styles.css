@@ -394,7 +394,8 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .issue-list { display: grid; gap: 14px; }
 .issue-head h2 { margin: 8px 0 4px; font-size: 1.05rem; }
 .issue-head .badge, .issue-head .chip { margin-right: 6px; vertical-align: middle; }
-.chip.recur { color: var(--danger); background: var(--danger-soft); }
+/* 재발: 빨강은 상태(조치 필요)에만 쓴다. 아래 노란 안내 상자와 같은 색으로 묶고, R2·R3 칩과는 테두리로 구분(2026-12-02) */
+.chip.recur { color: var(--warn); background: var(--warn-soft); box-shadow: inset 0 0 0 1px rgba(138, 90, 0, 0.35); }
 .issue .field { margin-top: 12px; margin-bottom: 8px; }
 .issue .actions { margin-top: 8px; }
 .issue-review { margin-top: 14px; padding-top: 6px; border-top: 1px dashed var(--line-strong); }
