@@ -91,10 +91,10 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 
 | 변수 | 기본값 | 설명 | 상태 |
 |---|---|---|---|
-| `DATABASE_URL` | (없음) | 앱 계정(`cs_app`, SELECT·INSERT·UPDATE만) 연결 문자열. 서버 실행에 쓴다. 연결 시간 제한 3초 | 확정 |
+| `DATABASE_URL` | (없음) | 앱 계정(`cs_app`) 연결 문자열. 권한은 업무 테이블 SELECT·INSERT·UPDATE, `issue_history`는 SELECT·INSERT만, `security_events`는 INSERT만(`scripts/db_roles.sql`). 서버 실행에 쓴다. 연결 시간 제한 3초 | 확정 |
 | `MIGRATION_DATABASE_URL` | (없음) | 소유자 계정 연결 문자열. 마이그레이션·시드·비상 복구에만 쓴다. 비면 `DATABASE_URL` | 제안 |
 | `TEST_DATABASE_URL` `TEST_MIGRATION_DATABASE_URL` | (없음) | pytest 전용 DB의 앱 계정·소유자 계정. 비면 DB가 필요한 시험을 건너뛴다 | 제안 |
-| `JWT_SECRET` | (없음) | 토큰 서명 키. 비어 있거나 `changeme`이면 시작하지 않는다 | 확정 |
+| `JWT_SECRET` | (없음) | 토큰 서명 키. 로그인 유지 쿠키(`cs_session`) 서명에도 쓴다. 바꾸면 접근 토큰과 쿠키가 모두 무효가 된다. 비어 있거나 `changeme`이면 시작하지 않는다. 쿠키용 키를 따로 둘지(`SESSION_SECRET`)는 협의(13장) | 확정 |
 | `JWT_EXPIRE_MINUTES` | 480 | 토큰 유효 시간 | 잠정(협의 5) |
 | `PASSWORD_MIN_LENGTH` | 10 | 비밀번호 최소 길이. 나머지 규칙은 `core/password_policy.py` | 잠정(협의 16) |
 | `LOGIN_MAX_FAILURES` `LOGIN_LOCK_MINUTES` | 5, 15 | 연속 실패 시 계정 잠금 횟수·시간. 0이면 잠그지 않는다 | 잠정(협의 35) |
@@ -260,7 +260,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | `PENDING_APPROVAL` | 1트랙. 게시 전, 팀장 검토 대기(아무에게도 보이지 않고 메일도 나가지 않음). 문장 절 수정 가능 | `APPROVED`, `REJECTED` | 팀장 검토 대기 |
 | `APPROVED` | 팀장 승인. 수정 불가. 게시·메일 시작 | `DELIVERED`, `DELIVERY_FAILED` | 게시 처리 중 |
 | `AUTO_APPROVED` | 2트랙. 승인 없이 게시하는 상태. 수정 불가 | `DELIVERED`, `DELIVERY_FAILED` | 게시 처리 중 |
-| `REJECTED` | 반려(사유 필수) | 끝(작성자가 새로 생성) | 반려 |
+| `REJECTED` | 반려(사유 필수) | 끝. 작성자가 같은 주로 다시 작성하면 새 보고서가 만들어진다(늘 1트랙, REQ-P07·API-04 `resubmit_of`). 원래 보고서는 반려로 남는다 | 반려 |
 | `DELIVERED` | 게시 완료, 메일 발송 완료 | 끝 | 1트랙 '승인 후 게시', 2트랙 '자동 게시' |
 | `DELIVERY_FAILED` | 게시는 유지, 메일 일부 실패 | 재전달 후 `DELIVERED` | '승인 후 게시' 또는 '자동 게시'(메일 일부 실패) |
 
@@ -560,7 +560,7 @@ cd backend
 uv venv --python 3.11 .venv && source .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 cp ../.env.example ../.env        # 값 채우기(DB 계정 2개, JWT_SECRET, SEED_PASSWORD 등)
-alembic upgrade head              # 소유자 계정(MIGRATION_DATABASE_URL)으로 적용, 0001~0006
+alembic upgrade head              # 소유자 계정(MIGRATION_DATABASE_URL)으로 적용, 0001~0007
 psql "<소유자 연결 문자열>" -v ON_ERROR_STOP=1 -f scripts/db_roles.sql   # 앱 계정(cs_app) 권한
 python -m scripts.seed            # 시험 계정 6개 + 수신자 3개
 python -m scripts.load_samples    # 가상 상담 데이터(오늘 이전 주까지)
@@ -654,7 +654,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 미정 | 상담 원본(개인정보) 보관 기간과 정리 | 정리 기능 없음. 보관 기간을 정한 뒤 소유자 계정으로 도는 정리 스크립트를 만든다 |
 | 미정 | 승인 전 계정의 로그아웃 허용(T-03) | 허용. 보안 담당 확인 대기 |
 | 미정 | 로그인 유지 쿠키의 미사용 시간 제한 | 없음. 정하면 설정값 `SESSION_IDLE_MINUTES`(0이면 끔)로 둔다(이름만 정함, 구현 안 함) |
-| 협의(보안) | T-08 '토큰은 메모리에만' 변경 | 접근 토큰은 메모리에만 두고, 새로고침용 HttpOnly 세션 쿠키를 더했다(4.6). 보안 담당 확인 필요 |
+| 협의(보안) | T-08 '토큰은 메모리에만' 변경 | 접근 토큰은 메모리에만 두고, 새로고침용 HttpOnly 세션 쿠키를 더했다(4.6). 쿠키 서명 키는 지금 `JWT_SECRET`과 같다(바꾸면 접근 토큰과 쿠키가 함께 무효). 쿠키용 키를 따로 둘지(`SESSION_SECRET`)도 함께 정한다. 보안 담당 확인 필요 |
 | 협의(인프라) | 같은 도메인 배포 조건 | 화면과 `/api`를 같은 출처로 배포해야 로그인 유지 쿠키(SameSite=Strict·Path)와 Origin 검사가 동작한다. `APP_BASE_URL`은 화면 주소와 같게. 다른 도메인으로 나누면 이 방식은 쓸 수 없다 |
 
 ## 14. 범위 제외
