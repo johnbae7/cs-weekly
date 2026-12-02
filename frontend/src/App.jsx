@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
-import { api, loginPath } from "./api/client.js";
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
+import { api, loginPath, startPath } from "./api/client.js";
 import Layout from "./components/Layout.jsx";
 import { useIsMobile } from "./hooks/useIsMobile.js";
 import AdminUsers from "./pages/AdminUsers.jsx";
@@ -54,14 +54,21 @@ function ViewRoute({ list }) {
 // 새로고침하면 메모리의 로그인 정보가 사라진다. 로그인 때 서버가 심은 HttpOnly 세션 쿠키로 한 번 되살린다.
 // 쿠키는 화면 스크립트가 읽을 수 없고, 접근 토큰은 계속 메모리에만 둔다. 되살리는 동안은 화면을 그리지 않는다.
 function useRestoreSession() {
+  const navigate = useNavigate();
   const [ready, setReady] = useState(() => Boolean(useAuthStore.getState().token));
   useEffect(() => {
     if (ready) return;
     api("/auth/session", { method: "POST", redirectOn401: false })
-      .then((data) => useAuthStore.getState().login(data))
+      .then((data) => {
+        useAuthStore.getState().login(data);
+        // 설치한 앱(PWA)은 '/'에서 시작한다. 로그인 직후와 같은 첫 화면 규칙을 적용한다(휴대폰 수신자 → /view)
+        const reload = performance.getEntriesByType?.("navigation")[0]?.type === "reload";
+        const to = startPath(window.location.pathname, data.user?.role, reload);
+        if (to !== window.location.pathname) navigate(to, { replace: true });
+      })
       .catch(() => {}) // 쿠키가 없거나 만료·로그아웃됨: 로그인 화면으로 간다
       .finally(() => setReady(true));
-  }, [ready]);
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
   return ready;
 }
 

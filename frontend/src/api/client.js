@@ -30,6 +30,12 @@ export function landingPath(next, role) {
   return next === "/" && role === "recipient" && isMobileViewport() ? "/view" : next;
 }
 
+// 앱을 열 때(설치한 앱의 시작 주소 '/'나 주소창에서 '/'로 들어와 로그인이 되살아났을 때)의 첫 화면.
+// 로그인 직후와 같은 규칙을 쓴다: 휴대폰의 수신자는 열람 목록(/view). 새로고침이나 다른 주소로 들어온 경우는 그대로 둔다
+export function startPath(pathname, role, isReload = false) {
+  return pathname === "/" && !isReload ? landingPath("/", role) : pathname;
+}
+
 export function loginPath(next) {
   const target = safeNext(next);
   return target === "/" ? "/login" : `/login?next=${encodeURIComponent(target)}`;

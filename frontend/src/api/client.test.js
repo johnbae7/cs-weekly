@@ -2,7 +2,7 @@
 // 실행: cd frontend && npm test (Node 내장 시험 도구, 추가 패키지 없음)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { landingPath, loginPath, safeNext } from "./client.js";
+import { landingPath, loginPath, safeNext, startPath } from "./client.js";
 
 const UNSAFE = [
   null,
@@ -46,4 +46,21 @@ test("앱 안의 경로는 그대로 둔다", () => {
 test("첫 화면: 휴대폰 폭이 아니면(시험 환경) 수신자도 게시판", () => {
   assert.equal(landingPath("/", "recipient"), "/");
   assert.equal(landingPath("/view/48", "recipient"), "/view/48");
+});
+
+test("앱을 열 때의 첫 화면: 휴대폰 수신자만 /view, 새로고침·다른 주소는 그대로", () => {
+  const phone = (matches) => ({ matchMedia: () => ({ matches }) });
+  globalThis.window = phone(true); // 휴대폰 폭
+  try {
+    assert.equal(startPath("/", "recipient"), "/view");
+    assert.equal(startPath("/", "recipient", true), "/"); // 게시판에서 새로고침하면 게시판 그대로
+    assert.equal(startPath("/", "reviewer"), "/");
+    assert.equal(startPath("/", "uploader"), "/");
+    assert.equal(startPath("/issues", "recipient"), "/issues");
+    assert.equal(startPath("/view/48", "recipient"), "/view/48");
+    globalThis.window = phone(false); // PC 폭
+    assert.equal(startPath("/", "recipient"), "/");
+  } finally {
+    delete globalThis.window;
+  }
 });
