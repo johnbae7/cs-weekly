@@ -333,6 +333,10 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .steps li:first-child { border-top: 0; }
 .steps p { margin: 4px 0 0; color: var(--ink-2); }
 .steps .flow-no { margin-top: 2px; }
+/* 사용 방법 탭: 탭 아래 안내, 사용 순서와 질문 사이 간격 */
+.help-tabs { margin-bottom: 8px; }
+.help-tabs + .muted { margin: 0 0 16px; }
+.steps + .section-head { margin-top: 28px; }
 .faq details { padding: 0 20px; border-top: 1px solid var(--line); }
 .faq details:first-child { border-top: 0; }
 .faq summary { padding: 14px 0; font-weight: 600; cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
