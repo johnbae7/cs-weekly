@@ -581,3 +581,4 @@ details.fold.guide[open] > summary { margin-bottom: 10px; }
 .issue.folded .issue-head p { display: none; }
 .issue.folded .issue-title { display: inline-flex; vertical-align: middle; }
 .issue.folded .issue-head h2 { margin: 0; font-size: 0.98rem; }
+.more-row { padding: 10px 16px; text-align: center; border-top: 1px solid var(--line); }

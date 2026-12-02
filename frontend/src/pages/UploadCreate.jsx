@@ -20,6 +20,8 @@ export default function UploadCreate() {
   const [result, setResult] = useState(null); // 성공한 업로드
   const [failure, setFailure] = useState(null); // {message, errors, truncated}
   const [uploads, setUploads] = useState(null);
+  const [showOlder, setShowOlder] = useState(false); // 같은 주의 이전 업로드도 목록에 보일지
+  const [listLimit, setListLimit] = useState(8); // 올린 파일은 최근 8개만 먼저 보여 준다
   const [params] = useSearchParams();
   const resubmitId = params.get("resubmit");
   const [resubmit, setResubmit] = useState(null); // 다시 작성할 반려 보고서
@@ -76,6 +78,9 @@ export default function UploadCreate() {
     setBusy(false);
   };
 
+  const { latest, older } = splitByWeek(uploads ?? []);
+  const olderIds = new Set(older.map((u) => u.id));
+  const listed = showOlder ? uploads ?? [] : latest;
   return (
     <section>
       <div className="page-head">
@@ -181,7 +186,12 @@ export default function UploadCreate() {
 
       <div className="section">
         <div className="section-head">
-          <h2>올린 파일<span className="count">{uploads?.length ?? 0}</span></h2>
+          <h2>올린 파일<span className="count">{latest.length}</span></h2>
+          {older.length > 0 && (
+            <button type="button" className="link small" onClick={() => setShowOlder((v) => !v)} aria-expanded={showOlder}>
+              {showOlder ? "이전 업로드 숨기기" : `이전 업로드 ${older.length}개 보기`}
+            </button>
+          )}
         </div>
         {!uploads ? (
           <p className="muted">불러오는 중…</p>
@@ -194,9 +204,13 @@ export default function UploadCreate() {
                 <tr><th>주차</th><th>기간</th><th>파일</th><th className="num">행 수</th><th>올린 날</th></tr>
               </thead>
               <tbody>
-                {uploads.map((u) => (
-                  <tr key={u.id}>
-                    <td><strong>{u.week_key}</strong>{u.overlap_warning && <span className="badge warn" style={{ marginLeft: 8 }}>기간 겹침</span>}</td>
+                {listed.slice(0, listLimit).map((u) => (
+                  <tr key={u.id} className={olderIds.has(u.id) ? "sub-row" : ""}>
+                    <td>
+                      <strong>{u.week_key}</strong>
+                      {olderIds.has(u.id) && <span className="tag">이전 업로드</span>}
+                      {u.overlap_warning && !olderIds.has(u.id) && <span className="badge warn" style={{ marginLeft: 8 }}>기간 겹침</span>}
+                    </td>
                     <td data-label="기간">{period(u)}</td>
                     <td data-label="파일">{u.file_name}</td>
                     <td data-label="행 수" className="num">{u.row_count.toLocaleString()}</td>
@@ -205,6 +219,13 @@ export default function UploadCreate() {
                 ))}
               </tbody>
             </table>
+            {listed.length > listLimit && (
+              <div className="more-row">
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setListLimit((n) => n + 16)}>
+                  더 보기 ({listed.length - listLimit}개 남음)
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -250,6 +271,16 @@ function byMonth(uploads) {
   return [...groups.entries()].map(([key, items]) => ({ label: monthLabel(key), items }));
 }
 
+// 같은 주(week_key)를 여러 번 올렸으면 가장 나중 것(번호가 큰 것)과 이전 것으로 나눈다
+function splitByWeek(uploads) {
+  const newest = new Map();
+  uploads.forEach((u) => {
+    if (!newest.has(u.week_key) || newest.get(u.week_key).id < u.id) newest.set(u.week_key, u);
+  });
+  const latest = uploads.filter((u) => newest.get(u.week_key) === u);
+  return { latest, older: uploads.filter((u) => newest.get(u.week_key) !== u) };
+}
+
 // 직전 기간: 대상보다 먼저 끝난 업로드 중 가장 최근 것
 function previousOf(target, uploads) {
   return uploads
@@ -259,6 +290,7 @@ function previousOf(target, uploads) {
 
 function GenerateForm({ uploads, preferredId, resubmit }) {
   const navigate = useNavigate();
+  const [allFiles, setAllFiles] = useState(false); // 같은 주의 이전 업로드도 고를지
   const [targetId, setTargetId] = useState("");
   const [compareId, setCompareId] = useState("");
   const [extra, setExtra] = useState("");
@@ -307,7 +339,7 @@ function GenerateForm({ uploads, preferredId, resubmit }) {
       setCompareId(resubmit.compare_upload_id ? String(resubmit.compare_upload_id) : "");
       return;
     }
-    const previous = previousOf(target, uploads);
+    const previous = previousOf(target, splitByWeek(uploads).latest); // 직전 주도 가장 나중 파일로
     setCompareId(previous ? String(previous.id) : "");
   }, [targetId, resubmit]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -335,6 +367,12 @@ function GenerateForm({ uploads, preferredId, resubmit }) {
     }
   };
 
+  // 같은 주에 여러 번 올렸으면 가장 나중 파일만 고르게 한다(화면 정리일 뿐, 서버는 이전 파일도 받는다).
+  // 지금 고른 것, 다시 작성의 원래 파일, 방금 올린 파일은 이전 업로드여도 남긴다
+  const keep = new Set([Number(targetId), Number(compareId), resubmit?.upload_id, preferredId].filter(Boolean));
+  const { latest, older } = splitByWeek(uploads);
+  const choices = allFiles ? uploads : [...latest, ...older.filter((u) => keep.has(u.id))];
+  const hiddenCount = older.filter((u) => !keep.has(u.id)).length;
   const label = (u) => {
     const report = reportOf[u.id];
     const mark = report
@@ -356,15 +394,25 @@ function GenerateForm({ uploads, preferredId, resubmit }) {
           <span>대상 기간</span>
           <select value={targetId} onChange={(e) => setTargetId(e.target.value)} required>
             <option value="">대상 기간을 고르십시오</option>
-            {options(uploads)}
+            {options(choices)}
           </select>
-          <small className="muted">이미 보고서가 있는 주에는 보고서 번호와 상태가 붙습니다.</small>
+          <small className="muted">
+            이미 보고서가 있는 주에는 상태가 붙습니다. 같은 주는 가장 나중에 올린 파일만 보입니다.
+            {hiddenCount > 0 && (
+              <>
+                {" "}
+                <button type="button" className="link" onClick={() => setAllFiles((v) => !v)}>
+                  {allFiles ? "이전 업로드 숨기기" : `이전 업로드 ${hiddenCount}개 보기`}
+                </button>
+              </>
+            )}
+          </small>
         </label>
         <label className="field">
           <span>비교 기준 <em>(기본: 직전 기간)</em></span>
           <select value={compareId} onChange={(e) => setCompareId(e.target.value)} disabled={!target}>
             <option value="">{target ? "비교하지 않음" : "대상 기간을 먼저 고르십시오"}</option>
-            {options(uploads.filter((u) => String(u.id) !== targetId))}
+            {options(choices.filter((u) => String(u.id) !== targetId))}
           </select>
           <small className="muted">직전 기간이 아닌 주를 고르면 숫자와 그래프만 비교하고(참고용), 문의 급증 판정은 하지 않습니다.</small>
         </label>
