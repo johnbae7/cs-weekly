@@ -335,12 +335,14 @@ def test_list_and_detail_are_scoped(client, db, uploader, llm):
     listing = client.get("/api/reports", headers=auth(uploader)).json()
     assert (listing["risk_max"], listing["risk_threshold"]) == (100, 80)
     items = listing["items"]
+    assert items[0].pop("created_at")  # 만든 시각(게시판의 'N차 · 만든 시각')
     assert items == [{
         "id": 1, "week_key": "2026-W48", "upload_id": 1, "period_start": "2026-11-23", "period_end": "2026-11-23",
         "status": "PENDING_APPROVAL",
         "track": "REVIEW", "review_required": True, "risk_score": 0.0, "published_at": None, "is_read": False,
         "rejected_reason": None, "review_rules": ["R4"], "resubmit_of": None, "resubmitted_as": None,
-        "retried_as": None,
+        "retried_as": None, "version": 1, "week_versions": 1,
+        "resubmit_of_ref": None, "resubmitted_as_ref": None, "retried_as_ref": None,
     }]
     assert client.get("/api/reports", headers=auth(other)).json()["items"] == []
     assert len(client.get("/api/reports", headers=auth(reviewer)).json()["items"]) == 1

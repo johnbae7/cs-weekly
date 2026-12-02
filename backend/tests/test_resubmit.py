@@ -128,3 +128,20 @@ def test_same_week_new_file_is_allowed(client, db, world):
     res = client.post("/api/reports", json={"upload_id": fixed["id"], "resubmit_of": 1}, headers=auth(world["uploader"]))
     assert res.status_code == 202
     assert _upload_id(db, res.json()["id"]) == fixed["id"]
+
+
+def test_board_shows_version_within_week_instead_of_numbers(client, db, world):
+    """게시판 차수(2026-12-02): 같은 주 안에서 만든 순서와 연결된 보고서의 차수·기간을 준다. 보는 사람이 볼 수 있는 것만 센다."""
+    _make(client, world)  # 1차
+    _reject(client, world)
+    assert _resubmit(client, db, world["uploader"]).status_code == 202  # 2차(1차를 다시 작성)
+    other = make_user(db, "up2@example.com", "uploader")
+    _make(client, {**world, "uploader": other})  # 같은 주, 다른 작성자 → 팀장에게는 3차
+
+    lead = {i["id"]: i for i in client.get("/api/reports", headers=auth(world["reviewer"])).json()["items"]}
+    assert [(lead[i]["version"], lead[i]["week_versions"]) for i in (1, 2, 3)] == [(1, 3), (2, 3), (3, 3)]
+    assert lead[1]["created_at"] and lead[1]["resubmitted_as_ref"]["version"] == 2
+    assert (lead[2]["resubmit_of_ref"]["version"], lead[2]["resubmit_of_ref"]["week_key"]) == (1, lead[1]["week_key"])
+
+    mine = client.get("/api/reports", headers=auth(other)).json()["items"]
+    assert [(i["version"], i["week_versions"]) for i in mine] == [(1, 1)]  # 다른 작성자의 보고서는 세지 않는다

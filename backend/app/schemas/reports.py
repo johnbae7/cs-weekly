@@ -43,6 +43,17 @@ class ReportAccepted(BaseModel):
     status: str
 
 
+class ReportRef(BaseModel):
+    """게시판에서 연결된 보고서를 #번호 대신 '같은 주 2차' 또는 '기간 + 차수'로 보여 주기 위한 정보."""
+
+    id: int
+    version: int  # 같은 주 안에서 몇 번째로 만든 보고서인지(보는 사람이 볼 수 있는 것만 센다)
+    week_versions: int
+    week_key: str
+    period_start: date
+    period_end: date
+
+
 class ReportListItem(BaseModel):
     id: int
     week_key: str  # 보고서 주(YYYY-Www)
@@ -60,6 +71,12 @@ class ReportListItem(BaseModel):
     resubmit_of: int | None = None  # 반려 뒤 다시 작성한 보고서면 원래 보고서 번호
     resubmitted_as: int | None = None  # 반려된 보고서를 다시 작성했으면 새 보고서 번호
     retried_as: int | None = None  # 생성 실패 보고서를 다시 생성했으면 새 보고서 번호(작성자 본인·검토자만)
+    created_at: datetime | None = None  # 만든 시각(게시판의 'N차 · 12/2 14:08 만듦')
+    version: int = 1  # 같은 주 안에서 몇 번째 보고서인지(차수, 2026-12-02)
+    week_versions: int = 1  # 같은 주의 보고서 수(보는 사람 범위)
+    resubmit_of_ref: ReportRef | None = None
+    resubmitted_as_ref: ReportRef | None = None
+    retried_as_ref: ReportRef | None = None
 
 
 class ReportList(BaseModel):
