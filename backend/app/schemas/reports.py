@@ -44,6 +44,8 @@ class ReportListItem(BaseModel):
     is_read: bool
     rejected_reason: str | None
     review_rules: list[str] = Field(default_factory=list)  # 판정 사유 규칙 이름(R1~R4, RISK, CHECK, POLICY). 화면 표시용
+    resubmit_of: int | None = None  # 반려 뒤 다시 작성한 보고서면 원래 보고서 번호
+    resubmitted_as: int | None = None  # 반려된 보고서를 다시 작성했으면 새 보고서 번호
 
 
 class ReportList(BaseModel):

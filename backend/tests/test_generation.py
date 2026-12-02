@@ -338,7 +338,7 @@ def test_list_and_detail_are_scoped(client, db, uploader, llm):
     assert items == [{
         "id": 1, "period_start": "2026-11-23", "period_end": "2026-11-23", "status": "PENDING_APPROVAL",
         "track": "REVIEW", "review_required": True, "risk_score": 0.0, "published_at": None, "is_read": False,
-        "rejected_reason": None, "review_rules": ["R4"],
+        "rejected_reason": None, "review_rules": ["R4"], "resubmit_of": None, "resubmitted_as": None,
     }]
     assert client.get("/api/reports", headers=auth(other)).json()["items"] == []
     assert len(client.get("/api/reports", headers=auth(reviewer)).json()["items"]) == 1

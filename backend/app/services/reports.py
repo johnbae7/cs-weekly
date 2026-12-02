@@ -30,6 +30,20 @@ def can_view(user: User, report: Report) -> bool:
     return report.published_at is not None and user.recipient_group in GROUPS_BY_TRACK.get(report.track or "", ())
 
 
+RESUBMIT_PREFIX = "반려된 보고서 #"
+
+
+def resubmit_of(report: Report) -> int | None:
+    """반려 뒤 다시 작성한 보고서면 원래 보고서 번호. 판정 사유 R4 문장에 적어 둔 번호를 읽는다(DB 열 없음)."""
+    for reason in report.review_reasons or []:
+        if isinstance(reason, dict) and reason.get("rule") == "R4":
+            detail = reason.get("detail", "")
+            if detail.startswith(RESUBMIT_PREFIX):
+                number = detail[len(RESUBMIT_PREFIX):].split("을", 1)[0]
+                return int(number) if number.isdigit() else None
+    return None
+
+
 def list_reports(
     db: Session, user: User, *, status: str | None, track: str | None, review_required: bool | None, sort: str
 ) -> list[dict]:
@@ -53,14 +67,23 @@ def list_reports(
         query = query.order_by(Upload.period_start.desc(), Report.id.desc())
     else:
         query = query.order_by(Report.created_at.desc(), Report.id.desc())
+    rows = db.execute(query).all()
+    # 다시 작성 연결: 새 보고서에는 원래 번호, 반려된 원래 보고서에는 다시 작성한 보고서 번호(가장 최근 것)
+    origin = {r.id: resubmit_of(r) for r, *_ in rows}
+    resubmitted_as: dict[int, int] = {}
+    for new_id, old_id in sorted(origin.items()):
+        if old_id:
+            resubmitted_as[old_id] = new_id
     return [
         {
             "id": r.id, "period_start": start, "period_end": end, "status": r.status, "track": r.track,
             "review_required": r.track == "REVIEW", "risk_score": r.risk_score, "published_at": r.published_at,
             "is_read": bool(is_read), "rejected_reason": r.rejected_reason,
             "review_rules": list(dict.fromkeys(x["rule"] for x in (r.review_reasons or []) if isinstance(x, dict))),
+            "resubmit_of": origin[r.id],
+            "resubmitted_as": resubmitted_as.get(r.id),
         }
-        for r, start, end, is_read in db.execute(query).all()
+        for r, start, end, is_read in rows
     ]
 
 

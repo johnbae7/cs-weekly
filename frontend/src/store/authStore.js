@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 // 토큰·역할·그룹·계정 상태만 메모리에 둔다(브라우저 저장소에 넣지 않음).
-// 상담 내용·보고서 본문은 저장하지 않는다. 새로고침하면 다시 로그인한다.
+// 상담 내용·보고서 본문은 저장하지 않는다. 새로고침하면 App.jsx가 HttpOnly 세션 쿠키로 로그인을 되살린다.
 const empty = { token: null, userId: null, name: null, role: null, group: null, status: null, hasPassword: true };
 
 export const useAuthStore = create((set) => ({

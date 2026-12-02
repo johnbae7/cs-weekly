@@ -1,15 +1,16 @@
 """인증·본인 계정: API-17 가입, API-01 로그인, API-28 탈퇴, Google 로그인 (S1-1, S1-3, S1-5)."""
 
+import time
 from urllib.parse import quote
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import RedirectResponse
 
 from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.permissions import DbDep, UserDep, check_access
-from app.core.security import create_access_token
+from app.core.security import SESSION, create_access_token, read_session_token
 from app.models import User
 from app.schemas.auth import (
     Accepted,
@@ -40,11 +41,34 @@ def _limit(db, request: Request, scope: str, limit: int, window: int) -> None:
         raise rate_limit.too_many()
 
 
-def _login_response(user: User) -> LoginResponse:
-    return LoginResponse(
-        access_token=create_access_token(user.id, version=user.token_version),
-        user=UserBrief.model_validate(user),
-        has_password=bool(user.password_hash),
+SESSION_COOKIE = "cs_session"
+
+
+def _session_cookie_args() -> dict:
+    """새로고침용 세션 쿠키. 화면 스크립트가 읽을 수 없고(HttpOnly), 다른 사이트에서 보낸 요청에는 실리지 않으며
+    (SameSite=Strict), 세션 되살리기 주소로만 보낸다. 접근 토큰은 여전히 화면 메모리에만 둔다(T-08)."""
+    return {
+        "httponly": True,
+        "samesite": "strict",
+        "secure": get_settings().app_base_url.startswith("https://"),
+        "path": f"{get_settings().api_prefix}/auth/session",
+    }
+
+
+def _login_response(user: User, response: Response | None = None, expires_at: int | None = None) -> LoginResponse:
+    """로그인 응답. response를 주면 새로고침용 세션 쿠키도 같은 만료로 심는다."""
+    token = create_access_token(user.id, version=user.token_version, expires_at=expires_at)
+    if response is not None:
+        exp = expires_at or int(time.time()) + get_settings().jwt_expire_minutes * 60
+        session = create_access_token(user.id, version=user.token_version, expires_at=exp, typ=SESSION)
+        response.set_cookie(SESSION_COOKIE, session, max_age=max(1, exp - int(time.time())), **_session_cookie_args())
+    return LoginResponse(access_token=token, user=UserBrief.model_validate(user), has_password=bool(user.password_hash))
+
+
+def _clear_session(response: Response) -> None:
+    args = _session_cookie_args()
+    response.delete_cookie(
+        SESSION_COOKIE, path=args["path"], secure=args["secure"], httponly=True, samesite=args["samesite"]
     )
 
 
@@ -64,7 +88,7 @@ def signup(body: SignupRequest, request: Request, db: DbDep):
 
 
 @router.post("/login", response_model=LoginResponse | MfaChallenge, summary="API-01 로그인")
-def login(body: LoginRequest, request: Request, db: DbDep):
+def login(body: LoginRequest, request: Request, response: Response, db: DbDep):
     """열람 승인 전 계정도 로그인된다. 실패 응답은 사유와 상관없이 하나다.
 
     검토자는 비밀번호가 맞아도 토큰을 바로 받지 않는다. 메일로 받은 코드를 /auth/login/verify에 내야 한다(T-07).
@@ -75,11 +99,11 @@ def login(body: LoginRequest, request: Request, db: DbDep):
         challenge = mfa.start(user)
         security_log.record(db, "mfa_challenge", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}")
         return MfaChallenge(**challenge)
-    return _login_response(user)
+    return _login_response(user, response)
 
 
 @router.post("/login/verify", response_model=LoginResponse, summary="검토자 2단계 인증 코드 확인")
-def login_verify(body: MfaVerifyRequest, request: Request, db: DbDep):
+def login_verify(body: MfaVerifyRequest, request: Request, response: Response, db: DbDep):
     _limit(db, request, "login", get_settings().rate_limit_login_per_minute, 60)
     try:
         user_id = mfa.verify(body.ticket, body.code)
@@ -91,27 +115,47 @@ def login_verify(body: MfaVerifyRequest, request: Request, db: DbDep):
         security_log.record(db, "mfa_verify", security_log.BLOCKED, user_id=user_id, reason="account_blocked")
         raise mfa.FAILED
     security_log.record(db, "mfa_verify", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}")
-    return _login_response(user)
+    return _login_response(user, response)
+
+
+@router.post("/session", response_model=LoginResponse, summary="새로고침 뒤 로그인 되살리기(세션 쿠키)")
+def restore_session(request: Request, response: Response, db: DbDep):
+    """새로고침하면 화면 메모리의 접근 토큰이 사라진다. 로그인 때 심은 HttpOnly 쿠키로 새 접근 토큰을 준다.
+
+    처음 로그인의 만료 시각을 넘기지 않는다(쿠키를 새로 심지 않음). 로그아웃·비밀번호 변경·중지·삭제로
+    토큰 버전이 오르면 쿠키도 더는 쓸 수 없다. 쿠키가 없거나 맞지 않으면 401(화면은 로그인 화면으로).
+    """
+    cookie = request.cookies.get(SESSION_COOKIE)
+    claims = read_session_token(cookie)
+    user = db.get(User, claims[0]) if claims else None
+    if user is None or user.status in ("SUSPENDED", "DELETED") or claims[1] != user.token_version:
+        if cookie:  # 쿠키가 있었는데 맞지 않는 것만 남긴다(처음 들어온 사람은 쿠키가 없다)
+            security_log.record(db, "session_restore", security_log.BLOCKED, reason="invalid_session")
+            _clear_session(response)
+        raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.")
+    return _login_response(user, expires_at=claims[2])
 
 
 @router.post("/logout", status_code=204, summary="로그아웃(발급된 토큰 무효화)")
-def logout(user: UserDep, db: DbDep):
+def logout(user: UserDep, db: DbDep, response: Response):
     """이 계정으로 발급된 토큰을 모두 무효로 만든다. 다른 기기에서도 다시 로그인해야 한다(T-04).
 
     열람 승인 전·거절·비활성 계정도 부를 수 있다(본인 토큰을 버리는 동작뿐이라 탈퇴와 같은 예외로 둔다).
     """
     check_access(db, user, "logout", target=f"user:{user.id}", allow_unapproved=True)
     accounts.revoke_tokens(db, user, "logout")
+    _clear_session(response)
 
 
 @router.post("/password", response_model=LoginResponse, summary="본인 비밀번호 변경")
-def change_password(body: PasswordChangeRequest, user: UserDep, db: DbDep):
+def change_password(body: PasswordChangeRequest, user: UserDep, db: DbDep, response: Response):
     """현재 비밀번호를 확인하고 바꾼다. 이전 토큰은 모두 무효가 되고, 응답으로 새 토큰을 준다.
 
     열람 승인된 계정만 쓸 수 있다. 승인 전·거절·비활성 계정이 부를 수 있는 보호 API는 탈퇴와 로그아웃뿐이다(T-03).
     """
     check_access(db, user, "password_change", target=f"user:{user.id}")
-    return _login_response(accounts.change_password(db, user, body.current_password, body.new_password))
+    # 토큰 버전이 올라 이전 세션 쿠키는 쓸 수 없게 되므로 새 쿠키를 심는다
+    return _login_response(accounts.change_password(db, user, body.current_password, body.new_password), response)
 
 
 @router.post("/password/forgot", status_code=202, response_model=Accepted, summary="비밀번호 찾기(재설정 메일 요청)")
@@ -193,10 +237,10 @@ def google_callback(request: Request, db: DbDep, code: str | None = None, state:
 
 
 @router.post("/google/exchange", response_model=LoginResponse, summary="Google 로그인 교환권 → 접근 토큰")
-def google_exchange(body: TicketExchange, db: DbDep):
+def google_exchange(body: TicketExchange, response: Response, db: DbDep):
     user_id = google_oauth.read_ticket(body.ticket)
     user = db.get(User, user_id) if user_id is not None else None
     if user is None or user.status in ("SUSPENDED", "DELETED"):
         security_log.record(db, "oauth_login", security_log.BLOCKED, reason="bad_ticket")
         raise AppError(401, "LOGIN_FAILED", accounts.LOGIN_FAILED_MESSAGE)
-    return _login_response(user)
+    return _login_response(user, response)

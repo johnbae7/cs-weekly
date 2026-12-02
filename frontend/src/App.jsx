@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { loginPath } from "./api/client.js";
+import { api, loginPath } from "./api/client.js";
 import Layout from "./components/Layout.jsx";
 import AdminUsers from "./pages/AdminUsers.jsx";
 import Board from "./pages/Board.jsx";
@@ -29,7 +30,23 @@ function Protected({ roles, anyStatus, children }) {
   return <Layout>{children}</Layout>;
 }
 
+// 새로고침하면 메모리의 로그인 정보가 사라진다. 로그인 때 서버가 심은 HttpOnly 세션 쿠키로 한 번 되살린다.
+// 쿠키는 화면 스크립트가 읽을 수 없고, 접근 토큰은 계속 메모리에만 둔다. 되살리는 동안은 화면을 그리지 않는다.
+function useRestoreSession() {
+  const [ready, setReady] = useState(() => Boolean(useAuthStore.getState().token));
+  useEffect(() => {
+    if (ready) return;
+    api("/auth/session", { method: "POST", redirectOn401: false })
+      .then((data) => useAuthStore.getState().login(data))
+      .catch(() => {}) // 쿠키가 없거나 만료·로그아웃됨: 로그인 화면으로 간다
+      .finally(() => setReady(true));
+  }, [ready]);
+  return ready;
+}
+
 export default function App() {
+  const ready = useRestoreSession();
+  if (!ready) return <p className="muted center restoring">불러오는 중…</p>;
   return (
     <Routes>
       <Route path="/login" element={<Login />} />

@@ -73,3 +73,18 @@ def _csv():
     from tests.test_uploads import ROW, csv_bytes
 
     return csv_bytes([{**ROW, "문의내용": "배송이 늦어요"}])
+
+
+def test_resubmit_must_use_same_week_and_board_links_both_reports(client, db, world):
+    from tests.test_uploads import ROW, csv_bytes, upload
+
+    _make(client, world)  # W48
+    _reject(client, world)
+    other_week = upload(
+        client, world["uploader"], "w47.csv", csv_bytes([{**ROW, "상담ID": "C-9", "접수일시": "2026-11-17 10:00"}])
+    ).json()["id"]
+    res = client.post("/api/reports", json={"upload_id": other_week, "resubmit_of": 1}, headers=auth(world["uploader"]))
+    assert res.status_code == 400 and "같은 주(W48)" in res.json()["message"]
+    new_id = _resubmit(client, db, world["uploader"]).json()["id"]
+    items = {i["id"]: i for i in client.get("/api/reports", headers=auth(world["uploader"])).json()["items"]}
+    assert items[new_id]["resubmit_of"] == 1 and items[1]["resubmitted_as"] == new_id

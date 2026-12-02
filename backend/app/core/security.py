@@ -46,18 +46,42 @@ def burn_password_check(password: str) -> None:
     verify_password(password, _DUMMY_HASH)
 
 
-def create_access_token(user_id: int, now: datetime | None = None, version: int = 0) -> str:
-    """version은 users.token_version. 로그아웃·비밀번호 변경으로 값이 오르면 이전 토큰은 거부된다."""
+def create_access_token(
+    user_id: int, now: datetime | None = None, version: int = 0, expires_at: int | None = None, typ: str = ACCESS
+) -> str:
+    """version은 users.token_version. 로그아웃·비밀번호 변경으로 값이 오르면 이전 토큰은 거부된다.
+
+    expires_at을 주면 그 시각에 끝난다(새로고침으로 로그인을 되살릴 때 처음 로그인의 만료를 넘기지 않게).
+    typ은 SESSION(새로고침용 쿠키)과 ACCESS(접근 토큰)를 구분한다. 서로 바꿔 쓸 수 없다.
+    """
     settings = get_settings()
     issued = now or datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "ver": version,
-        "typ": ACCESS,
+        "typ": typ,
         "iat": int(issued.timestamp()),
-        "exp": int((issued + timedelta(minutes=settings.jwt_expire_minutes)).timestamp()),
+        "exp": expires_at or int((issued + timedelta(minutes=settings.jwt_expire_minutes)).timestamp()),
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=_ALGORITHM)
+
+
+SESSION = "session"  # 새로고침해도 로그인을 되살리는 HttpOnly 쿠키의 typ(화면 스크립트는 읽을 수 없다)
+
+
+def read_session_token(token: str | None) -> tuple[int, int, int] | None:
+    """세션 쿠키가 올바르면 (사용자 id, 토큰 버전, 만료 시각), 아니면 None."""
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(
+            token, get_settings().jwt_secret, algorithms=[_ALGORITHM], options={"require": ["sub", "exp", "iat"]}
+        )
+        if payload.get("typ") != SESSION:
+            return None
+        return int(payload["sub"]), int(payload.get("ver", 0)), int(payload["exp"])
+    except (jwt.PyJWTError, ValueError, TypeError):
+        return None
 
 
 def read_access_token(token: str) -> tuple[int, int, int] | None:

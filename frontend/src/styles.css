@@ -474,3 +474,5 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .resubmit-card ul { margin: 8px 0 10px; padding-left: 18px; display: grid; gap: 4px; }
 .resubmit-reason { margin: 8px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger); }
 .resubmit-reason strong { margin-right: 8px; }
+.tag.resubmit { background: var(--accent-soft); color: var(--accent); margin-right: 4px; }
+.restoring { padding: 64px 16px; }

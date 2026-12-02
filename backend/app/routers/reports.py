@@ -67,7 +67,7 @@ def create_report(body: ReportCreate, user: UserDep, db: DbDep, tasks: Backgroun
         raise rate_limit.too_many("보고서 생성 요청이 너무 많습니다. 생성 중인 보고서가 끝난 뒤 다시 시도해 주십시오.")
     resubmit_note = None
     if body.resubmit_of is not None:
-        resubmit_note = _resubmit_note(db, user, body.resubmit_of)
+        resubmit_note = _resubmit_note(db, user, body.resubmit_of, upload)
     report = generation.create_report(
         db, requested_by=user.id, upload=upload, compare_upload=compare_upload, extra_request=body.extra_request
     )
@@ -75,7 +75,7 @@ def create_report(body: ReportCreate, user: UserDep, db: DbDep, tasks: Backgroun
     return ReportAccepted(id=report.id, status=report.status)
 
 
-def _resubmit_note(db, user, original_id: int) -> str:
+def _resubmit_note(db, user, original_id: int, upload: Upload) -> str:
     """다시 작성의 원래 보고서를 확인한다. 본인이 요청한 반려 보고서만 된다.
 
     없는 보고서와 남의 보고서는 같은 403(T-01, T-32), 반려 상태가 아니면 409.
@@ -91,6 +91,13 @@ def _resubmit_note(db, user, original_id: int) -> str:
         db, user, "report_resubmit", target=target, state_ok=original.status == "REJECTED",
         state_message="반려된 보고서만 다시 작성할 수 있습니다.",
     )
+    # 다시 작성은 같은 주의 보고서를 고쳐 내는 것이다. 다른 주를 고르면 어떤 반려를 고친 것인지 알 수 없다
+    original_upload = db.get(Upload, original.upload_id)
+    if original_upload.week_key != upload.week_key:
+        raise AppError(
+            400, "VALIDATION_ERROR",
+            f"다시 작성은 반려된 보고서와 같은 주({original_upload.week_key[5:]})의 자료로만 할 수 있습니다.",
+        )
     reason = (original.rejected_reason or "").strip()
     if len(reason) > 120:
         reason = reason[:120] + "…"
@@ -160,17 +167,11 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
 
 def _inputs(report: Report) -> dict:
     """다시 작성할 때 채울 이전 입력. 다시 작성한 보고서면 원래 번호도 판정 사유에서 찾아 준다."""
-    original = None
-    for reason in report.review_reasons or []:
-        detail = reason.get("detail", "") if isinstance(reason, dict) else ""
-        if reason.get("rule") == "R4" and detail.startswith("반려된 보고서 #"):
-            number = detail[len("반려된 보고서 #"):].split("을", 1)[0]
-            original = int(number) if number.isdigit() else None
     return {
         "upload_id": report.upload_id,
         "compare_upload_id": report.compare_upload_id,
         "extra_request": report.extra_request,
-        "resubmit_of": original,
+        "resubmit_of": report_service.resubmit_of(report),
     }
 
 

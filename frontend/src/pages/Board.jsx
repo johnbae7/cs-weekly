@@ -142,6 +142,10 @@ export default function Board() {
                       )}
                       {role === "recipient" && !r.is_read && <span className="tag">새 글</span>}
                       {r.status === "REJECTED" && r.rejected_reason && <div className="muted small">반려 사유: {r.rejected_reason}</div>}
+                      {r.resubmit_of && <div className="small"><span className="tag resubmit">재상신</span> 반려된 #{r.resubmit_of}을 다시 작성</div>}
+                      {r.status === "REJECTED" && r.resubmitted_as && (
+                        <div className="small muted">다시 작성함 → #{r.resubmitted_as}</div>
+                      )}
                     </td>
                     <td data-label="상태">
                       <StatusBadge status={r.status} track={r.track} />
@@ -181,7 +185,7 @@ function IssueCallout({ role }) {
   if (role !== "recipient" || count === 0) return null;
   return (
     <p className="alert alert-warn callout">
-      우리 부서가 조치할 이슈가 {count}건 있습니다. <Link to="/issues">조치 내용 입력하러 가기</Link>
+      우리 부서가 조치할 이슈가 {count}건 있습니다. <Link to="/issues">조치내용 입력하기</Link>
     </p>
   );
 }
