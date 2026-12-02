@@ -195,6 +195,7 @@ function PasswordDialog({ onClose }) {
       // 바꾸면 이전 토큰은 모두 무효가 되고 새 토큰을 받는다(다른 기기는 다시 로그인해야 한다)
       const data = await api("/auth/password", {
         method: "POST",
+        done: "비밀번호를 바꿨습니다.",
         body: { current_password: current, new_password: next },
         redirectOn401: false,
       });

@@ -29,9 +29,9 @@ export default function ReviewPanel({ report, onChanged }) {
     }
   };
 
-  const approve = () => run(() => api(`/reports/${report.id}/approve`, { method: "POST", body: { reasons_confirmed: confirmed } }));
+  const approve = () => run(() => api(`/reports/${report.id}/approve`, { method: "POST", body: { reasons_confirmed: confirmed }, done: "승인했습니다. 게시를 시작합니다." }));
   const reject = async () => {
-    const ok = await run(() => api(`/reports/${report.id}/reject`, { method: "POST", body: { reason } }));
+    const ok = await run(() => api(`/reports/${report.id}/reject`, { method: "POST", body: { reason }, done: "반려했습니다." }));
     if (ok) setRejecting(false);
   };
 
@@ -46,7 +46,7 @@ export default function ReviewPanel({ report, onChanged }) {
           setError("");
         }}
         onSave={async (sections) => {
-          const ok = await run(() => api(`/reports/${report.id}`, { method: "PATCH", body: { sections } }));
+          const ok = await run(() => api(`/reports/${report.id}`, { method: "PATCH", body: { sections }, done: "문장을 저장했습니다." }));
           if (ok) setMode("view");
         }}
       />

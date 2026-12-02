@@ -163,7 +163,7 @@ function IssueCard({ issue, role, accounts, onChanged }) {
     setBusy(true);
     setError("");
     try {
-      await api(`/issues/${issue.id}`, { method: "PATCH", body });
+      await api(`/issues/${issue.id}`, { method: "PATCH", body, done: body.status ? "이슈 상태를 바꿨습니다." : "저장했습니다." });
       await onChanged();
     } catch (e) {
       setError(e.message);

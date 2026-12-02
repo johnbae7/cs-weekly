@@ -62,7 +62,7 @@ export default function ReportDetail() {
   const retry = async () => {
     setRetrying(true);
     try {
-      const created = await api("/reports", { method: "POST", body: { retry_of: Number(id) } });
+      const created = await api("/reports", { method: "POST", body: { retry_of: Number(id) }, done: "다시 생성을 요청했습니다." });
       navigate(`/reports/${created.id}`);
     } catch (e) {
       setRetryError(e.message);
@@ -122,6 +122,9 @@ export default function ReportDetail() {
           {/* 판정 한 줄 요약: 게시 방식·상태, 판정 사유 칩, 위험도. 자세한 조건은 아래 '게시 조건과 판정 사유'(접힘) */}
           <p className="meta">
             <StatusBadge status={report.status} track={report.track} />
+            {report.mock_text && (
+              <span className="tag mock" title="AI 대신 정해진 시험용 문장이 들어간 보고서입니다(숫자는 실제 집계)">시험용 문장</span>
+            )}
             {rules.length > 0 && (
               <>
                 <span className="muted small">판정 사유</span>

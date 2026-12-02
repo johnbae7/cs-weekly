@@ -26,7 +26,7 @@ export default function DeliveryTable({ reportId, status, onChanged }) {
     setBusy(true);
     setError("");
     try {
-      const { queued } = await api(`/reports/${reportId}/deliveries`, { method: "POST" });
+      const { queued } = await api(`/reports/${reportId}/deliveries`, { method: "POST", done: "재전달을 요청했습니다." });
       setNotice(queued > 0 ? `${queued}명에게 다시 보내는 중입니다.` : "다시 보낼 대상이 없습니다.");
       setTimeout(async () => {
         await load();

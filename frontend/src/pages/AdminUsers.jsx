@@ -73,12 +73,12 @@ export default function AdminUsers() {
       if (!current.some((r) => r.email === user.email)) {
         items.push({ recipient_group: user.recipient_group, name: user.name, email: user.email, active: on });
       }
-      await api("/recipients", { method: "PUT", body: { items } });
+      await api("/recipients", { method: "PUT", body: { items }, done: "알림 메일 설정을 저장했습니다." });
     });
   const mailOn = (user) => recipients.some((r) => r.email === user.email && r.active);
-  const purge = (user) => run(user.id, () => api(`/admin/users/${user.id}`, { method: "DELETE" }));
+  const purge = (user) => run(user.id, () => api(`/admin/users/${user.id}`, { method: "DELETE", done: "목록에서 지웠습니다." }));
   const changeStatus = (user, status) =>
-    run(user.id, () => api(`/admin/users/${user.id}/status`, { method: "PATCH", body: { status } }));
+    run(user.id, () => api(`/admin/users/${user.id}/status`, { method: "PATCH", body: { status }, done: "계정 상태를 바꿨습니다." }));
 
   if (!users) return error ? <p className="alert alert-error" role="alert">{error}</p> : <p className="muted">불러오는 중…</p>;
   const pending = users.filter((u) => u.status === "PENDING");
@@ -292,6 +292,7 @@ export default function AdminUsers() {
             run(user.id, async () => {
               await api(`/admin/users/${user.id}/role`, {
                 method: "PATCH",
+        done: "역할·소속을 바꿨습니다.",
                 body: { role, recipient_group: role === "recipient" ? group : null, department },
               });
             });
@@ -363,10 +364,11 @@ function PendingRow({ user, busy, run }) {
     run(user.id, () =>
       api(`/admin/users/${user.id}/approve`, {
         method: "POST",
+        done: "열람을 승인했습니다.",
         body: { role, recipient_group: role === "recipient" ? group : null },
       }),
     );
-  const reject = () => run(user.id, () => api(`/admin/users/${user.id}/reject`, { method: "POST" }));
+  const reject = () => run(user.id, () => api(`/admin/users/${user.id}/reject`, { method: "POST", done: "가입을 거절했습니다." }));
 
   return (
     <tr>
@@ -417,7 +419,7 @@ function RecipientList({ accountEmails = [], onSaved }) {
     setError("");
     try {
       const items = list.map(({ recipient_group, name, email, active }) => ({ recipient_group, name, email, active }));
-      setRows((await api("/recipients", { method: "PUT", body: { items } })).items);
+      setRows((await api("/recipients", { method: "PUT", body: { items }, done: "알림 메일 주소를 저장했습니다." })).items);
       setDirty(false);
       setSaved(true);
       onSaved?.();

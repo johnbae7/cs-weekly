@@ -604,3 +604,9 @@ details.fold.guide[open] > summary { margin-bottom: 10px; }
   .table.board td.actions-cell:empty { display: none; }
   .table.board tr.sub-row { padding-left: 28px; }
 }
+
+/* 저장·처리 결과 알림(2026-12-03) */
+.tag.mock { color: #5b4a00; background: #f6efc9; margin-left: 6px; }
+.toaster { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 80; display: grid; gap: 8px; width: max-content; max-width: calc(100vw - 32px); pointer-events: none; }
+.toast { padding: 10px 16px; border-radius: 999px; background: #1f2937; color: #fff; font-size: 0.9rem; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); text-align: center; }
+.toast-error { background: var(--danger); }

@@ -68,7 +68,7 @@ export default function UploadCreate() {
     const body = new FormData();
     body.append("file", file);
     try {
-      setResult(await api("/uploads", { method: "POST", body }));
+      setResult(await api("/uploads", { method: "POST", body, done: "파일을 저장했습니다." }));
       setFile(null);
       if (input.current) input.current.value = "";
       load();
@@ -352,6 +352,7 @@ function GenerateForm({ uploads, preferredId, resubmit }) {
     try {
       await api("/reports", {
         method: "POST",
+        done: "보고서 생성을 요청했습니다.",
         body: {
           upload_id: Number(targetId),
           compare_upload_id: compareId ? Number(compareId) : null,

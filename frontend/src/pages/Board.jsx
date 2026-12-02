@@ -75,6 +75,7 @@ export default function Board() {
       /* 기억하지 못해도 화면은 그대로 동작한다 */
     }
   };
+  const [monthsShown, setMonthsShown] = useState(3);
   const [openWeeks, setOpenWeeks] = useState(() => new Set()); // 펼친 주(이 주의 다른 보고서)
 
   const load = useCallback(async () => {
@@ -102,7 +103,7 @@ export default function Board() {
     setRetrying(id);
     let message = "";
     try {
-      await api("/reports", { method: "POST", body: { retry_of: id } });
+      await api("/reports", { method: "POST", body: { retry_of: id }, done: "다시 생성을 요청했습니다." });
     } catch (err) {
       message = err.message; // 예: 이미 다시 생성한 보고서(409)
     }
@@ -118,7 +119,11 @@ export default function Board() {
   const grouped = sort === "period_desc" && !month; // 전체 기간을 기간 순으로 볼 때만 달 머리줄을 넣는다
   // 같은 주 묶기는 '전체'를 기간 순으로 볼 때만 한다. 필터(팀장 검토 대기 등)나 다른 정렬에서는 보고서를 모두 펼쳐 보인다
   const byWeek = filter === "" && sort === "period_desc";
-  const groups = byWeek ? groupByWeek(shown) : shown.map((r) => ({ week: r.week_key, main: r, others: [] }));
+  const allGroups = byWeek ? groupByWeek(shown) : shown.map((r) => ({ week: r.week_key, main: r, others: [] }));
+  // 전체 기간을 기간 순으로 볼 때는 최근 3개월(보고서가 있는 달 기준)만 먼저 보여 준다. '이전 달 더 보기'로 3개월씩 더 편다
+  const recentMonths = grouped ? months.slice(0, monthsShown) : months;
+  const groups = grouped ? allGroups.filter((g) => recentMonths.includes(monthOf(g.main))) : allGroups;
+  const hiddenMonths = grouped ? months.length - recentMonths.length : 0;
   const toggleWeek = (week) =>
     setOpenWeeks((prev) => {
       const next = new Set(prev);
@@ -230,6 +235,13 @@ export default function Board() {
               })}
             </tbody>
           </table>
+          {hiddenMonths > 0 && (
+            <div className="more-row">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMonthsShown((n) => n + 3)}>
+                이전 달 더 보기 ({hiddenMonths}개월 남음)
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>
@@ -250,6 +262,7 @@ function ReportRow({ r, role, risk, retrying, onRetry, navigate, sub = false }) 
           <strong>{md(r.period_start)} ~ {md(r.period_end)}</strong>
         )}
         {role === "recipient" && !r.is_read && <span className="tag">새 글</span>}
+        {r.mock_text && <span className="tag mock" title="AI 대신 정해진 시험용 문장이 들어간 보고서입니다(숫자는 실제 집계)">시험용 문장</span>}
         {r.week_versions > 1 && <div className="muted small">{r.version}차 · {madeAt(r.created_at)} 만듦</div>}
         {r.status === "REJECTED" && r.rejected_reason && <div className="muted small">반려 사유: {r.rejected_reason}</div>}
         {r.resubmit_of && (

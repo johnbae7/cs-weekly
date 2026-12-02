@@ -1,5 +1,6 @@
 import { useAuthStore } from "../store/authStore.js";
 import { isMobileViewport } from "../hooks/useIsMobile.js";
+import { toast } from "../toast.js";
 
 // 항상 상대 경로 /api 로 호출 (개발: Vite 프록시, 배포: Ingress). 접두사는 이 파일 한 곳에만 둔다.
 const API_PREFIX = "/api";
@@ -42,7 +43,8 @@ export function loginPath(next) {
 }
 
 // 오류 응답 형식: {code, message} (잠정, 협의 3). 형식이 바뀌면 여기만 고친다.
-export async function api(path, { method = "GET", body, headers = {}, redirectOn401 = true } = {}) {
+// done: 성공했을 때 띄울 짧은 알림 문구(저장·처리 결과). 없으면 알림을 띄우지 않는다
+export async function api(path, { method = "GET", body, headers = {}, redirectOn401 = true, done } = {}) {
   const { token, logout } = useAuthStore.getState();
   const isForm = body instanceof FormData;
 
@@ -101,5 +103,6 @@ export async function api(path, { method = "GET", body, headers = {}, redirectOn
     err.truncated = data?.truncated;
     throw err;
   }
+  if (done) toast(done);
   return data;
 }

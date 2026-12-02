@@ -26,7 +26,7 @@ export default function ReadStatus({ reportId }) {
     setBusy(true);
     setError("");
     try {
-      const { queued } = await api(`/reports/${reportId}/remind`, { method: "POST" });
+      const { queued } = await api(`/reports/${reportId}/remind`, { method: "POST", done: "다시 알림을 요청했습니다." });
       setNotice(queued > 0 ? `읽지 않은 ${queued}명에게 다시 알렸습니다.` : "다시 알릴 대상이 없습니다.");
     } catch (e) {
       setError(e.message);
