@@ -16,6 +16,13 @@ const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10)
 import { useAuthStore } from "../store/authStore.js";
 import { useIsMobile } from "../hooks/useIsMobile.js";
 
+// 연결된 보고서를 #번호 대신 '같은 주 N차(반려된 보고서)'로 적는다. 다른 주면 기간을 붙인다(게시판과 같은 표기)
+const refLabel = (ref, report) => {
+  if (!ref) return "반려된 보고서";
+  const where = ref.week_key === report.week_key ? "같은 주" : `${md(ref.period_start)}~${md(ref.period_end)}`;
+  return `${where} ${ref.version}차 보고서(반려)`;
+};
+
 export default function ReportDetail() {
   const { id } = useParams();
   const role = useAuthStore((s) => s.role);
@@ -135,7 +142,7 @@ export default function ReportDetail() {
             {retryError && <> {retryError}</>}
           </span>
           {report.retried_as ? (
-            <Link className="btn btn-sm" to={`/reports/${report.retried_as}`}>다시 생성한 보고서 #{report.retried_as}</Link>
+            <Link className="btn btn-sm" to={`/reports/${report.retried_as}`}>다시 생성한 보고서 보기{report.retried_as_ref ? ` (${report.retried_as_ref.version}차)` : ""}</Link>
           ) : (
             role === "uploader" && (
               <button type="button" className="btn btn-sm" onClick={retry} disabled={retrying}>
@@ -162,7 +169,7 @@ export default function ReportDetail() {
       )}
       {report.resubmit_of && (
         <p className="alert alert-warn">
-          반려된 보고서 <Link to={`/reports/${report.resubmit_of}`}>#{report.resubmit_of}</Link>을 다시 작성한 보고서입니다. 다시 작성한 보고서는 팀장이 확인한 뒤 게시합니다.
+          <Link to={`/reports/${report.resubmit_of}`}>{refLabel(report.resubmit_of_ref, report)}</Link>를 다시 작성한 보고서입니다. 다시 작성한 보고서는 팀장이 확인한 뒤 게시합니다.
         </p>
       )}
       {report.status === "DELIVERY_FAILED" && (

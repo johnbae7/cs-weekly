@@ -34,7 +34,9 @@ def test_resubmitted_report_always_goes_to_team_lead_with_previous_reason(client
     detail = client.get(f"/api/reports/{new_id}", headers=auth(world["reviewer"])).json()
     assert detail["track"] == "REVIEW"
     r4 = [r["detail"] for r in detail["review_reasons"] if r["rule"] == "R4"]
-    assert r4 == ["반려된 보고서 #1을 다시 작성함. 이전 반려 사유: 요약이 실제와 다릅니다"]
+    assert len(r4) == 1 and r4[0].startswith("같은 주 1차 보고서(") and r4[0].endswith(" 반려)를 다시 작성함. 이전 반려 사유: 요약이 실제와 다릅니다")
+    assert "#" not in r4[0]  # 보고서 번호를 문장에 쓰지 않는다. 원래 보고서는 resubmit_of 칸으로 잇는다
+    assert (detail["version"], detail["resubmit_of_ref"]["version"]) == (2, 1)
     assert detail["resubmit_of"] == 1 and detail["extra_request"] == "배송 지연을 자세히"
 
 

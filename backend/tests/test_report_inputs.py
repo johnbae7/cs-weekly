@@ -6,6 +6,8 @@
 - 다시 생성(API-04 retry_of): 작성자 본인의 GENERATION_FAILED 보고서만, 한 번만. 입력은 서버가 실패 보고서에서 가져온다.
 """
 
+import json
+
 import pytest
 from sqlalchemy import text
 
@@ -71,7 +73,11 @@ def test_old_reports_without_column_still_show_resubmit_link(client, db, world):
     again = client.post(
         "/api/reports", json={"upload_id": _upload_id(db, first), "resubmit_of": first}, headers=auth(world["uploader"])
     ).json()["id"]
-    db.execute(text("UPDATE reports SET resubmit_of = NULL WHERE id = :i"), {"i": again})  # 예전 보고서처럼
+    # 예전 보고서처럼: 칸은 비어 있고 R4 문장에 번호가 적혀 있다(2026-12-03부터 새 문장에는 번호를 쓰지 않는다)
+    old_reason = json.dumps([{"rule": "R4", "detail": f"반려된 보고서 #{first}을 다시 작성함. 이전 반려 사유: 요약이 틀렸습니다"}], ensure_ascii=False)
+    db.execute(
+        text("UPDATE reports SET resubmit_of = NULL, review_reasons = CAST(:r AS jsonb) WHERE id = :i"), {"i": again, "r": old_reason}
+    )
     db.commit()
     detail = client.get(f"/api/reports/{again}", headers=auth(world["uploader"])).json()
     assert detail["resubmit_of"] == first
@@ -120,7 +126,7 @@ def test_retry_of_failed_resubmission_keeps_link_and_review(client, db, world, l
     assert (row["track"], row["resubmit_of"], row["retry_of"]) == ("REVIEW", original, failed)
     detail = client.get(f"/api/reports/{new}", headers=auth(world["reviewer"])).json()
     r4 = [r["detail"] for r in detail["review_reasons"] if r["rule"] == "R4"]
-    assert r4 == [f"반려된 보고서 #{original}을 다시 작성함. 이전 반려 사유: 요약이 틀렸습니다"]
+    assert len(r4) == 1 and r4[0].startswith("같은 주 ") and r4[0].endswith("를 다시 작성함. 이전 반려 사유: 요약이 틀렸습니다")
 
 
 def test_retry_rules_owner_state_once(client, db, world, llm_down):

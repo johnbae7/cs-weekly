@@ -88,7 +88,7 @@ export default function UploadCreate() {
       {resubmitError && <p className="alert alert-error" role="alert">{resubmitError}</p>}
       {resubmit && (
         <div className="card card-pad resubmit-card">
-          <h2>반려된 보고서 #{resubmit.id} 다시 작성</h2>
+          <h2>반려된 보고서 다시 작성 <span className="muted small">{resubmit.week_key?.slice(5)}{resubmit.week_versions > 1 ? ` · ${resubmit.version}차` : ""}</span></h2>
           <p className="resubmit-reason"><strong>반려 사유</strong> {resubmit.rejected_reason}</p>
           <ul className="muted small">
             <li>숫자가 틀렸거나 자료가 빠졌으면 고친 파일을 아래 1번에서 다시 올리고, 2번의 대상 기간을 새 파일로 고르십시오.</li>
@@ -337,7 +337,9 @@ function GenerateForm({ uploads, preferredId, resubmit }) {
 
   const label = (u) => {
     const report = reportOf[u.id];
-    const mark = report ? ` · #${report.id} ${reportStatusLabel(report.status, report.track)}` : "";
+    const mark = report
+      ? ` · ${report.week_versions > 1 ? `${report.version}차 ` : ""}${reportStatusLabel(report.status, report.track)}`
+      : "";
     return `${u.week_key.slice(5)} (${period(u)}) · ${u.row_count.toLocaleString()}건 · ${u.file_name}${mark}`;
   };
   const options = (list) =>

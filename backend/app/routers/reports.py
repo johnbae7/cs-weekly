@@ -1,6 +1,7 @@
 """보고서: API-04 생성 요청, API-05 목록, API-06 상세, API-07 문장 수정, API-08 승인, API-09 반려."""
 
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Query
 from sqlalchemy import func, select
@@ -106,7 +107,7 @@ def _retry_source(db, user, failed_id: int) -> Report:
     already = db.scalar(select(Report.id).where(Report.retry_of == failed.id))
     check_access(
         db, user, "report_retry", target=target, state_ok=already is None, state_code="ALREADY_RETRIED",
-        state_message=f"이미 다시 생성한 보고서입니다(#{already}).",
+        state_message="이미 다시 생성한 보고서입니다. 게시판에서 다시 만든 보고서를 확인하십시오.",
     )
     return failed
 
@@ -137,7 +138,15 @@ def _resubmit_note(db, user, original_id: int, upload: Upload) -> str:
     reason = (original.rejected_reason or "").strip()
     if len(reason) > 120:
         reason = reason[:120] + "…"
-    return f"반려된 보고서 #{original_id}을 다시 작성함. 이전 반려 사유: {reason or '없음'}"
+    # 사람이 읽는 표기: 같은 주 안에서 몇 번째 보고서였는지(전체 기준)와 반려한 날. 보고서 번호(#)는 쓰지 않는다(2026-12-03).
+    # 원래 보고서 번호는 reports.resubmit_of 칸에 저장한다. 예전 문장('반려된 보고서 #N을 …')은 계속 읽는다
+    order = db.scalar(
+        select(func.count()).select_from(Report).join(Upload, Upload.id == Report.upload_id)
+        .where(Upload.week_key == original_upload.week_key, Report.id <= original.id)
+    )
+    when = original.rejected_at.astimezone(ZoneInfo("Asia/Seoul")) if original.rejected_at else None
+    rejected = f"({when.month}/{when.day} 반려)" if when else "(반려)"
+    return f"같은 주 {order}차 보고서{rejected}를 다시 작성함. 이전 반려 사유: {reason or '없음'}"
 
 
 @router.get("", response_model=ReportList, summary="API-05 보고서 목록")
@@ -201,18 +210,26 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
         published_at=report.published_at,
         risk_max=RISK_MAX,
         risk_threshold=get_settings().risk_score_threshold,
-        **(_inputs(db, report) if user.role == "reviewer" or report.requested_by == user.id else {}),
+        **(_inputs(db, user, report) if user.role == "reviewer" or report.requested_by == user.id else {}),
     )
 
 
-def _inputs(db, report: Report) -> dict:
+def _inputs(db, user, report: Report) -> dict:
     """다시 작성할 때 채울 이전 입력. 다시 작성한 보고서면 원래 번호도 판정 사유에서 찾아 준다."""
+    origin = report_service.resubmit_of(report)
+    retried = db.scalar(select(Report.id).where(Report.retry_of == report.id))
+    versions = report_service.week_versions(db, user)
     return {
         "upload_id": report.upload_id,
         "compare_upload_id": report.compare_upload_id,
         "extra_request": report.extra_request,
-        "resubmit_of": report_service.resubmit_of(report),
-        "retried_as": db.scalar(select(Report.id).where(Report.retry_of == report.id)),
+        "resubmit_of": origin,
+        "retried_as": retried,
+        # 화면이 #번호 대신 '같은 주 N차'로 적을 수 있게(게시판과 같은 기준: 보는 사람이 볼 수 있는 보고서만 센다)
+        "version": versions.get(report.id, {}).get("version", 1),
+        "week_versions": versions.get(report.id, {}).get("week_versions", 1),
+        "resubmit_of_ref": versions.get(origin) if origin else None,
+        "retried_as_ref": versions.get(retried) if retried else None,
     }
 
 

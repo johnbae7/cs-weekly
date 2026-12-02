@@ -117,6 +117,10 @@ class ReportDetail(BaseModel):
     extra_request: str | None = None
     resubmit_of: int | None = None
     retried_as: int | None = None  # 생성 실패 보고서를 다시 생성했으면 새 보고서 번호
+    version: int = 1  # 같은 주 안에서 몇 번째 보고서인지(요청한 작성자·검토자에게만 계산)
+    week_versions: int = 1
+    resubmit_of_ref: ReportRef | None = None
+    retried_as_ref: ReportRef | None = None
 
 
 class ComplaintEdit(BaseModel):
