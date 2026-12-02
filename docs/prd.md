@@ -48,7 +48,7 @@
 |---|---|
 | 백엔드 | Python 3.11(uv로 설치), FastAPI, SQLAlchemy 2, Alembic, psycopg 3, pandas·openpyxl, Jinja2, PyJWT, bcrypt, httpx, anthropic SDK, prometheus-client, pytest, ruff |
 | 프론트엔드 | React, Vite, zustand(로그인 정보만), Recharts, fetch |
-| DB | PostgreSQL(로컬 개발은 로컬 PostgreSQL) |
+| DB | PostgreSQL. 개발·시험은 각자 로컬 PostgreSQL(공용 Supabase는 쓰지 않았다), 배포는 Amazon RDS. 개발 DB를 2026-12-03부터 RDS로 옮길 예정(미확정, 11장·13장) |
 | LLM | Claude → Gemini → Groq 순서로 실패 전환 |
 | 메일 | Gmail SMTP(smtplib) |
 
@@ -92,7 +92,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 
 | 변수 | 기본값 | 설명 | 상태 |
 |---|---|---|---|
-| `DATABASE_URL` | (없음) | 앱 계정(`cs_app`) 연결 문자열. 권한은 업무 테이블 SELECT·INSERT·UPDATE, `issue_history`는 SELECT·INSERT만, `security_events`는 INSERT만(`scripts/db_roles.sql`). 서버 실행에 쓴다. 연결 시간 제한 3초 | 확정 |
+| `DATABASE_URL` | (없음) | 앱 계정(`cs_app`) 연결 문자열(개발: 로컬 `cs_weekly`, 배포: Amazon RDS, 끝에 `?sslmode=require`). 권한은 업무 테이블 SELECT·INSERT·UPDATE, `issue_history`는 SELECT·INSERT만, `security_events`는 INSERT만(`scripts/db_roles.sql`). 서버 실행에 쓴다. 연결 시간 제한 3초 | 확정 |
 | `MIGRATION_DATABASE_URL` | (없음) | 소유자 계정 연결 문자열. 마이그레이션·시드·비상 복구에만 쓴다. 비면 `DATABASE_URL` | 제안 |
 | `TEST_DATABASE_URL` `TEST_MIGRATION_DATABASE_URL` | (없음) | pytest 전용 DB의 앱 계정·소유자 계정. 비면 DB가 필요한 시험을 건너뛴다 | 제안 |
 | `JWT_SECRET` | (없음) | 토큰 서명 키. 로그인 유지 쿠키(`cs_session`) 서명에도 쓴다. 바꾸면 접근 토큰과 쿠키가 모두 무효가 된다. 비어 있거나 `changeme`이면 시작하지 않는다. 쿠키용 키를 따로 둘지(`SESSION_SECRET`)는 협의(13장) | 확정 |
@@ -590,6 +590,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 - LLM 키가 없을 때: pytest에서는 `llm_client` 호출을 가짜 함수로 바꾼다. 화면 확인용으로 `LLM_PROVIDER_ORDER=mock`을 쓸 수 있게 한다(제안, 집계값과 코드 위험도로 정해진 문장을 돌려준다. 점수는 매기지 않는다).
 - 메일: 로컬에서는 `MAIL_PROVIDER=console`로 둔다(인증 코드·재설정 링크는 서버 로그에 찍힌다). 실제 발송은 테스트 주소로만 한다. 2026-12-01 현재 로컬 `.env`는 `smtp`로 실제 발송 중이다.
 - 로컬 DB: 개발 `cs_weekly`, 시험 `cs_weekly_test`(brew PostgreSQL 18). 계정은 소유자와 앱 계정 `cs_app` 2개다.
+- RDS로 옮길 때(2026-12-03 예정, 미확정): 앱은 `DATABASE_URL`·`MIGRATION_DATABASE_URL`만 바꾼다. Supabase 전용 기능(Data API·Auth·Storage·RLS 정책)을 쓰지 않아 코드는 바꾸지 않는다. 순서: 소유자 계정으로 `alembic upgrade head`(0001~0008) → `scripts/db_roles.sql`로 앱 계정 `cs_app` 만들고 권한 주기 → 연결 문자열 끝에 `?sslmode=require`(T-34). 배포 DB에는 시드를 돌리지 않는다. pytest는 계속 로컬 `cs_weekly_test`에서 돌린다(시험이 매번 테이블을 비우므로 RDS를 시험 DB로 쓰지 않는다). 정할 것: ① RDS는 퍼블릭 접근을 끄므로(AD-6) 로컬 PC에서 바로 붙을 수 없다. 터널(SSM·배스천) 같은 접속 방법을 인프라 담당과 정한다 ② 로컬 개발 DB의 시연 데이터(계정·보고서·이슈·읽음 기록)를 옮길지(`pg_dump` → 복원), 새로 올릴지 ③ 덤프 파일은 저장소에 넣지 않는다.
 
 ---
 
@@ -699,6 +700,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | Q-16 | 자동 게시 허용 여부 | 켬. `AUTO_PUBLISH_ENABLED`로 끌 수 있다 |
 | 협의 1·3·5 | 경로 접두사, 오류 형식, 토큰 유효 시간 | `/api`, `{code, message}`, 480분 |
 | 협의 32 | 열람 승인 단위 | 계정 단위(그룹 1개) |
+| DB 전환 | 개발·시연 DB를 로컬 PostgreSQL에서 AWS RDS로(2026-12-03 예정, 미확정) | 설정만 바꾼다(`DATABASE_URL`, `MIGRATION_DATABASE_URL`, `?sslmode=require`). 접속 방법과 데이터 이전은 11장 |
 | 협의 34 | 탈퇴 비밀번호 전달 방식 | DELETE 본문 |
 | 협의 35 | 가입 이메일 중복 응답, 시도 횟수 제한 | 409 유지. 계정 잠금(5회·15분)과 IP별 횟수 제한을 앱에 넣었다. Ingress와 앱 중 어디에 둘지는 인프라와 결정(T-05) |
 | 협의 37 | 승인 후 역할 반영 | 요청마다 DB에서 읽음, 화면은 다시 로그인 |
@@ -749,7 +751,8 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 루트 `CLAUDE.md` 6절 AD-2, `backend/CLAUDE.md` 4절 | 시작 시 오래된 GENERATING 실패 처리 | 주기 정리, `GENERATION_MAX_SECONDS` 기준 (`docs/contract.md` 9절과 같음) |
 | 루트 `CLAUDE.md` 7절 | 승인 전에 메일이 나가는 경로 금지 | 2트랙은 승인 없이 게시·메일(`AUTO_PUBLISH_ENABLED`로 끌 수 있음) |
 | `backend/CLAUDE.md` 4절 | R2·R3 기준값은 `review_rules.py` 상단 상수 | 환경 변수 `R2_MIN_COUNT`·`R3_INCREASE_RATE`·`R3_MIN_COUNT` |
-| `backend/CLAUDE.md` 6절, 루트 4절 | 개발 DB는 공용 Supabase | 로컬 PostgreSQL(`cs_weekly`, 시험용 `cs_weekly_test`) |
+| `backend/CLAUDE.md` 1·4·6절, 루트 4절 | 개발 DB는 공용 Supabase(W1-03 프로젝트 생성, RLS 켜기, `DATABASE_URL`은 팀 채널에서 받기) | 로컬 PostgreSQL(`cs_weekly`, 시험용 `cs_weekly_test`). Supabase는 쓰지 않았다. 배포는 RDS 그대로(12/3부터 RDS 연결 예정, 미확정) |
+| `docs/contract.md` 57·118행, `security/CLAUDE.md` 9·64행, `backend/app/core/database.py` 첫 줄 설명 | 개발 Supabase | 로컬 PostgreSQL. contract.md는 인프라 담당, `security/`는 보안 담당 리뷰를 받아 고친다 |
 | `.env.example`, `config.py` | `MAIL_PROVIDER=ses` 기본 | `smtp`(로컬은 `console`). `docs/contract.md` 4절도 smtp |
 | `frontend/CLAUDE.md` 3절 | 화면 4개 | 화면 7개 + 공통 메뉴, Recharts, PWA |
 
@@ -778,6 +781,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-12-02 | 최종 지시 1~7단계 | ① 4주 추이: 보고서에 저장하지 않고 API-27 `report_id`·`until_week`로 열 때 계산(보는 사람 범위, 끝 주는 보고서 업로드) ② 새 보고서 화면: 대상 기간 빈칸, 비교 기준은 대상 고른 뒤, 달 제목·보고서 있는 주 표시, 업로드 요약(API-02 summary) ③ 사용자 표 가입일·승인자(API-18) ④ 0008: reports 칸 5개, API-04 `retry_of`(본인·실패 상태·한 번, 409 `ALREADY_RETRIED`) ⑤ AI 작성 안내문·'팀장이 일부 수정함'·게시 방식 꼬리말(보고서·메일 요약) ⑥ 상세 제목 주차·비교 기준, R3와 같은 조건일 때만 강조, 실패 보고서 [다시 생성], 탈퇴 후 안내 ⑦ 원본 행 기본 가림(`SHOW_PII_IN_RAW_ROWS=false`, 문의내용·처리내용 정규식 가림). 화면 확인 중 고친 것: 다시 생성 거부 사유가 목록 새로 고침에 지워지던 것, 탈퇴 안내가 보호 화면 이동에 지워지던 것. 만들지 않은 것: /status 화면, 승인일 칸, 보고서 안 추이 저장, 디버그 삭제 화면, AI 위험도 설명 수정, 작성자 추이 메뉴, 이름 변경 기능, docker compose, 게시일 정렬, 원본 행 보기 화면. pytest 637 |
 | 2026-12-02 | 반영본 시트 보완과 단계별 시험 | 시트를 prd.md에 맞췄다: SDD_설계 11번 `SHOW_PII_IN_RAW_ROWS` 값 false와 가림 범위(5칸 + 문의내용·처리내용, 상담원 제외, 잠정·협의 40번), 13번 '원본 행의 개인정보 표시'를 기본 가림·보안 담당(협의 40번)으로, 14번 T-02(다시 생성 때 R4 누락을 서버 복사·`retry_of` 중복 금지로 막음, AD-18)·T-36(4주 추이는 저장하지 않고 보는 사람 범위로 계산), API_정의서·API_상세의 API-21·추가-08에 409 `SELF_ACCOUNT`. 단계별 커밋 7개를 각각 시험했다(시험용 DB를 비우고 커밋 당시 설정으로): 413023c 612, 568a4aa 614, 97036eb 615, bc7e588 630, 19b16c5 634, c90e34c 636, 8ccfc2a 637 모두 통과. 처음 실행의 오류는 시험 환경 때문이었다(시험용 DB가 이미 0008이라 예전 커밋이 되돌리지 못함, 로컬 .env의 가림 값이 이미 false) |
 | 2026-12-02 | 열람 전용 화면(휴대폰) | 수신자가 휴대폰에서 메일 링크로 보고서를 쉽게 보도록 `/view`·`/view/{id}`를 만들었다(API 변경 없음). 결정: 수신자에게 가는 링크 메일·다시 알림만 `/view/{id}`, 팀장·작성자 메일은 검토·관리 버튼이 있는 `/reports/{id}` 유지. 열람 화면은 휴대폰 폭(760px 이하) 전용이고 PC는 이전 게시판·상세 화면 그대로. 함께 고친 것: 돌아갈 주소에서 제어 문자 무시(화면·서버, 시험 추가), 4주 추이 1주 안내·'최근 N주', 보고서 좁은 폭 표·핵심 지표 2×2, 볼 수 없는 보고서에서 차단 기록이 두 번 남던 것. 시험 흔적: 시험 계정 6개(18~23번)는 '목록에서 지우기', 꺼진 시험 알림 주소 4줄은 지우는 방법을 보고하고 남겨 둠. 실제 휴대폰 접속(같은 와이파이) 확인은 보류 |
+| 2026-12-02 | 개발 DB 표기와 RDS 전환 예정 | 팀장 확인: 개발 중에는 Supabase를 쓰지 않고 로컬 PostgreSQL(`cs_weekly`, 시험 `cs_weekly_test`)만 썼다. 2장·3장·11장·13장·부록 B를 맞추고, 원본 시트와 반영본 시트의 SDD_설계 1번(DB 행)·11번(`DATABASE_URL`)에서 'Supabase'를 로컬 PostgreSQL로 고쳤다(PRD_태스크 T7-1-2의 'Supabase·RDS 공용'은 작성 후 수정하지 않는 규칙에 따라 둠). 12/3부터 RDS 연결 예정(미확정): 설정만 바꾸고, 로컬 PC 접속 방법과 시연 데이터 이전은 정해야 한다 |
 | 2026-11-30 | 비밀번호 규칙 (협의 16 잠정값 변경) | 10자 이상(`PASSWORD_MIN_LENGTH`), 영문·숫자·특수문자 중 2종류 이상, 같은 문자 4번 연속·연속된 문자 4개 금지, 흔한 비밀번호 금지, 이메일 아이디·이름 포함 금지. 규칙은 `backend/app/core/password_policy.py` 한 곳 |
 | 2026-11-30 | 로그인 시도 제한 (협의 35 잠정값 변경) | 비밀번호 연속 5회 실패(`LOGIN_MAX_FAILURES`) 시 계정을 15분(`LOGIN_LOCK_MINUTES`) 잠금. 잠긴 동안 응답은 다른 실패와 같은 401. `users`에 `failed_login_count`, `locked_until` 열 추가(마이그레이션 0002, 시트 DB 설계에 없는 열). 없는 이메일·IP 단위 제한은 Ingress에서 한다 |
 | 2026-11-30 | 보안 응답 헤더 | API 응답에 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`, `/api`에는 `Cache-Control: no-store`. HSTS는 Ingress(Q-9) |
