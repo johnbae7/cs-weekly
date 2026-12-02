@@ -35,7 +35,18 @@ def save_upload(db: Session, uploader: User, parsed: ParsedUpload) -> Upload:
     db.add(upload)
     db.flush()
     for start in range(0, len(parsed.rows), _INSERT_CHUNK):
-        chunk = [{**row, "upload_id": upload.id} for row in parsed.rows[start : start + _INSERT_CHUNK]]
+        # 모든 행의 민감정보 종류를 저장할 때 검사해 둔다(0009). 생성 때는 이 기록으로 R1을 판정한다
+        chunk = [
+            {
+                **row,
+                "upload_id": upload.id,
+                "pii_kinds": guardrails.row_r1_kinds(
+                    row.get("content"), row.get("resolution"),
+                    [row.get("customer_name"), row.get("address"), row.get("order_no")],
+                ),
+            }
+            for row in parsed.rows[start : start + _INSERT_CHUNK]
+        ]
         db.execute(insert(Consult), chunk)
     db.commit()
     return upload

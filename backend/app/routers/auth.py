@@ -5,6 +5,7 @@ from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import RedirectResponse
+from sqlalchemy import func, update
 
 from app.core import rate_limit
 from app.core.config import get_settings
@@ -97,6 +98,13 @@ def signup(body: SignupRequest, request: Request, db: DbDep):
     return SignupResponse(id=user.id, status=user.status)
 
 
+def _mark_login(db, user: User) -> None:
+    """토큰을 내준 로그인만 기록한다(비밀번호, 검토자 인증 코드, Google). 새로고침으로 되살린 것은 세지 않는다."""
+    db.execute(update(User).where(User.id == user.id).values(last_login_at=func.now()))
+    db.commit()
+    db.refresh(user)
+
+
 @router.post("/login", response_model=LoginResponse | MfaChallenge, summary="API-01 로그인")
 def login(body: LoginRequest, request: Request, response: Response, db: DbDep):
     """열람 승인 전 계정도 로그인된다. 실패 응답은 사유와 상관없이 하나다.
@@ -109,6 +117,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: DbDep):
         challenge = mfa.start(user)
         security_log.record(db, "mfa_challenge", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}")
         return MfaChallenge(**challenge)
+    _mark_login(db, user)
     return _login_response(user, response)
 
 
@@ -125,6 +134,7 @@ def login_verify(body: MfaVerifyRequest, request: Request, response: Response, d
         security_log.record(db, "mfa_verify", security_log.BLOCKED, user_id=user_id, reason="account_blocked")
         raise mfa.FAILED
     security_log.record(db, "mfa_verify", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}")
+    _mark_login(db, user)
     return _login_response(user, response)
 
 
@@ -258,4 +268,5 @@ def google_exchange(body: TicketExchange, response: Response, db: DbDep):
     if user is None or user.status in ("SUSPENDED", "DELETED"):
         security_log.record(db, "oauth_login", security_log.BLOCKED, reason="bad_ticket")
         raise AppError(401, "LOGIN_FAILED", accounts.LOGIN_FAILED_MESSAGE)
+    _mark_login(db, user)
     return _login_response(user, response)

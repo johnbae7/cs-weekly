@@ -6,6 +6,8 @@
   reason은 아래처럼 정해진 짧은 코드만 쓴다.
 """
 
+from contextvars import ContextVar
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -15,9 +17,12 @@ ALLOWED = "allowed"
 BLOCKED = "blocked"
 
 _INSERT = text(
-    "INSERT INTO security_events (user_id, action, target, result, reason) "
-    "VALUES (:user_id, :action, :target, :result, :reason)"
+    "INSERT INTO security_events (user_id, action, target, result, reason, ip) "
+    "VALUES (:user_id, :action, :target, :result, :reason, :ip)"
 )
+# 이 요청의 접속 IP. main.py의 미들웨어가 요청마다 넣는다(로그인·횟수 제한과 같은 규칙, core/rate_limit.client_ip).
+# 요청 밖(스크립트·주기 작업)에서는 None이다
+current_ip: ContextVar[str | None] = ContextVar("current_ip", default=None)
 _MAX = 200
 
 
@@ -44,6 +49,7 @@ def record(
             "target": target[:_MAX] if target else None,
             "result": result,
             "reason": reason[:_MAX] if reason else None,
+            "ip": (current_ip.get() or "")[:64] or None,
         },
     )
     if commit:

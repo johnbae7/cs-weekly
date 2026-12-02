@@ -25,4 +25,5 @@ class SecurityEvent(Base):
     target: Mapped[str | None] = mapped_column(Text)
     result: Mapped[str] = mapped_column(Text, nullable=False)
     reason: Mapped[str | None] = mapped_column(Text)
+    ip: Mapped[str | None] = mapped_column(Text)  # 0009: 접속 IP(core/rate_limit.client_ip와 같은 규칙)
     created_at: Mapped[datetime] = created_at()

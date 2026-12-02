@@ -16,6 +16,7 @@ from app.core import database
 from app.core.config import check_required_secrets, get_settings
 from app.core.errors import install_error_handlers
 from app.core.metrics import HTTP_ERRORS, HTTP_LATENCY, HTTP_REQUESTS, SKIP_PATHS
+from app.core.rate_limit import client_ip
 from app.routers import (
     admin_users,
     auth,
@@ -28,7 +29,7 @@ from app.routers import (
     trends,
     uploads,
 )
-from app.services import generation
+from app.services import generation, security_log
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +93,7 @@ _SECURITY_HEADERS = {
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    security_log.current_ip.set(client_ip(request))  # 보안 기록에 접속 IP를 남긴다(0009)
     response = await call_next(request)
     for name, value in _SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)

@@ -99,6 +99,17 @@ def mask_values(text: str | None, values: list[str | None]) -> tuple[str, bool]:
     return text, hit
 
 
+def row_r1_kinds(content: str | None, resolution: str | None, private: list[str | None]) -> list[str]:
+    """한 상담 행의 R1 종류: 본문 속 전화·주민·카드·계좌·API 키 형태 + 같은 행의 고객명·주소·주문번호가 본문에 적혀 있으면 customer.
+
+    업로드할 때 모든 행에 대해 불러 consults.pii_kinds에 기록한다(0009). check_input의 행별 판정과 같은 규칙이다.
+    """
+    content, named_c = mask_values(content, private)
+    resolution, named_r = mask_values(resolution, private)
+    found = mask_pii(content)[1] + mask_pii(resolution)[1]
+    return sorted({k for k in found if k in R1_KINDS} | ({CUSTOMER_KIND} if named_c or named_r else set()))
+
+
 def find_r1(text: str | None) -> list[str]:
     """R1 대상(전화·주민·카드·계좌·API 키 형태) 종류. 이메일은 넣지 않는다."""
     return [kind for kind in mask_pii(text, include_email=False)[1] if kind in R1_KINDS]

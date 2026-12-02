@@ -156,6 +156,14 @@ def _generate(
 
     # 4) 입력 가드레일
     checked = guardrails.check_input(_llm_rows(db, upload.id), report.extra_request)
+    # R1(입력): 업로드 때 모든 행을 검사해 둔 기록(consults.pii_kinds)이 있으면 그것으로 판정한다.
+    # 기록이 없는 행이 있으면(0009 이전 업로드) 지금처럼 LLM에 보낼 행의 원문으로 판정한다
+    stored = db.execute(select(Consult.pii_kinds).where(Consult.upload_id == upload.id)).scalars().all()
+    if stored and all(kinds is not None for kinds in stored):
+        checked.pii_kinds = sorted({kind for kinds in stored for kind in kinds})
+        pii_rows = sum(1 for kinds in stored if kinds)
+    else:
+        pii_rows = len(checked.pii_consult_ids)
     if checked.extra_request_blocked:
         security_log.record(
             db, "guardrail_input", security_log.BLOCKED, user_id=report.requested_by, target=target,
@@ -169,7 +177,7 @@ def _generate(
     if checked.pii_kinds:
         security_log.record(
             db, "guardrail_mask", security_log.BLOCKED, user_id=report.requested_by, target=target,
-            reason=f"input:{','.join(checked.pii_kinds)} rows={len(checked.pii_consult_ids)}", commit=False,
+            reason=f"input:{','.join(checked.pii_kinds)} rows={pii_rows}", commit=False,
         )
     db.commit()
 

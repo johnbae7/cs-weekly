@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     test_migration_database_url: str = ""
     jwt_secret: str = ""  # 비어 있거나 changeme이면 앱 시작 실패 (check_required_secrets)
     jwt_expire_minutes: int = 480  # 잠정(협의 5)
+    # 새로고침용 세션 쿠키 서명 키(협의 38). 비어 있으면 JWT_SECRET을 쓴다. 따로 두면 쿠키만 한꺼번에 무효로 할 수 있다
+    session_secret: str = ""
 
     # 비밀번호 규칙·로그인 시도 제한 (잠정: 협의 16·35, 보안 확정 전). 규칙 내용은 core/password_policy.py
     password_min_length: int = 10
@@ -98,6 +100,8 @@ class Settings(BaseSettings):
 
     # 원본 행 조회(API-03)의 개인정보 표시. 잠정, 보안 담당 협의(2026-12-02 기본값 false로 변경).
     # false면 고객명·전화·이메일·주소·주문번호를 가리고, 문의내용·처리내용은 AI에 보낼 때와 같은 정규식으로 가린다
+    # 상담 원본의 개인정보 보관 기간(일). 0이면 정리하지 않는다. scripts/purge_pii.py가 이 기간이 지난 행을 정리한다(0009)
+    pii_retention_days: int = 0
     show_pii_in_raw_rows: bool = False
 
     # seed.py 테스트 계정 공통 비밀번호 (로컬·개발 전용)
@@ -111,6 +115,10 @@ class Settings(BaseSettings):
     @property
     def google_enabled(self) -> bool:
         return bool(self.google_client_id.strip() and self.google_client_secret.strip())
+
+    @property
+    def session_signing_key(self) -> str:
+        return self.session_secret.strip() or self.jwt_secret
 
     @property
     def llm_providers(self) -> list[str]:

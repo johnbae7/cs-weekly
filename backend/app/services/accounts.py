@@ -349,7 +349,7 @@ def approve(db: Session, actor: User, target: User, *, role: str, recipient_grou
         raise AppError(400, "GROUP_REQUIRED", "수신자는 수신 그룹을 지정해야 합니다.")
     group = recipient_group if role == "recipient" else None
     _transition(
-        db, target, "PENDING", {"status": "ACTIVE", "role": role, "recipient_group": group, "approved_by": actor.id}
+        db, target, "PENDING", {"status": "ACTIVE", "role": role, "recipient_group": group, "approved_by": actor.id, "approved_at": func.now()}
     )
     _sync_recipient(db, target, group)
     security_log.record(

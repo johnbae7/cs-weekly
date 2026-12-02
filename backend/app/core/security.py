@@ -63,7 +63,8 @@ def create_access_token(
         "iat": int(issued.timestamp()),
         "exp": expires_at or int((issued + timedelta(minutes=settings.jwt_expire_minutes)).timestamp()),
     }
-    return jwt.encode(payload, settings.jwt_secret, algorithm=_ALGORITHM)
+    key = settings.session_signing_key if typ == SESSION else settings.jwt_secret
+    return jwt.encode(payload, key, algorithm=_ALGORITHM)
 
 
 SESSION = "session"  # 새로고침해도 로그인을 되살리는 HttpOnly 쿠키의 typ(화면 스크립트는 읽을 수 없다)
@@ -75,7 +76,7 @@ def read_session_token(token: str | None) -> tuple[int, int, int] | None:
         return None
     try:
         payload = jwt.decode(
-            token, get_settings().jwt_secret, algorithms=[_ALGORITHM], options={"require": ["sub", "exp", "iat"]}
+            token, get_settings().session_signing_key, algorithms=[_ALGORITHM], options={"require": ["sub", "exp", "iat"]}
         )
         if payload.get("typ") != SESSION:
             return None

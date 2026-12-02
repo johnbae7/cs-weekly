@@ -91,7 +91,7 @@ def approve(db: Session, reviewer: User, report: Report) -> None:
     result = db.execute(
         update(Report)
         .where(Report.id == report.id, Report.status == "PENDING_APPROVAL")
-        .values(status="APPROVED", approved_by=reviewer.id)
+        .values(status="APPROVED", approved_by=reviewer.id, approved_at=func.now())
     )
     if result.rowcount == 0:
         db.rollback()
@@ -104,7 +104,7 @@ def reject(db: Session, reviewer: User, report: Report, reason: str) -> None:
     result = db.execute(
         update(Report)
         .where(Report.id == report.id, Report.status == "PENDING_APPROVAL")
-        .values(status="REJECTED", rejected_reason=reason)
+        .values(status="REJECTED", rejected_reason=reason, rejected_by=reviewer.id, rejected_at=func.now())
     )
     if result.rowcount == 0:
         db.rollback()

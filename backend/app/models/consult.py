@@ -4,6 +4,7 @@
 """
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, pk
@@ -51,3 +53,7 @@ class Consult(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False)
     agent: Mapped[str] = mapped_column(Text, nullable=False)
     satisfaction: Mapped[int | None] = mapped_column(SmallInteger)
+    # 0009: 업로드 때 이 행에서 발견한 민감정보 종류(R1, 같은 행 대조 포함). None이면 검사 전(예전 업로드), []이면 없음
+    pii_kinds: Mapped[list[Any] | None] = mapped_column(JSONB)
+    # 보관 기간이 지나 개인정보 칸을 비운 시각(scripts/purge_pii.py)
+    pii_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

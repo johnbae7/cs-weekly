@@ -223,6 +223,7 @@ def test_user_list_filter_and_fields(client, db):
     assert len(items) == 2
     assert set(items[0]) == {
         "id", "name", "email", "department", "role", "recipient_group", "status", "created_at", "approved_by", "approved_by_name",
+        "approved_at", "last_login_at",
     }
     assert "password" not in res.text
     assert client.get("/api/admin/users?status=NOPE", headers=auth(reviewer)).status_code == 400

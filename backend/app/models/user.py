@@ -46,4 +46,7 @@ class User(Base):
     # 로그아웃·비밀번호 변경 때 올린다. 토큰의 ver와 다르면 그 토큰은 받지 않는다(T-04)
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)
     approved_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    # 0009: 열람 승인 시각, 마지막 로그인 성공 시각(토큰을 받은 때)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at()

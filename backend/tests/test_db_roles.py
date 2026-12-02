@@ -86,3 +86,16 @@ def test_app_account_can_use_0008_report_columns(db, app_engine):
             text("INSERT INTO reports (upload_id, requested_by, retry_of) VALUES (:p, :u, :f)"),
             {"p": upload_id, "u": user.id, "f": failed},
         )
+
+
+def test_app_account_and_0009_columns(db, app_engine):
+    """0009 칸: 앱 계정은 users.last_login_at·approved_at을 쓰고 보안 기록에 ip를 넣을 수 있다.
+    보안 기록의 ip를 읽거나 비울 수는 없다(INSERT만). 접속 IP 정리는 소유자 계정 스크립트가 한다."""
+    user = make_user(db, "a@example.com", "uploader")
+    with app_engine.begin() as conn:
+        conn.execute(text("UPDATE users SET last_login_at = now(), approved_at = now() WHERE id = :i"), {"i": user.id})
+        conn.execute(text("INSERT INTO security_events (action, result, ip) VALUES ('login', 'allowed', '203.0.113.9')"))
+    for sql in ("UPDATE security_events SET ip = NULL", "SELECT ip FROM security_events"):
+        with app_engine.connect() as conn, pytest.raises(ProgrammingError, match="permission denied"):
+            conn.execute(text(sql))
+    assert db.execute(text("SELECT ip FROM security_events")).scalar_one() == "203.0.113.9"

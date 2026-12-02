@@ -62,6 +62,10 @@ class Report(Base):
     edited_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))  # 문장을 고친 팀장
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     retry_of: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("reports.id"), unique=True)  # 다시 생성한 실패 보고서
+    # 0009: 승인 시각, 반려한 팀장과 시각
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rejected_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    rejected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
