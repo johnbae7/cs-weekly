@@ -19,7 +19,7 @@ from app.core import database
 from app.core.config import get_settings
 from app.models import Delivery, Issue, Recipient, Report, Upload, User
 from app.models.enums import DELIVERY_ERROR_MAX
-from app.services import guardrails, mailer, security_log
+from app.services import guardrails, mailer, report_builder, security_log
 from app.services.issues import DEPARTMENT_LABEL
 from app.services.reports import GROUPS_BY_TRACK
 
@@ -60,6 +60,10 @@ def _context(db: Session, report: Report, upload: Upload) -> dict:
         "sent_at": datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
         "approved_by": approver.name if approver else None,
         "reminder": False,
+        # AI 작성 표시와 게시 방식(화면 보고서와 같은 문장). 검토 요청 메일은 게시 전이라 '팀장 검토 대기'가 된다
+        "ai_notice": report_builder.AI_NOTICE,
+        "edited_notice": report_builder.EDITED_NOTICE if report.edited_by is not None else None,
+        "publish_note": report_builder.publish_note(report.status, report.track),
     }
 
 

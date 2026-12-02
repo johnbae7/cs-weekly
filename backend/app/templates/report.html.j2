@@ -25,12 +25,17 @@
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 24px; }
   .ids { color: #6b7280; font-size: 0.82rem; }
   .up { color: #b42318; } .down { color: #17663a; }
+  .ai-note { margin: 0 0 4px; padding: 8px 12px; border-radius: 8px; background: #f3f6f8; color: #374151; font-size: 0.87rem; }
+  .ai-note strong { color: #0f6e66; margin-left: 6px; }
+  .publish-note { margin-top: 28px; padding-top: 10px; border-top: 1px solid #e6e8ec; color: #374151; font-size: 0.87rem; }
 </style>
 </head>
 <body>
 {%- macro signed(n, unit="") -%}
   {%- if n is none -%}–{%- else -%}<span class="{{ 'up' if n > 0 else ('down' if n < 0 else '') }}">{{ '+' if n > 0 else '' }}{{ n }}{{ unit }}</span>{%- endif -%}
 {%- endmacro %}
+
+<p class="ai-note">{{ ai_notice }}{% if edited_notice %}<strong>{{ edited_notice }}</strong>{% endif %}</p>
 
 <h2><span>1</span>이번 기간 요약</h2>
 {% for line in s.summary.split('\n') if line.strip() %}<p>{{ line }}</p>{% else %}<p class="muted">요약이 없습니다.</p>{% endfor %}
@@ -99,5 +104,6 @@
 {% for f in m.followups %}<tr><td>{{ f.title }}{% if f.recurrence %} <strong>(재발)</strong>{% endif %}</td><td>{{ f.department }}</td><td>{{ f.status }}</td><td>{{ f.action_result or f.action_note or '–' }}</td></tr>{% endfor %}
 </tbody></table>
 {% else %}<p class="muted">이어지는 이슈가 없습니다.</p>{% endif %}
+{% if publish_note %}<p class="publish-note">{{ publish_note }}</p>{% endif %}
 </body>
 </html>

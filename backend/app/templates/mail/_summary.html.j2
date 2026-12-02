@@ -1,4 +1,5 @@
 {#- 요약 3줄 · 핵심 숫자 · 판정 · 위험도 · 이슈 제목 (docs/prd.md 7.4) -#}
+<p style="margin:0 0 10px;padding:8px 12px;background:#f3f6f8;border-radius:8px;font-size:13px;color:#374151;">{{ ai_notice }}{% if edited_notice %} <strong style="color:#0f6e66;">{{ edited_notice }}</strong>{% endif %}</p>
 {% for line in summary_lines %}<p style="margin:0 0 6px;">{{ line }}</p>{% endfor %}
 <p style="margin:14px 0 6px;color:#374151;">
   총 문의 <strong>{{ kpi.total }}건</strong> · 완료율 <strong>{{ kpi.completion_rate }}%</strong> · 미처리 <strong>{{ kpi.pending }}건</strong>
@@ -16,3 +17,4 @@
 <ul style="margin:0 0 6px;padding-left:20px;">{% for i in issues %}<li>{{ i.title }} <span style="color:#6b7280;">· 조치 담당 {{ i.department }}</span></li>{% endfor %}</ul>
 <p style="margin:0 0 6px;font-size:13px;">조치 입력: <a href="{{ issues_link }}" style="color:#0f6e66;">{{ issues_link }}</a></p>
 {% endif %}
+{% if publish_note %}<p style="margin:12px 0 0;font-size:13px;color:#374151;">{{ publish_note }}</p>{% endif %}

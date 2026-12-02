@@ -176,7 +176,8 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
     html = None
     if report.metrics_json:
         html = report_builder.render_report(
-            report.metrics_json, report.sections_json, report.risk_score, report.risk_reasons
+            report.metrics_json, report.sections_json, report.risk_score, report.risk_reasons,
+            status=report.status, track=report.track, edited=report.edited_by is not None,
         )
     return ReportDetail(
         id=report.id,

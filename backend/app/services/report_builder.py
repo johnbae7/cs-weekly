@@ -24,11 +24,36 @@ _env.filters["score"] = format_score
 EMPTY_SECTIONS = {"summary": "", "complaints": [], "next_actions": [], "comparison_text": None}
 
 
-def render_report(metrics: dict, sections: dict | None, risk_score: float | None, risk_reasons: list | None) -> str:
+# AI 작성 표시(2026-12-02 팀장 결정). 화면 보고서와 메일 요약에 같은 문장을 쓴다. 화면 문구에 '절'을 쓰지 않는다
+AI_NOTICE = "요약·불만·확인 사항·비교 문장은 AI가 작성했고, 숫자와 위험도는 시스템이 집계·계산했습니다."
+EDITED_NOTICE = "팀장이 일부 수정함"
+PUBLISHED = ("APPROVED", "AUTO_APPROVED", "DELIVERED", "DELIVERY_FAILED")
+
+
+def publish_note(status: str | None, track: str | None) -> str | None:
+    """보고서 끝 게시 방식 꼬리말. 게시 전에는 '팀장 검토 대기', 반려는 게시되지 않았음을 적는다."""
+    if status in PUBLISHED:
+        if track == "AUTO":
+            return "게시 방식: 자동 게시(판정 사유가 없고 위험도가 기준보다 낮아 팀장 검토 없이 게시했습니다)"
+        return "게시 방식: 팀장 승인 후 게시"
+    if status == "PENDING_APPROVAL":
+        return "팀장 검토 대기: 아직 게시되지 않았습니다"
+    if status == "REJECTED":
+        return "팀장이 반려해 게시되지 않았습니다"
+    return None
+
+
+def render_report(
+    metrics: dict, sections: dict | None, risk_score: float | None, risk_reasons: list | None,
+    *, status: str | None = None, track: str | None = None, edited: bool = False,
+) -> str:
     metrics = {"followups": [], **metrics}
     return _env.get_template("report.html.j2").render(
         m=metrics,
         s={**EMPTY_SECTIONS, **(sections or {})},
         risk_score=risk_score,
         risk_reasons=risk_reasons or [],
+        ai_notice=AI_NOTICE,
+        edited_notice=EDITED_NOTICE if edited else None,
+        publish_note=publish_note(status, track),
     )
