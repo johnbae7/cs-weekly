@@ -86,6 +86,7 @@ def judge(
     defects_by_product: dict[str, int] | None = None,
     compare: dict | None = None,
     injection_found: bool = False,
+    resubmit_note: str | None = None,
 ) -> Decision:
     settings = get_settings()
     reasons: list[dict] = []
@@ -114,7 +115,10 @@ def judge(
         })
         issues.append(IssueDraft("R3", title, line["name"]))
 
-    if request_review:
+    # 반려 뒤 다시 작성한 보고서는 팀장이 다시 확인한다(자동 게시하지 않음). 이전 반려 사유를 함께 남긴다
+    if resubmit_note:
+        reasons.append({"rule": "R4", "detail": resubmit_note})
+    elif request_review:
         reasons.append({"rule": "R4", "detail": "작성자가 팀장 검토를 요청"})
 
     if risk_score is None:  # 위험도 계산 중 예외(안전한 쪽으로 1트랙)

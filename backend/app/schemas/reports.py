@@ -13,6 +13,8 @@ class ReportCreate(BaseModel):
     compare_upload_id: int | None = None
     extra_request: str | None = None
     request_review: bool = False
+    # 반려된 내 보고서를 다시 작성할 때 그 보고서 번호. 다시 작성한 보고서는 늘 팀장 검토를 거친다(R4)
+    resubmit_of: int | None = None
 
     @field_validator("extra_request")
     @classmethod
@@ -73,6 +75,11 @@ class ReportDetail(BaseModel):
     published_at: datetime | None
     risk_max: int
     risk_threshold: int
+    # 다시 작성할 때 이전 입력을 채우기 위한 값. 요청한 작성자와 검토자에게만 준다(수신자에게는 None)
+    upload_id: int | None = None
+    compare_upload_id: int | None = None
+    extra_request: str | None = None
+    resubmit_of: int | None = None
 
 
 class ComplaintEdit(BaseModel):

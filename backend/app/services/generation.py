@@ -89,12 +89,12 @@ def _fail(db: Session, report_id: int) -> None:
     _finish(db, report_id, {"status": "GENERATION_FAILED"})
 
 
-def run_generation(report_id: int, request_review: bool = False) -> None:
+def run_generation(report_id: int, request_review: bool = False, resubmit_note: str | None = None) -> None:
     """백그라운드 작업. 요청과 다른 DB 세션을 쓴다. 예외를 밖으로 내보내지 않는다."""
     database.get_engine()
     with database.SessionLocal() as db:
         try:
-            _generate(db, report_id, request_review)
+            _generate(db, report_id, request_review, resubmit_note=resubmit_note)
         except llm_client.LLMUnavailable:
             logger.warning("보고서 생성 실패: report=%s LLM 업체 모두 실패", report_id)
             _fail(db, report_id)
@@ -130,7 +130,9 @@ def is_previous_period(db: Session, upload: Upload, compare_upload: Upload) -> b
     return between == 0
 
 
-def _generate(db: Session, report_id: int, request_review: bool, notify: bool = True) -> None:
+def _generate(
+    db: Session, report_id: int, request_review: bool, notify: bool = True, resubmit_note: str | None = None
+) -> None:
     report = db.get(Report, report_id)
     if report is None or report.status != "GENERATING":
         return
@@ -213,6 +215,7 @@ def _generate(db: Session, report_id: int, request_review: bool, notify: bool = 
         input_pii=checked.pii_kinds,
         output_pii=output.pii_kinds,
         request_review=request_review,
+        resubmit_note=resubmit_note,
         invalid_evidence=len(output.invalid_evidence_ids),
         number_mismatches=len(output.number_mismatches),
         risk_score=risk.score if risk else None,

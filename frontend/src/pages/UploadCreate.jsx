@@ -1,6 +1,6 @@
 // 화면 2. 업로드·생성 — API-02(업로드), API-14(목록·비교 기준), API-04(생성 요청)
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client.js";
 import Empty from "../components/Empty.jsx";
 
@@ -19,6 +19,17 @@ export default function UploadCreate() {
   const [result, setResult] = useState(null); // 성공한 업로드
   const [failure, setFailure] = useState(null); // {message, errors, truncated}
   const [uploads, setUploads] = useState(null);
+  const [params] = useSearchParams();
+  const resubmitId = params.get("resubmit");
+  const [resubmit, setResubmit] = useState(null); // 다시 작성할 반려 보고서
+  const [resubmitError, setResubmitError] = useState("");
+
+  useEffect(() => {
+    if (!resubmitId) return setResubmit(null);
+    api(`/reports/${resubmitId}`)
+      .then((r) => (r.status === "REJECTED" ? setResubmit(r) : setResubmitError("반려된 보고서만 다시 작성할 수 있습니다.")))
+      .catch((e) => setResubmitError(e.message));
+  }, [resubmitId]);
 
   const load = useCallback(async () => {
     try {
@@ -68,10 +79,24 @@ export default function UploadCreate() {
     <section>
       <div className="page-head">
         <div>
-          <h1>새 보고서</h1>
+          <h1>{resubmitId ? "보고서 다시 작성" : "새 보고서"}</h1>
           <p>상담기록 파일을 올리면 형식과 15개 열을 검사한 뒤 저장합니다.</p>
         </div>
       </div>
+
+      {resubmitError && <p className="alert alert-error" role="alert">{resubmitError}</p>}
+      {resubmit && (
+        <div className="card card-pad resubmit-card">
+          <h2>반려된 보고서 #{resubmit.id} 다시 작성</h2>
+          <p className="resubmit-reason"><strong>반려 사유</strong> {resubmit.rejected_reason}</p>
+          <ul className="muted small">
+            <li>숫자가 틀렸거나 자료가 빠졌으면 고친 파일을 아래 1번에서 다시 올리고, 2번의 대상 기간을 새 파일로 고르십시오.</li>
+            <li>요약 방향이 문제였다면 2번의 추가 요청을 고쳐 다시 만드십시오. 이전에 쓴 값을 채워 두었습니다.</li>
+            <li>다시 만든 보고서는 새 보고서로 만들어지고, 위험도와 상관없이 팀장이 확인한 뒤 게시합니다. 원래 보고서는 반려 상태로 남습니다.</li>
+          </ul>
+          <Link className="small" to={`/reports/${resubmit.id}`}>반려된 보고서 보기</Link>
+        </div>
+      )}
 
       <div className="card card-pad">
         <h2>1. 상담기록 파일 올리기</h2>
@@ -145,7 +170,7 @@ export default function UploadCreate() {
         )}
       </div>
 
-      <GenerateForm uploads={uploads ?? []} preferredId={result?.id} />
+      <GenerateForm uploads={uploads ?? []} preferredId={result?.id} resubmit={resubmit} />
 
       <div className="section">
         <div className="section-head">
@@ -187,7 +212,7 @@ function previousOf(target, uploads) {
     .sort((a, b) => (a.period_end < b.period_end ? 1 : -1))[0];
 }
 
-function GenerateForm({ uploads, preferredId }) {
+function GenerateForm({ uploads, preferredId, resubmit }) {
   const navigate = useNavigate();
   const [targetId, setTargetId] = useState("");
   const [compareId, setCompareId] = useState("");
@@ -196,19 +221,35 @@ function GenerateForm({ uploads, preferredId }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  // 방금 올린 파일이 있으면 그것을, 없으면 가장 최근 기간을 대상으로 잡는다
+  // 방금 올린 파일이 있으면 그것을, 다시 작성이면 원래 대상을, 없으면 가장 최근 기간을 대상으로 잡는다
   useEffect(() => {
     if (uploads.length === 0) return;
-    setTargetId((current) => String(preferredId ?? (current || uploads[0].id)));
-  }, [uploads, preferredId]);
+    const original = resubmit && uploads.some((u) => u.id === resubmit.upload_id) ? resubmit.upload_id : null;
+    setTargetId((current) => String(preferredId ?? (current || original || uploads[0].id)));
+  }, [uploads, preferredId, resubmit]);
+
+  // 다시 작성: 원래 대상 기간과 이전 추가 요청을 한 번 채우고 팀장 검토를 켠다
+  // (서버도 다시 작성한 보고서는 늘 팀장 검토로 보낸다). 보고서와 파일 목록 중 늦게 온 쪽에 맞춰 한 번만 채운다
+  const filled = useRef(null);
+  useEffect(() => {
+    if (!resubmit || uploads.length === 0 || filled.current === resubmit.id) return;
+    filled.current = resubmit.id;
+    if (!preferredId && uploads.some((u) => u.id === resubmit.upload_id)) setTargetId(String(resubmit.upload_id));
+    setExtra(resubmit.extra_request ?? "");
+    setRequestReview(true);
+  }, [resubmit, uploads, preferredId]);
 
   const target = uploads.find((u) => String(u.id) === targetId);
-  // 대상이 바뀌면 비교 기준 기본값을 직전 기간으로
+  // 대상이 바뀌면 비교 기준 기본값을 직전 기간으로. 다시 작성의 원래 대상이면 이전 비교 기준을 쓴다
   useEffect(() => {
     if (!target) return;
+    if (resubmit && target.id === resubmit.upload_id) {
+      setCompareId(resubmit.compare_upload_id ? String(resubmit.compare_upload_id) : "");
+      return;
+    }
     const previous = previousOf(target, uploads);
     setCompareId(previous ? String(previous.id) : "");
-  }, [targetId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [targetId, resubmit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (uploads.length === 0) return null;
 
@@ -224,6 +265,7 @@ function GenerateForm({ uploads, preferredId }) {
           compare_upload_id: compareId ? Number(compareId) : null,
           extra_request: extra.trim() || null,
           request_review: requestReview,
+          resubmit_of: resubmit ? resubmit.id : null,
         },
       });
       navigate("/"); // 게시판에서 '생성 중' → 완료를 본다
@@ -264,13 +306,23 @@ function GenerateForm({ uploads, preferredId }) {
         />
       </label>
       <label className="check">
-        <input type="checkbox" checked={requestReview} onChange={(e) => setRequestReview(e.target.checked)} />
-        <span>팀장 검토 요청 <em className="muted">체크하면 자동 게시되지 않고 팀장 승인을 거칩니다</em></span>
+        <input
+          type="checkbox"
+          checked={requestReview || Boolean(resubmit)}
+          disabled={Boolean(resubmit)}
+          onChange={(e) => setRequestReview(e.target.checked)}
+        />
+        <span>
+          팀장 검토 요청{" "}
+          <em className="muted">
+            {resubmit ? "다시 작성한 보고서는 늘 팀장이 확인합니다" : "체크하면 자동 게시되지 않고 팀장 승인을 거칩니다"}
+          </em>
+        </span>
       </label>
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       <div className="actions">
         <button type="submit" className="btn btn-primary" disabled={busy || !targetId}>
-          {busy ? "요청하는 중…" : "보고서 생성"}
+          {busy ? "요청하는 중…" : resubmit ? "다시 작성해 생성" : "보고서 생성"}
         </button>
       </div>
     </form>

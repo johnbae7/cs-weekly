@@ -1,0 +1,75 @@
+"""반려된 보고서 다시 작성 (API-04 resubmit_of, 2026-12-02 팀장 지시).
+
+다시 작성한 보고서는 새 보고서로 만들고, 위험도·판정과 상관없이 팀장 검토(R4)를 거친다.
+"""
+
+from sqlalchemy import text
+
+from tests.helpers import auth, events, make_user
+from tests.test_review import _make, _status
+
+
+def _reject(client, world, report_id=1, reason="요약이 실제와 다릅니다"):
+    res = client.post(f"/api/reports/{report_id}/reject", json={"reason": reason}, headers=auth(world["reviewer"]))
+    assert res.status_code == 200
+
+
+def _upload_id(db, report_id=1):
+    return db.execute(text("SELECT upload_id FROM reports WHERE id = :i"), {"i": report_id}).scalar_one()
+
+
+def _resubmit(client, db, user, original_id=1, **body):
+    payload = {"upload_id": _upload_id(db, original_id), "resubmit_of": original_id, **body}
+    return client.post("/api/reports", json=payload, headers=auth(user))
+
+
+def test_resubmitted_report_always_goes_to_team_lead_with_previous_reason(client, db, world):
+    _make(client, world)
+    _reject(client, world)
+    res = _resubmit(client, db, world["uploader"], extra_request="배송 지연을 자세히")
+    assert res.status_code == 202
+    new_id = res.json()["id"]
+    assert new_id != 1 and _status(db, new_id) == "PENDING_APPROVAL"  # 자동 게시되지 않는다
+    assert _status(db, 1) == "REJECTED"  # 원래 보고서는 그대로 남는다
+    detail = client.get(f"/api/reports/{new_id}", headers=auth(world["reviewer"])).json()
+    assert detail["track"] == "REVIEW"
+    r4 = [r["detail"] for r in detail["review_reasons"] if r["rule"] == "R4"]
+    assert r4 == ["반려된 보고서 #1을 다시 작성함. 이전 반려 사유: 요약이 실제와 다릅니다"]
+    assert detail["resubmit_of"] == 1 and detail["extra_request"] == "배송 지연을 자세히"
+
+
+def test_uploader_sees_previous_inputs_on_rejected_report(client, db, world):
+    _make(client, world)
+    _reject(client, world)
+    detail = client.get("/api/reports/1", headers=auth(world["uploader"])).json()
+    assert detail["status"] == "REJECTED" and detail["rejected_reason"] == "요약이 실제와 다릅니다"
+    assert detail["upload_id"] == _upload_id(db) and detail["resubmit_of"] is None
+
+
+def test_only_own_rejected_report_can_be_resubmitted(client, db, world):
+    _make(client, world)
+    other = make_user(db, "up2@example.com", "uploader", name="다른작성자")
+    # 아직 반려되지 않은 보고서는 409
+    assert _resubmit(client, db, world["uploader"]).status_code == 409
+    _reject(client, world)
+    # 남의 보고서와 없는 보고서는 같은 403(T-01, T-32). 대상 업로드는 자기 것으로 맞춰 소유 검사만 본다
+    own_upload = client.post(
+        "/api/uploads", files={"file": ("b.csv", _csv(), "text/csv")}, headers=auth(other)
+    ).json()["id"]
+    for original in (1, 999):
+        res = client.post("/api/reports", json={"upload_id": own_upload, "resubmit_of": original}, headers=auth(other))
+        assert res.status_code == 403
+    assert any(e["action"] == "report_resubmit" and e["result"] == "blocked" for e in events(db))
+
+
+def test_recipient_does_not_get_uploader_inputs(client, db, world):
+    _make(client, world, review=False)  # 2트랙: 승인 없이 게시
+    assert _status(db) == "DELIVERED"
+    detail = client.get("/api/reports/1", headers=auth(world["cs1"])).json()
+    assert detail["upload_id"] is None and detail["extra_request"] is None and detail["resubmit_of"] is None
+
+
+def _csv():
+    from tests.test_uploads import ROW, csv_bytes
+
+    return csv_bytes([{**ROW, "문의내용": "배송이 늦어요"}])

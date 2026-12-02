@@ -154,6 +154,9 @@ export default function Board() {
                       {r.status === "GENERATION_FAILED" && role === "uploader" && (
                         <Link className="btn btn-sm" to="/upload" onClick={(e) => e.stopPropagation()}>다시 생성</Link>
                       )}
+                      {r.status === "REJECTED" && role === "uploader" && (
+                        <Link className="btn btn-sm" to={`/upload?resubmit=${r.id}`} onClick={(e) => e.stopPropagation()}>다시 작성</Link>
+                      )}
                     </td>
                   </tr>,
                 ];

@@ -65,11 +65,36 @@ def create_report(body: ReportCreate, user: UserDep, db: DbDep, tasks: Backgroun
     ):
         security_log.record(db, "report_create", security_log.BLOCKED, user_id=user.id, reason="rate_limit")
         raise rate_limit.too_many("보고서 생성 요청이 너무 많습니다. 생성 중인 보고서가 끝난 뒤 다시 시도해 주십시오.")
+    resubmit_note = None
+    if body.resubmit_of is not None:
+        resubmit_note = _resubmit_note(db, user, body.resubmit_of)
     report = generation.create_report(
         db, requested_by=user.id, upload=upload, compare_upload=compare_upload, extra_request=body.extra_request
     )
-    tasks.add_task(generation.run_generation, report.id, body.request_review)
+    tasks.add_task(generation.run_generation, report.id, body.request_review, resubmit_note)
     return ReportAccepted(id=report.id, status=report.status)
+
+
+def _resubmit_note(db, user, original_id: int) -> str:
+    """다시 작성의 원래 보고서를 확인한다. 본인이 요청한 반려 보고서만 된다.
+
+    없는 보고서와 남의 보고서는 같은 403(T-01, T-32), 반려 상태가 아니면 409.
+    돌려주는 문장은 새 보고서의 판정 사유(R4)에 남아 팀장이 이전 반려 사유를 같이 본다.
+    """
+    original = db.get(Report, original_id)
+    target = f"report:{original_id}"
+    check_access(
+        db, user, "report_resubmit", target=target,
+        owned=original is not None and original.requested_by == user.id,
+    )
+    check_access(
+        db, user, "report_resubmit", target=target, state_ok=original.status == "REJECTED",
+        state_message="반려된 보고서만 다시 작성할 수 있습니다.",
+    )
+    reason = (original.rejected_reason or "").strip()
+    if len(reason) > 120:
+        reason = reason[:120] + "…"
+    return f"반려된 보고서 #{original_id}을 다시 작성함. 이전 반려 사유: {reason or '없음'}"
 
 
 @router.get("", response_model=ReportList, summary="API-05 보고서 목록")
@@ -129,7 +154,24 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
         published_at=report.published_at,
         risk_max=RISK_MAX,
         risk_threshold=get_settings().risk_score_threshold,
+        **(_inputs(report) if user.role == "reviewer" or report.requested_by == user.id else {}),
     )
+
+
+def _inputs(report: Report) -> dict:
+    """다시 작성할 때 채울 이전 입력. 다시 작성한 보고서면 원래 번호도 판정 사유에서 찾아 준다."""
+    original = None
+    for reason in report.review_reasons or []:
+        detail = reason.get("detail", "") if isinstance(reason, dict) else ""
+        if reason.get("rule") == "R4" and detail.startswith("반려된 보고서 #"):
+            number = detail[len("반려된 보고서 #"):].split("을", 1)[0]
+            original = int(number) if number.isdigit() else None
+    return {
+        "upload_id": report.upload_id,
+        "compare_upload_id": report.compare_upload_id,
+        "extra_request": report.extra_request,
+        "resubmit_of": original,
+    }
 
 
 def _reviewable(db, user, report_id: int, action: str) -> Report:

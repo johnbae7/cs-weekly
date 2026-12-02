@@ -114,7 +114,17 @@ export default function ReportDetail() {
         <ReviewPanel key={report.id} report={report} onChanged={load} />
       )}
       {report.status === "REJECTED" && (
-        <p className="alert alert-error">반려된 보고서입니다. 사유: {report.rejected_reason}</p>
+        <div className="alert alert-error rejected-note">
+          <span>반려된 보고서입니다. 사유: {report.rejected_reason}</span>
+          {role === "uploader" && (
+            <Link className="btn btn-sm" to={`/upload?resubmit=${report.id}`}>다시 작성</Link>
+          )}
+        </div>
+      )}
+      {report.resubmit_of && (
+        <p className="alert alert-warn">
+          반려된 보고서 <Link to={`/reports/${report.resubmit_of}`}>#{report.resubmit_of}</Link>을 다시 작성한 보고서입니다. 다시 작성한 보고서는 팀장이 확인한 뒤 게시합니다.
+        </p>
       )}
       {report.status === "DELIVERY_FAILED" && (
         <p className="alert alert-warn">게시되었지만 일부 수신자에게 메일을 보내지 못했습니다.</p>
