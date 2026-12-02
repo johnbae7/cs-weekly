@@ -120,6 +120,7 @@ export default function Issues() {
         </p>
       )}
 
+      <h2 className="zone-title">이슈 목록</h2>
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {!issues ? (
         !error && <p className="muted">불러오는 중…</p>
@@ -133,7 +134,9 @@ export default function Issues() {
         </div>
       )}
 
-      <div className="card card-pad section">
+      {/* 추이는 이슈 목록과 구역을 나눈다(이슈가 늘어도 어디부터 추이인지 보이게) */}
+      <h2 className="zone-title">최근 4주 추이</h2>
+      <div className="card card-pad">
         {weeks ? <TrendChart weeks={weeks} /> : <p className="muted">추이를 불러오는 중…</p>}
       </div>
     </section>
@@ -150,6 +153,11 @@ function IssueCard({ issue, role, accounts, onChanged }) {
   // 조치 내용·결과는 담당 부서가 적는다. 팀장에게는 입력칸을 접어 두고, 꼭 필요할 때만 대신 입력한다
   const [proxy, setProxy] = useState(false);
   const canAct = !reviewer || proxy;
+  // 해결된 이슈는 한 줄로 접어 둔다(눌러서 펼친다). 팀장 메모칸은 눌렀을 때만 연다
+  const resolved = issue.status === "RESOLVED";
+  const [expanded, setExpanded] = useState(false);
+  const [memoOpen, setMemoOpen] = useState(false);
+  const folded = resolved && !expanded;
 
   const send = async (body) => {
     setBusy(true);
@@ -165,7 +173,7 @@ function IssueCard({ issue, role, accounts, onChanged }) {
   };
 
   return (
-    <article className="card card-pad issue">
+    <article className={`card card-pad issue${folded ? " folded" : ""}`}>
       <header className="issue-head">
         <div>
           <span className={`badge ${TONE[issue.status]}`}>{ISSUE_STATUS[issue.status]}</span>
@@ -175,7 +183,14 @@ function IssueCard({ issue, role, accounts, onChanged }) {
               재발
             </span>
           )}
+          <div className="issue-title">
           <h2>{issue.title}</h2>
+          {resolved && (
+            <button type="button" className="link small issue-toggle" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
+              {expanded ? "접기 ▴" : `해결 ${issue.resolved_at ? time(issue.resolved_at) : ""} · 자세히 ▾`}
+            </button>
+          )}
+          </div>
           <p className="muted small">
             조치 담당 {RECIPIENT_GROUPS[issue.department]} · <Link to={`/reports/${issue.report_id}`}>판정된 보고서</Link>
             {issue.updated_by_name && (
@@ -185,6 +200,8 @@ function IssueCard({ issue, role, accounts, onChanged }) {
         </div>
       </header>
 
+      {folded ? null : (
+      <>
       {issue.recurrence_of && (
         <p className="alert alert-warn">
           이전에 해결한 이슈가 다시 판정되었습니다. 이전 이슈: {issue.previous_title ?? `#${issue.recurrence_of}`}
@@ -286,7 +303,22 @@ function IssueCard({ issue, role, accounts, onChanged }) {
         </details>
       )}
 
-      {reviewer && (
+      {reviewer && !memoOpen && (
+        <div className="issue-review compact">
+          {issue.note && <p className="muted small">팀장 메모: {issue.note}</p>}
+          <div className="actions">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMemoOpen(true)}>
+              {issue.note ? "메모 고치기" : "메모 쓰기"}
+            </button>
+            {resolved && (
+              <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => setMemoOpen(true)}>
+                조치 중으로 되돌리기…
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {reviewer && memoOpen && (
         <div className="issue-review">
           <label className="field">
             <span>팀장 메모 <em>(담당 부서에 보입니다)</em></span>
@@ -299,8 +331,11 @@ function IssueCard({ issue, role, accounts, onChanged }) {
                 조치 중으로 되돌리기
               </button>
             )}
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setMemo(issue.note ?? ""); setMemoOpen(false); }}>닫기</button>
           </div>
         </div>
+      )}
+      </>
       )}
       {error && <p className="alert alert-error" role="alert">{error}</p>}
     </article>

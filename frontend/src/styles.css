@@ -569,3 +569,15 @@ details.fold[open] > summary { margin-bottom: 14px; }
 details.fold.guide { margin-bottom: 14px; }
 details.fold.guide > summary { font-size: 0.87rem; color: var(--muted); }
 details.fold.guide[open] > summary { margin-bottom: 10px; }
+
+/* 이슈 화면(2026-12-03): 구역 제목, 해결된 이슈 한 줄 접기, 팀장 메모는 눌렀을 때만 */
+.zone-title { margin: 28px 0 12px; font-size: 1rem; color: var(--muted); }
+.zone-title:first-of-type { margin-top: 8px; }
+.issue-toggle { white-space: nowrap; }
+.issue-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.issue-review.compact { border-top: 0; padding-top: 0; margin-top: 10px; }
+.issue-review.compact p { margin: 0 0 6px; }
+.issue.folded { padding-top: 12px; padding-bottom: 12px; }
+.issue.folded .issue-head p { display: none; }
+.issue.folded .issue-title { display: inline-flex; vertical-align: middle; }
+.issue.folded .issue-head h2 { margin: 0; font-size: 0.98rem; }
