@@ -268,7 +268,7 @@ def test_raw_rows_access(client, db, uploader):
     assert own.status_code == 200
     assert own.json()["total"] == 5
     assert [r["consult_id"] for r in own.json()["items"]] == ["C-002", "C-003"]
-    assert len(own.json()["items"][0]) == 15 and own.json()["items"][0]["phone"] == "010-0000-0000"
+    assert len(own.json()["items"][0]) == 15 and own.json()["items"][0]["phone"] != "010-0000-0000"  # 기본은 가림
     assert client.get("/api/uploads/1/consults", headers=auth(reviewer)).status_code == 200
 
     assert client.get("/api/uploads/1/consults", headers=auth(recipient)).status_code == 403
@@ -280,12 +280,32 @@ def test_raw_rows_access(client, db, uploader):
     assert client.get("/api/uploads/1/consults?size=101", headers=auth(uploader)).status_code == 400
 
 
-def test_raw_rows_can_be_masked_by_setting(client, uploader, monkeypatch):
-    upload(client, uploader, "a.csv", csv_bytes([ROW]))
-    monkeypatch.setattr(get_settings(), "show_pii_in_raw_rows", False)
-    item = client.get("/api/uploads/1/consults", headers=auth(uploader)).json()["items"][0]
+def test_raw_rows_are_masked_by_default(client, uploader):
+    """SHOW_PII_IN_RAW_ROWS 기본값은 false(잠정, 보안 담당 협의). 5개 칸과 문의내용·처리내용 속 개인정보 형태를 가린다."""
+    import re
+
+    assert type(get_settings()).model_fields["show_pii_in_raw_rows"].default is False
+    row = {
+        **ROW, "문의내용": "연락처 010-1234-5678, 카드 1234-5678-9012-3456 입니다", "처리내용": "회신 메일 back@example.com",
+        "주소": "서울시 어딘가 1", "주문번호": "ORD-123456",
+    }
+    upload(client, uploader, "a.csv", csv_bytes([row]))
+    res = client.get("/api/uploads/1/consults", headers=auth(uploader))
+    item = res.json()["items"][0]
     assert item["customer_name"] == "가***" and item["phone"].startswith("0********") and "@" not in item["email"]
-    assert item["content"] == "언제 도착하나요?"
+    assert item["content"] == "연락처 [전화번호], 카드 [카드번호] 입니다" and item["resolution"] == "회신 메일 [이메일]"
+    assert item["agent"] == "상담원01"  # 상담원 이름은 그대로 둔다
+    body = res.text
+    assert not re.search(r"01[016789]-?\d{3,4}-?\d{4}", body)  # 전화번호 형태
+    assert not re.search(r"\d{4}-\d{4}-\d{4}-\d{4}", body)  # 카드번호 형태
+    assert not re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", body)  # 이메일 형태
+
+
+def test_raw_rows_show_pii_only_when_setting_is_true(client, uploader, monkeypatch):
+    monkeypatch.setattr(get_settings(), "show_pii_in_raw_rows", True)
+    upload(client, uploader, "a.csv", csv_bytes([{**ROW, "문의내용": "연락처 010-1234-5678"}]))
+    item = client.get("/api/uploads/1/consults", headers=auth(uploader)).json()["items"][0]
+    assert item["phone"] == "010-0000-0000" and item["content"] == "연락처 010-1234-5678"
 
 
 def test_upload_error_does_not_echo_personal_data(client, db, uploader):

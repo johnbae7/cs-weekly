@@ -5,9 +5,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models import Consult, Upload, User
+from app.services import guardrails
 from app.services.upload_parser import ParsedUpload
 
 PII_COLUMNS = ("customer_name", "phone", "email", "address", "order_no")
+TEXT_COLUMNS = ("content", "resolution")  # 본문 속 개인정보 형태만 가린다
 _INSERT_CHUNK = 1000
 
 
@@ -62,7 +64,7 @@ def list_consults(db: Session, upload: Upload, page: int, size: int) -> tuple[li
         .offset((page - 1) * size)
         .limit(size)
     ).all()
-    show_pii = get_settings().show_pii_in_raw_rows  # 잠정: 보안 확정 전에는 그대로 보여 준다
+    show_pii = get_settings().show_pii_in_raw_rows  # 잠정(보안 담당 협의). 기본은 가림
     items = []
     for c in rows:
         item = {
@@ -75,5 +77,8 @@ def list_consults(db: Session, upload: Upload, page: int, size: int) -> tuple[li
         if not show_pii:
             for column in PII_COLUMNS:
                 item[column] = _mask(item[column])
+            # 본문 속 전화·카드·주민·계좌·API 키·이메일 형태는 AI에 보낼 때와 같은 규칙으로 가린다. 상담원 이름은 그대로
+            for column in TEXT_COLUMNS:
+                item[column] = guardrails.mask_pii(item[column])[0] if item[column] else item[column]
         items.append(item)
     return items, total

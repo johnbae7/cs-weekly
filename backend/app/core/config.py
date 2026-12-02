@@ -96,8 +96,9 @@ class Settings(BaseSettings):
     issue_department_default: str = "ops"
     issue_department_overrides: str = ""  # 예: "결제:cs,기타:cs"
 
-    # 원본 행 조회의 개인정보 표시 (보안 확정 전 잠정)
-    show_pii_in_raw_rows: bool = True
+    # 원본 행 조회(API-03)의 개인정보 표시. 잠정, 보안 담당 협의(2026-12-02 기본값 false로 변경).
+    # false면 고객명·전화·이메일·주소·주문번호를 가리고, 문의내용·처리내용은 AI에 보낼 때와 같은 정규식으로 가린다
+    show_pii_in_raw_rows: bool = False
 
     # seed.py 테스트 계정 공통 비밀번호 (로컬·개발 전용)
     seed_password: str = ""
