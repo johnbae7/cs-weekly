@@ -121,7 +121,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | `R3_MIN_COUNT` | 10 | R3 기준(증가 건수) | 미확정 Q-6 |
 | `RISK_SCORE_THRESHOLD` | 80 | 이 값 이상이면 1트랙. 7.3.1 코드 수식 위험도의 기준값(2026-12-01 70→80) | 잠정 Q-15 |
 | `AUTO_PUBLISH_ENABLED` | `true` | 끄면 모든 보고서가 1트랙 | 미확정 Q-16 |
-| `SHOW_PII_IN_RAW_ROWS` | `true` | 원본 행 조회에서 개인정보를 그대로 보여 줄지 | 잠정(보안 확정 전) |
+| `SHOW_PII_IN_RAW_ROWS` | `false` | 원본 행 조회(API-03)에서 개인정보를 그대로 보여 줄지. false면 고객명·전화번호·이메일·주소·주문번호를 가리고, 문의내용·처리내용 속 전화·카드·주민·계좌·API 키·이메일 형태도 AI에 보낼 때와 같은 정규식으로 가린다. 상담원 이름은 그대로(2026-12-02 기본값 true→false) | 잠정(보안 담당 협의) |
 | `ISSUE_DEPARTMENT_DEFAULT` `ISSUE_DEPARTMENT_OVERRIDES` | `ops`, (없음) | 이슈 담당 부서 기본값과 '상품 또는 문의유형:부서' 예외(예: `결제:cs`) | 제안 |
 | `MFA_REVIEWER_ENABLED` `MFA_CODE_MINUTES` `MFA_MAX_ATTEMPTS` | `true`, 5, 5 | 검토자 2단계 인증(메일 코드), 코드 유효 시간, 입력 허용 횟수 | 제안(T-07) |
 | `PASSWORD_RESET_MINUTES` | 30 | 비밀번호 재설정 링크 유효 시간(1회용) | 제안 |
@@ -219,7 +219,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | `users` | id, email, password_hash, name, department, role, recipient_group, status, approved_by, created_at, failed_login_count, locked_until, google_sub, token_version, purged_at | email UNIQUE(소문자 저장). 비밀번호는 bcrypt 해시. role·recipient_group은 승인 전에는 비어 있다. recipient_group은 role이 `recipient`일 때만 필수. status 6개 CHECK. 뒤의 열 5개는 마이그레이션 0002~0005(시트 DB 설계에 없음, 부록 D.3) |
 | `uploads` | id, uploader_id, period_start, period_end, week_key, file_name, file_type, encoding, file_size, row_count, overlap_warning, created_at | 기간은 접수일시로 계산. file_type은 `csv`·`xlsx` |
 | `consults` | id, consult_id, received_at, week_key, upload_id, channel, customer_name, phone, email, address, order_no, product_name, inquiry_type, content, resolution, status, agent, satisfaction | UNIQUE(upload_id, consult_id). (upload_id, received_at) 인덱스 |
-| `reports` | id, upload_id, compare_upload_id, requested_by, status, track, risk_score, risk_reasons, metrics_json, sections_json, review_reasons, extra_request, llm_provider, approved_by, published_at, rejected_reason, created_at, updated_at | status 8개 CHECK. risk_score는 소수 한 자리(NUMERIC(4,1), 0~100 CHECK, 마이그레이션 0006). 0006 전에 만든 보고서의 예전 AI 점수는 다시 계산하지 않았다. track은 `REVIEW`·`AUTO`. extra_request 200자 CHECK. metrics_json은 코드만 쓴다. sections_json은 `PENDING_APPROVAL`일 때만 수정. 상태 전환은 `UPDATE … WHERE status = :expected`로 하고 영향 행이 0이면 409 |
+| `reports` | id, upload_id, compare_upload_id, requested_by, status, track, risk_score, risk_reasons, metrics_json, sections_json, review_reasons, extra_request, llm_provider, approved_by, published_at, rejected_reason, created_at, updated_at, request_review, resubmit_of, edited_by, edited_at, retry_of | status 8개 CHECK. risk_score는 소수 한 자리(NUMERIC(4,1), 0~100 CHECK, 마이그레이션 0006). 0006 전에 만든 보고서의 예전 AI 점수는 다시 계산하지 않았다. track은 `REVIEW`·`AUTO`. extra_request 200자 CHECK. metrics_json은 코드만 쓴다. sections_json은 `PENDING_APPROVAL`일 때만 수정. 상태 전환은 `UPDATE … WHERE status = :expected`로 하고 영향 행이 0이면 409. 생성 입력과 수정 기록(0008): `request_review`(팀장 검토 요청, 기본 false), `resubmit_of`(반려 뒤 다시 작성한 원래 보고서, 서버가 검증한 값만), `edited_by`·`edited_at`(팀장이 문장을 고친 사람·시각), `retry_of`(다시 생성한 실패 보고서, UNIQUE: 한 실패 보고서는 한 번만 다시 생성). 0008 이전 보고서는 비워 둔다(소급 없음) |
 | `recipients` | id, recipient_group, name, email, active | email UNIQUE(테스트 주소만). 메일은 이 목록으로만 보낸다. 수신자로 승인하거나 역할·그룹을 바꾸면 같은 이메일의 행을 자동으로 맞춘다(허용 도메인 밖이면 넣지 않음) |
 | `deliveries` | id, report_id, recipient_id, email, status, error, sent_at | status는 `SENT`·`FAILED`. error는 잘라서 저장(비밀값이 섞이지 않게) |
 | `security_events` | id, user_id, action, target, result, reason, created_at | 문의 원문·개인정보·토큰·비밀번호를 넣지 않는다. 앱은 insert만 한다 |
@@ -256,7 +256,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 상태 | 뜻 | 다음 상태 | 화면 표시 |
 |---|---|---|---|
 | `GENERATING` | 생성 중 | `PENDING_APPROVAL`, `AUTO_APPROVED`, `GENERATION_FAILED` | 생성 중 |
-| `GENERATION_FAILED` | LLM 3곳 모두 실패·시간 초과 | 끝(작성자가 새로 생성) | 생성 실패 |
+| `GENERATION_FAILED` | LLM 3곳 모두 실패·시간 초과 | 끝. 작성자 본인이 [다시 생성]하면 같은 입력(업로드·비교 기준·추가 요청·팀장 검토 요청·재상신 원본)으로 새 보고서가 만들어진다(API-04 `retry_of`, 한 번만, 두 번째는 409 `ALREADY_RETRIED`) | 생성 실패 |
 | `PENDING_APPROVAL` | 1트랙. 게시 전, 팀장 검토 대기(아무에게도 보이지 않고 메일도 나가지 않음). 문장 절 수정 가능 | `APPROVED`, `REJECTED` | 팀장 검토 대기 |
 | `APPROVED` | 팀장 승인. 수정 불가. 게시·메일 시작 | `DELIVERED`, `DELIVERY_FAILED` | 게시 처리 중 |
 | `AUTO_APPROVED` | 2트랙. 승인 없이 게시하는 상태. 수정 불가 | `DELIVERED`, `DELIVERY_FAILED` | 게시 처리 중 |
@@ -315,6 +315,8 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 - `sections_json` 키: `summary`(1절), `complaints`(4절), `next_actions`(6절), `comparison_text`(7절)
 - `metrics_json` 구성(제안): `kpi`(2절), `by_type`·`by_channel`(3절), `top_products`(5절), `compare`(7절 숫자·그래프 데이터, `reference_only` 포함), `followups`(8절)
 - 문장 절은 Jinja2(autoescape 켬)로 HTML을 만들고 화면은 iframe sandbox로 표시한다. 그래프는 화면이 `metrics_json`으로 그린다.
+- AI 작성 표시(2026-12-02): 보고서 맨 위에 "요약·불만·확인 사항·비교 문장은 AI가 작성했고, 숫자와 위험도는 시스템이 집계·계산했습니다." 팀장이 문장을 고쳤으면(`edited_by`) '팀장이 일부 수정함'(0008 이전 보고서는 표시 없음). 끝에 게시 방식 꼬리말: 게시됨·1트랙 "게시 방식: 팀장 승인 후 게시" / 게시됨·2트랙 "게시 방식: 자동 게시(판정 사유가 없고 위험도가 기준보다 낮아 팀장 검토 없이 게시했습니다)" / `PENDING_APPROVAL` "팀장 검토 대기: 아직 게시되지 않았습니다" / `REJECTED` "팀장이 반려해 게시되지 않았습니다". 화면·메일 문구에 '절'을 쓰지 않는다.
+- 4주 추이는 보고서에 저장하지 않는다. 상세 화면을 열 때 보는 사람의 조회 범위(T-36) 안에서 그 보고서 주까지 최근 4개 주를 계산하고, 끝 주는 그 보고서가 쓴 업로드로 센다(API-27 `report_id`).
 
 ### 7.3 판정 규칙
 
@@ -389,7 +391,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 비밀번호 재설정 | 요청한 계정의 이메일 | 로그인 화면의 비밀번호 찾기(4.6) |
 | 다시 알림 | 미열람 수신자 | 팀장이 재알림을 누를 때. 같은 보고서는 10분에 한 번(`REMIND_MIN_INTERVAL_SECONDS`) |
 
-- 메일 본문: 요약 3줄, 핵심 숫자, 판정, 위험도, 이슈 제목, 링크. 표·원문·그래프·개인정보는 넣지 않는다.
+- 메일 본문: 요약 3줄, 핵심 숫자, 판정, 위험도, 이슈 제목, 링크. 표·원문·그래프·개인정보는 넣지 않는다. 맨 위에 7.2와 같은 AI 작성 안내문('팀장이 일부 수정함' 포함), 끝에 게시 방식 꼬리말(검토 요청 메일은 '팀장 검토 대기')을 넣는다.
 - 수신 주소는 `recipients`에서 `active`인 것만 쓴다. 요청에 든 주소는 쓰지 않는다.
 - 제목·수신자 값의 줄바꿈은 지운다.
 - 발신자 이름은 'CS처리 위클리'. 제목은 `[존배몰 CS 주간리포트] 2026-W48 (11/23~11/29) · 검토 요청 / 게시 / 자동 게시 알림 / 다시 알림 / 게시 완료 / 반려 / 생성 실패`.
@@ -413,7 +415,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | API-17 | POST `/auth/signup` | 없음 | name, email, password, department(선택) | 201 id, status(`PENDING`) | 400 형식 오류·비밀번호 규칙. 409 `EMAIL_EXISTS`(잠정, 협의 35), 409 `NAME_EXISTS`(같은 이름). 429 같은 IP 시간당 5회 초과. role·recipient_group이 들어오면 무시하고 보안 이벤트 |
 | API-01 | POST `/auth/login` | 없음 | email, password | 200 access_token, token_type, user{id, name, role, recipient_group, status}, has_password. 검토자는 대신 200 {mfa_required, ticket, sent_to, expires_in}(4.6) | 401 `LOGIN_FAILED`: 비밀번호 불일치·잠금·중지·삭제 계정은 같은 응답·같은 문구. 429 같은 IP 분당 30회 초과. 503 `MFA_MAIL_FAILED`. 실패는 보안 이벤트 |
 | API-28 | DELETE `/auth/me` | 로그인 사용자(열람 승인 전 포함) | password | 200 id, status(`DELETED`) | 400 `PASSWORD_MISMATCH`. 409 `LAST_REVIEWER`. 429 10분에 5번 틀림 |
-| API-18 | GET `/admin/users` | 검토자 | status(쿼리, 선택) | 200 items[]{id, name, email, department, role, recipient_group, status, created_at}. status가 없으면 삭제된 계정을 빼고, 목록에서 지운 계정은 어디에도 넣지 않는다 | 403 |
+| API-18 | GET `/admin/users` | 검토자 | status(쿼리, 선택) | 200 items[]{id, name, email, department, role, recipient_group, status, created_at, approved_by, approved_by_name}. approved_by_name은 열람을 승인한 검토자 이름(승인자가 없으면 approved_by도 null, 승인자가 삭제됐으면 이름만 null). status가 없으면 삭제된 계정을 빼고, 목록에서 지운 계정은 어디에도 넣지 않는다 | 403 |
 | API-19 | POST `/admin/users/{id}/approve` | 검토자 | role, recipient_group(role이 `recipient`이면 필수) | 200 id, role, recipient_group, status(`ACTIVE`) | 400 그룹 누락·값 오류. 409 `PENDING`이 아님. 수신자로 승인하면 수신자 목록에 자동으로 넣는다 |
 | API-20 | POST `/admin/users/{id}/reject` | 검토자 | 없음 | 200 id, status(`REJECTED`) | 409 `PENDING`이 아님 |
 | API-21 | PATCH `/admin/users/{id}/status` | 검토자 | status(`ACTIVE`·`DISABLED`·`SUSPENDED`·`DELETED`) | 200 id, status | 400 값 오류. 409 허용되지 않는 전환. 409 `LAST_REVIEWER`. 409 `SELF_ACCOUNT`(본인 계정). 중지·삭제하면 그 계정의 토큰을 모두 무효로 만든다 |
@@ -425,9 +427,9 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 
 | 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
 |---|---|---|---|---|---|
-| API-02 | POST `/uploads` | 작성자 | multipart file(.csv 또는 .xlsx) | 201 id, file_name, file_type, encoding, row_count, period_start, period_end, week_key, overlap_warning | 400 `UPLOAD_INVALID`(errors[]{row, reason}, 저장하지 않음). 413 `FILE_TOO_LARGE` |
+| API-02 | POST `/uploads` | 작성자 | multipart file(.csv 또는 .xlsx) | 201 id, file_name, file_type, encoding, row_count, period_start, period_end, week_key, overlap_warning, summary{error_rows(늘 0), by_type[]{name, count}, by_channel[]{name, count}}. 요약에는 개인정보·문의 원문을 넣지 않는다 | 400 `UPLOAD_INVALID`(errors[]{row, reason}, 저장하지 않음). 413 `FILE_TOO_LARGE` |
 | API-14 | GET `/uploads` | 작성자(본인 것), 검토자 | 없음 | 200 items[]{id, file_name, file_type, week_key, period_start, period_end, row_count, overlap_warning, created_at} | 403 수신자 |
-| API-03 | GET `/uploads/{id}/consults` | 작성자(본인 업로드), 검토자 | page, size(쿼리) | 200 items[](15개 열), total | 403 수신자·타인 업로드·없는 업로드(작성자, 보안 이벤트). 404(검토자만) |
+| API-03 | GET `/uploads/{id}/consults` | 작성자(본인 업로드), 검토자 | page, size(쿼리) | 200 items[](15개 열), total. `SHOW_PII_IN_RAW_ROWS=false`(기본)면 고객명·전화번호·이메일·주소·주문번호를 가리고 문의내용·처리내용 속 개인정보 형태도 가림(상담원 이름은 그대로) | 403 수신자·타인 업로드·없는 업로드(작성자, 보안 이벤트). 404(검토자만) |
 
 업로드 검증: 확장자, 크기, 실제 파일 형식(확장자만 바꾼 파일 거부), 행 수, 15개 열. CSV 인코딩은 UTF-8·UTF-8 BOM·CP949를 판별한다. 엑셀은 첫 시트만 읽는다. `=`, `+`, `-`, `@`로 시작하는 셀은 문자열로 저장한다. 기간이 기존 업로드와 겹치면 저장하고 `overlap_warning`을 참으로 한다.
 
@@ -435,9 +437,9 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 
 | 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
 |---|---|---|---|---|---|
-| API-04 | POST `/reports` | 작성자 | upload_id, compare_upload_id(선택), extra_request(선택, 200자), request_review(선택), resubmit_of(선택, 반려된 내 보고서 번호) | 202 id, status(`GENERATING`). resubmit_of가 있으면 새 보고서를 만들고 판정 사유에 R4 '반려된 보고서 #N을 다시 작성함. 이전 반려 사유: …'를 넣어 늘 1트랙. 원래 보고서와 같은 주(week_key)의 업로드로만 된다(같은 주의 새 파일은 허용) | 400 형식 오류, 다시 작성인데 다른 주. 403 타인 업로드·없는 업로드, 남의 보고서·없는 보고서를 다시 작성. 409 반려 상태가 아닌 보고서를 다시 작성. 429 동시 생성 2건·시간당 20건 초과 |
-| API-05 | GET `/reports` | 열람 승인된 사용자 | status, track, review_required, sort(`created_desc`·`risk_desc`·`period_desc`) | 200 items[]{id, period_start, period_end, status, track, review_required, risk_score, published_at, is_read, rejected_reason} | 401, 403 |
-| API-06 | GET `/reports/{id}` | 역할·그룹 일치 | 없음 | 200 id, status, track, review_required, 기간 4개, metrics_json, sections_json, report_html, review_reasons[], risk_score, risk_reasons[], rejected_reason, published_at, upload_id·compare_upload_id·extra_request·resubmit_of(요청한 작성자와 검토자에게만, 다시 작성 때 이전 입력을 채우는 용도) | 403 다른 그룹·게시 전(수신자)·타인 보고서·없는 보고서(작성자). 404(검토자만) |
+| API-04 | POST `/reports` | 작성자 | upload_id, compare_upload_id(선택), extra_request(선택, 200자), request_review(선택), resubmit_of(선택, 반려된 내 보고서 번호). 또는 retry_of만(생성 실패한 내 보고서 번호) | 202 id, status(`GENERATING`). 입력(request_review, 검증한 resubmit_of)은 보고서에 저장한다(0008). retry_of면 업로드·비교 기준·추가 요청·request_review·resubmit_of를 서버가 실패 보고서에서 가져와 새 보고서를 만든다(retry_of 저장, 한 번만). resubmit_of가 있으면 새 보고서를 만들고 판정 사유에 R4 '반려된 보고서 #N을 다시 작성함. 이전 반려 사유: …'를 넣어 늘 1트랙. 원래 보고서와 같은 주(week_key)의 업로드로만 된다(같은 주의 새 파일은 허용) | 400 형식 오류, 다시 작성인데 다른 주, retry_of와 다른 입력을 같이 보냄. 403 타인 업로드·없는 업로드, 남의 보고서·없는 보고서를 다시 작성·다시 생성. 409 반려 상태가 아닌 보고서를 다시 작성, 생성 실패가 아닌 보고서를 다시 생성, `ALREADY_RETRIED` 이미 다시 생성함. 429 동시 생성 2건·시간당 20건 초과(다시 생성 포함) |
+| API-05 | GET `/reports` | 열람 승인된 사용자 | status, track, review_required, sort(`created_desc`·`risk_desc`·`period_desc`) | 200 items[]{id, week_key, upload_id(작성자 본인·검토자만), period_start, period_end, status, track, review_required, risk_score, published_at, is_read, rejected_reason, review_rules[], resubmit_of, resubmitted_as, retried_as(작성자 본인·검토자만)} | 401, 403 |
+| API-06 | GET `/reports/{id}` | 역할·그룹 일치 | 없음 | 200 id, status, track, review_required, week_key, compare_week_key, 기간 4개, r3_types[](비교표에서 강조할 문의 유형. R3 판정과 같은 함수·설정값, 바로 앞 기간 비교일 때만), metrics_json, sections_json, report_html, review_reasons[], risk_score, risk_reasons[], rejected_reason, published_at, upload_id·compare_upload_id·extra_request·resubmit_of·retried_as(요청한 작성자와 검토자에게만, 다시 작성 때 이전 입력을 채우는 용도) | 403 다른 그룹·게시 전(수신자)·타인 보고서·없는 보고서(작성자). 404(검토자만) |
 | API-07 | PATCH `/reports/{id}` | 검토자 | sections{summary, complaints, next_actions, comparison_text} 중 고칠 것만 | 200 수정된 sections_json | 409 `PENDING_APPROVAL`이 아님 |
 | API-08 | POST `/reports/{id}/approve` | 검토자 | reasons_confirmed | 200 id, status(`APPROVED`) | 400 사유 확인 표시 없음. 409 상태 불일치·중복 승인 |
 | API-09 | POST `/reports/{id}/reject` | 검토자 | reason | 200 id, status(`REJECTED`), rejected_reason | 400 사유 없음. 409 |
@@ -466,7 +468,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 |---|---|---|---|---|---|
 | API-25 | GET `/issues` | 검토자(전체), 수신자(자기 그룹) | department, status, recurrence_only | 200 items[]{id, report_id, rule, title, product_or_type, department, status, action_note, action_result, recurrence_of, note, updated_by, updated_at, resolved_at, updated_by_name, updated_by_role, history[]{action, note, actor_name, actor_role, created_at}(시간순)}, department_default, department_overrides, department_accounts(검토자에게만, 그룹별 ACTIVE 수신자 수) | 403 작성자 |
 | API-26 | PATCH `/issues/{id}` | 검토자(전체), 수신자(자기 부서) | status, action_note, action_result, note(검토자만) | 200 변경된 이슈(history 포함). 바뀐 것만 이력에 한 줄씩 남긴다 | 400 조치 내용·결과 없이 상태 변경. 403 다른 부서·작성자(보안 이벤트). 409 허용되지 않는 전환 |
-| API-27 | GET `/trends` | 열람 승인된 사용자 | weeks(기본 4) | 200 weeks[]{week_key, type_ranks[], product_ranks[]}. 보이는 주는 보고서 열람 범위와 같다(검토자 전체, 작성자 본인 업로드, 수신자 자기 그룹에 게시된 주, T-36) | 401, 403 |
+| API-27 | GET `/trends` | 열람 승인된 사용자 | weeks(기본 4, 1~12), until_week(선택, YYYY-Www: 그 주까지), report_id(선택: 그 보고서 주까지, 끝 주는 그 보고서가 쓴 업로드로 계산. 보고서 상세 화면이 씀) | 200 weeks[]{week_key, type_ranks[], product_ranks[]}. 보이는 주는 보고서 열람 범위와 같다(검토자 전체, 작성자 본인 업로드, 수신자 자기 그룹에 게시된 주, T-36) | 400 until_week 형식 오류, until_week와 report_id를 같이 보냄. 401. 403 승인 전 계정, report_id의 보고서를 볼 수 없음(작성자·수신자는 없는 보고서도 403). 404 없는 보고서(검토자만). report_id 권한 응답은 API-06과 같다 |
 
 - `IN_PROGRESS`로 바꿀 때 action_note 필수, `RESOLVED`로 바꿀 때 action_result 필수.
 - 해결된 이슈와 같은 상품 또는 같은 문의 유형이 다시 판정되면 새 이슈의 `recurrence_of`에 이전 이슈를 연결한다.
@@ -513,13 +515,14 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 |---|---|---|---|
 | 4 | 로그인 | 이메일·비밀번호. 실패 문구는 하나. 메일 링크로 왔으면 로그인 후 원래 보고서로 이동(내부 경로만 허용). 검토자는 메일로 받은 6자리 코드를 한 번 더 입력. '비밀번호를 잊으셨나요?' 링크. 열람 승인 전 계정은 '열람 승인 대기' 안내와 다시 로그인 버튼 | API-01, 추가-05 |
 | 5 | 회원가입 | 이름·이메일·비밀번호·소속(필수). 비밀번호 규칙을 입력하는 동안 표시. 같은 이름 안내. 역할 선택 칸 없음. 가입 후 로그인 안내 | API-17 |
-| 1 | CS보고게시판 | 역할별 목록을 달별로 묶어 표시(기간 선택). 상태·위험도·열람 배지, 기간, 트랙, 판정 사유 칩. 게시 기준 안내(자동 게시·승인 후 게시 조건)와 판정 사유(R1~R4) 설명. 검토자는 '팀장 검토 대기'·'검토 필요'·'자동 게시' 필터와 위험도 순·기간 순 정렬. 작성자는 [새 보고서]. 생성 중 보고서가 있으면 3초마다 다시 조회. 생성 실패에는 다시 생성 버튼 | API-05 |
-| 2 | 업로드·생성 | 파일 선택 → 결과(행 수·기간·겹침 경고) 또는 오류(행·사유). 비교 기준 선택(기본: 직전 기간. 직전이 아니면 참고용 비교라는 안내). 추가 요청 200자, 팀장 검토 요청 체크, [생성]. 반려된 보고서의 [다시 작성](`/upload?resubmit=번호`)으로 오면 반려 사유와 안내를 위에 보여 주고, 이전 대상 기간·비교 기준·추가 요청을 채우며 팀장 검토 요청을 켠 채 잠근다. 고친 파일을 올리면 대상 기간을 새 파일로 고를 수 있다 | API-02, API-14, API-04, API-06 |
-| 3 | 보고서 상세 | 8개 절(iframe sandbox), 기간 비교 막대그래프(참고용 비교 표시), 4주 추이, 게시 조건별 결과(판정 사유·위험도 통과 여부), 위험도·근거, 트랙. 검토자·1트랙: [문장 수정][승인][반려](사유를 확인해야 승인 버튼이 켜짐). 2트랙: '자동 게시' 표시, 버튼 없음. 반려된 보고서: 반려 사유와 작성자에게 [다시 작성]. 다시 작성한 보고서: 원래 보고서 링크와 '팀장이 확인한 뒤 게시' 안내. 검토자: 전달 이력·재전달, 열람 현황·재알림. 수신자: 읽기 전용, 열 때 읽음 기록 | API-06, 07, 08, 09, 10, 15, 22, 23, 24, 27 |
+| 1 | CS보고게시판 | 역할별 목록을 달별로 묶어 표시(기간 선택). 상태·위험도·열람 배지, 기간, 트랙, 판정 사유 칩. 게시 기준 안내(자동 게시·승인 후 게시 조건)와 판정 사유(R1~R4) 설명. 검토자는 '팀장 검토 대기'·'검토 필요'·'자동 게시' 필터와 위험도 순·기간 순 정렬. 작성자는 [새 보고서]. 생성 중 보고서가 있으면 3초마다 다시 조회. 생성 실패에는 [다시 생성](같은 입력으로 새 보고서, 다시 만든 뒤에는 '다시 생성함 → #N', 이미 다시 만들었으면 거부 사유 표시) | API-05, API-04 |
+| 2 | 업로드·생성 | 파일 선택 → 결과(행 수·기간·오류 0행·겹침 있음/없음·유형별·채널별 건수, 개인정보·원문 없음) 또는 오류(행·사유). 대상 기간은 비워 두고 직접 고른다(방금 올린 파일·다시 작성일 때만 미리 고름). 목록은 달 제목으로 묶어 최근 달부터, 보고서가 있는 주에는 '#번호 상태' 표시. 비교 기준은 대상을 고른 뒤에 켜짐(기본: 직전 기간. 직전이 아니면 참고용 비교라는 안내). 추가 요청 200자, 팀장 검토 요청 체크, [생성]. 반려된 보고서의 [다시 작성](`/upload?resubmit=번호`)으로 오면 반려 사유와 안내를 위에 보여 주고, 이전 대상 기간·비교 기준·추가 요청을 채우며 팀장 검토 요청을 켠 채 잠근다. 고친 파일을 올리면 대상 기간을 새 파일로 고를 수 있다 | API-02, API-14, API-04, API-06 |
+| 3 | 보고서 상세 | 제목 '2026-W21 (5/18~5/24) 보고서'와 비교 기준 배지(참고용 표시). AI 작성 안내문·'팀장이 일부 수정함'·게시 방식 꼬리말(7.2). 8개 절(iframe sandbox), 기간 비교 막대그래프(참고용 비교 표시, R3와 같은 조건일 때만 급증 줄 강조), 4주 추이(그 보고서 주까지, 보는 사람 범위), 생성 실패면 작성자에게 [다시 생성], 게시 조건별 결과(판정 사유·위험도 통과 여부), 위험도·근거, 트랙. 검토자·1트랙: [문장 수정][승인][반려](사유를 확인해야 승인 버튼이 켜짐). 2트랙: '자동 게시' 표시, 버튼 없음. 반려된 보고서: 반려 사유와 작성자에게 [다시 작성]. 다시 작성한 보고서: 원래 보고서 링크와 '팀장이 확인한 뒤 게시' 안내. 검토자: 전달 이력·재전달, 열람 현황·재알림. 수신자: 읽기 전용, 열 때 읽음 기록 | API-06, 07, 08, 09, 10, 15, 22, 23, 24, 27 |
 | 6 | 이슈·추이 | 이슈 목록(부서·상태·재발 필터), 조치 내용·결과 입력(담당 부서 수신자가 로그인해 직접), 검토자 확인·되돌리기·메모, 재발 배지와 이전 조치 결과, 4주 순위 선그래프. 팀장 화면: 담당 부서가 입력할 차례이면 직접 입력할 수 있는 담당자 수를 보여 주고, 0명이면 '계정이 없어 직접 입력할 수 없음 → 열람 승인에서 수신자·그 그룹으로 승인' 안내. [담당 부서 대신 입력]을 누르면 팀장이 기록하고 '마지막 변경 ○○(팀장)', '조치 내용(팀장 대신 입력)'으로 표시 | API-25, 26, 27 |
-| 7 | 열람 승인(사용자 관리) | 열람 승인 대기 목록(역할을 직접 고른 뒤 승인·거절). 사용자 목록과 상태 탭(삭제된 계정은 '삭제' 탭에만). [역할·소속 변경], [비활성화]·[활성화], [중지]·[복구], [삭제](확인 창), 삭제 탭의 [목록에서 지우기]. '알림 메일' 칸(수신자는 체크, 작성자 '결과 알림', 검토자 '검토 알림'). 아래에 '그 밖에 알림 메일을 받는 주소'(계정 없는 주소, 표의 마지막 줄에서 추가하면 바로 저장). 검토자에게만 메뉴 표시 | API-18, 19, 20, 21, 11, 추가-08, 추가-12 |
+| 7 | 열람 승인(사용자 관리) | 열람 승인 대기 목록(역할을 직접 고른 뒤 승인·거절). 사용자 목록과 상태 탭(삭제된 계정은 '삭제' 탭에만). 사용자 표에 '가입일 · 승인자'(승인자가 없으면 '–', 삭제됐으면 '삭제된 사용자'). [역할·소속 변경], [비활성화]·[활성화], [중지]·[복구], [삭제](확인 창), 삭제 탭의 [목록에서 지우기]. '알림 메일' 칸(수신자는 체크, 작성자 '결과 알림', 검토자 '검토 알림'). 아래에 '그 밖에 알림 메일을 받는 주소'(계정 없는 주소, 표의 마지막 줄에서 추가하면 바로 저장). 검토자에게만 메뉴 표시 | API-18, 19, 20, 21, 11, 추가-08, 추가-12 |
 | 공통 | 사이드바 | PC는 왼쪽에 고정, 휴대폰은 위쪽 [메뉴] 버튼으로 여닫는다(Esc·바깥 누르면 닫힘). 묶음: 업무(CS보고게시판, 새 보고서(작성자), 이슈·추이(작성자 제외)), 기간 분석(주간 비교 분석, 월간 비교 분석), 관리(열람 승인, 팀장), 도움말(사용 방법). 묶음 이름을 누르면 접고 펴며, 접은 상태는 그 브라우저에 기억하고 접힌 묶음의 화면으로 이동하면 다시 편다. 아래쪽 사용자 이름·역할을 누르면 비밀번호 변경(확인 창), 로그아웃(토큰 무효화), 탈퇴(비밀번호를 입력하는 확인 창)가 펼쳐진다 | API-28, 추가-06, 추가-07 |
 | 추가 | 열람 승인 대기 안내 | 승인 전·거절·비활성 계정이 로그인했을 때의 안내 화면 | API-01 |
+| 4 보완 | 로그인 | 탈퇴 후 "탈퇴가 처리되었습니다" 안내(`/login?withdrawn=1`) | API-28 |
 | 추가 | 비밀번호 찾기·재설정 | `/forgot`(이메일 입력 → 메일 발송 안내), `/reset-password#ticket=…`(새 비밀번호와 확인, 규칙 표시, [비밀번호 변경]) | 추가-13, 14 |
 | 추가 | 주간 비교 분석·월간 비교 분석 | 화면 머리에 '기간 분석 · 조회 전용' 표시. 보이는 주는 보고서 열람 범위와 같다(작성자는 본인이 올린 주만, T-36). 월에 빠진 날짜가 있으면 안내하고, 작성자에게는 '작성자는 본인이 올린 주만 보입니다. 다른 작성자가 올린 주는 빈 날짜로 표시됩니다'를 덧붙인다. 기간 두 개를 골라 핵심 지표 표, 유형별·채널별 막대그래프, 상품 TOP5. 월 비교는 빠진 날짜 안내. '참고용 비교' 표시 | 추가-09, 10, 11 |
 | 추가 | 사용 방법 | 탭 4개: 작성자 · 검토자 · 수신자 · 자주 묻는 질문. 역할 탭에는 그 역할의 사용 순서와 역할 질문, '자주 묻는 질문'에는 모두에게 해당하는 질문을 둔다. 팀장(검토자)은 탭 4개 전부(질문 29개), 작성자·수신자는 자기 역할 탭과 '자주 묻는 질문'만, 경영진 수신자는 이슈 조치 단계·질문 제외, 열람 승인 전 계정은 '가입 안내'(가입 3단계·질문 3개)와 '자주 묻는 질문'(로그인 질문 4개). 화면 정리일 뿐 보안 장치가 아니다 | 없음 |
@@ -560,7 +563,7 @@ cd backend
 uv venv --python 3.11 .venv && source .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 cp ../.env.example ../.env        # 값 채우기(DB 계정 2개, JWT_SECRET, SEED_PASSWORD 등)
-alembic upgrade head              # 소유자 계정(MIGRATION_DATABASE_URL)으로 적용, 0001~0007
+alembic upgrade head              # 소유자 계정(MIGRATION_DATABASE_URL)으로 적용, 0001~0008(적용 전 pg_dump 백업)
 psql "<소유자 연결 문자열>" -v ON_ERROR_STOP=1 -f scripts/db_roles.sql   # 앱 계정(cs_app) 권한
 python -m scripts.seed            # 시험 계정 6개 + 수신자 3개
 python -m scripts.load_samples    # 가상 상담 데이터(오늘 이전 주까지)
@@ -606,8 +609,10 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 이슈 이력 | 시작→해결→되돌림→재조치→해결이 시간순으로 남음, 실패한 변경은 이력 없음, 작성자·다른 부서는 볼 수 없음, 앱 계정 UPDATE·DELETE·TRUNCATE 거부, 삭제·탈퇴한 입력자는 '삭제된 사용자' |
 | 다시 작성 | 다시 작성한 보고서는 늘 1트랙(R4), 같은 주만(같은 주 새 파일 허용), 남의·없는 보고서 403, 반려 아님 409, 재상신이 반려돼도 원래 보고서에서 다시, 원래 보고서에 최신 재상신 번호 |
 | 비교·알림 | 주 비교·월 비교의 기간 범위(역할·그룹별). 직전 기간이 아닌 비교 기준은 R3를 판정하지 않음. 작성자 결과 알림(게시·반려·실패). 예전 형식 보고서도 상세가 열림 |
+| 생성 입력·다시 생성 | 입력 저장(0008), 예전 보고서는 R4 문장에서 재상신 읽기, 다시 생성 1트랙·재상신 유지, 남의 403·두 번째 409·429·다른 입력 400, 앱 계정이 새 칸 사용 |
+| 표시·가림 | 4주 추이(W21 보고서는 W18~W21, 수신자는 게시된 주만, 권한 응답이 상세와 같음), 업로드 요약에 개인정보 없음, AI 안내문·꼬리말(메일 포함), R3 강조가 판정과 같음, 원본 행 기본 가림 |
 
-2026-12-02 기준 pytest 606개 통과, ruff 통과.
+2026-12-02 기준 pytest 637개 통과, ruff 통과.
 
 ### 12.2 수동 확인 (PC와 휴대폰 화면 폭)
 
@@ -649,12 +654,14 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 협의 34 | 탈퇴 비밀번호 전달 방식 | DELETE 본문 |
 | 협의 35 | 가입 이메일 중복 응답, 시도 횟수 제한 | 409 유지. 계정 잠금(5회·15분)과 IP별 횟수 제한을 앱에 넣었다. Ingress와 앱 중 어디에 둘지는 인프라와 결정(T-05) |
 | 협의 37 | 승인 후 역할 반영 | 요청마다 DB에서 읽음, 화면은 다시 로그인 |
-| 보안 | 권한 거부를 404로 통일할지, 원본 행 개인정보 가림, 가드레일 패턴 | 작성자·수신자에게는 없는 자료도 403(검토자는 404), 그대로 표시, 규칙 파일 한 곳 |
+| 보안 | 권한 거부를 404로 통일할지, 원본 행 개인정보 가림, 가드레일 패턴 | 작성자·수신자에게는 없는 자료도 403(검토자는 404), 기본 가림(`SHOW_PII_IN_RAW_ROWS=false`, 2026-12-02), 규칙 파일 한 곳 |
 | 미정 | 가입 때 이메일 본인 확인 | 하지 않는다. 팀장이 열람 승인할 때 확인(운영 절차) |
 | 미정 | 상담 원본(개인정보) 보관 기간과 정리 | 정리 기능 없음. 보관 기간을 정한 뒤 소유자 계정으로 도는 정리 스크립트를 만든다 |
 | 미정 | 승인 전 계정의 로그아웃 허용(T-03) | 허용. 보안 담당 확인 대기 |
 | 미정 | 로그인 유지 쿠키의 미사용 시간 제한 | 없음. 정하면 설정값 `SESSION_IDLE_MINUTES`(0이면 끔)로 둔다(이름만 정함, 구현 안 함) |
 | 협의(보안) | T-08 '토큰은 메모리에만' 변경 | 접근 토큰은 메모리에만 두고, 새로고침용 HttpOnly 세션 쿠키를 더했다(4.6). 쿠키 서명 키는 지금 `JWT_SECRET`과 같다(바꾸면 접근 토큰과 쿠키가 함께 무효). 쿠키용 키를 따로 둘지(`SESSION_SECRET`)도 함께 정한다. 보안 담당 확인 필요 |
+| 협의(보안) | 원본 행 개인정보 기본값과 가림 범위, 4주 추이 범위 | `SHOW_PII_IN_RAW_ROWS` 기본 false. 가림: 고객명·전화번호·이메일·주소·주문번호 + 문의내용·처리내용 속 개인정보 형태(상담원 이름은 그대로). 4주 추이는 보는 사람의 조회 범위(T-36)로 제한. 보안 담당 확인 대기 |
+| 협의(인프라) | 배포 환경의 0008 실행 방법 | 소유자 계정으로 `alembic upgrade head`(0008: reports 칸 5개 추가, 기존 행 소급 없음). 실행 전 백업. 배포 파이프라인의 어느 단계(작업·Job)에서 돌릴지 인프라 담당 결정 대기 |
 | 협의(인프라) | 같은 도메인 배포 조건 | 화면과 `/api`를 같은 출처로 배포해야 로그인 유지 쿠키(SameSite=Strict·Path)와 Origin 검사가 동작한다. `APP_BASE_URL`은 화면 주소와 같게. 다른 도메인으로 나누면 이 방식은 쓸 수 없다 |
 
 ## 14. 범위 제외
@@ -719,6 +726,8 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-12-02 | 작성자 빠진 주 업로드와 #51 다시 작성 | 작성자 조회 범위(본인 업로드만, T-36)는 그대로 두고, 활성 작성자 계정으로 W02~W48 가운데 빠진 45주를 `data/year2026`의 같은 파일로 올렸다(45건 모두 성공, 기간 겹침 경고만). 같은 주 업로드가 여럿이어도 추이·비교는 가장 나중 것 하나만 쓰고 파일이 같아 숫자는 그대로, 수신자 화면은 게시된 보고서의 업로드만 보여 변화 없음. 보고서는 #51(W21)의 다시 작성 #54만 만들었다(메일 없이, 비교 기준 W20, 팀장 검토 대기). #50(W48)은 반려되지 않은 팀장 검토 대기라 다시 작성할 수 없어 만들지 않았다. 월간 비교에 작성자용 안내 문구를 넣었다 |
 | 2026-12-02 | 사용 방법 역할별 표시 | 팀장 결정: 사용 방법을 역할별로 보이게 했다. 질문은 역할 탭과 '자주 묻는 질문' 탭으로 나눴다(탭 4개: 작성자·검토자·수신자·자주 묻는 질문, 공통 질문 13개, 팀장에게는 가입 전 질문 3개를 더해 16개). 팀장은 전부(세 역할 탭, 질문 29개), 작성자는 작성자 순서와 질문 20개, 상품·물류·CS팀 수신자는 수신자 순서와 질문 16개, 경영진은 이슈 조치를 뺀 13개, 승인 전 계정은 가입 안내와 질문 7개. 질문마다 대상 역할을 붙였다. 낡은 문구를 고치고(반려 → [다시 작성], 역할 변경 → ‘역할·소속 변경’), '반려된 보고서는 어떻게 다시 올리나요?'(작성자)와 '팀장이 바뀌거나 퇴사하면 어떻게 하나요?'(팀장: 후임 승인 → 전임 중지, 삭제 대신 중지하는 이유, 팀장 2명 권장)를 더했다 |
 | 2026-12-02 | 팀장 교체 대비(대안 B) | 팀장 결정: 대안 A(절차 안내)·B(팀장 1명 경고)만 하고 C(팀장 권한을 만드는 비상 스크립트)는 하지 않는다(권한 상승 도구를 두지 않음). ① 서버: 본인 계정의 상태 변경(API-21)과 역할·수신 그룹 변경(추가-08)을 409 `SELF_ACCOUNT`로 거부하고 security_events에 `reason=self`로 남긴다. 소속만 바꾸는 것은 된다. 마지막 검토자 검사가 먼저다. ② 열람 승인 화면: 활성 팀장이 1명이면 대리 팀장 지정 경고, 본인 행의 비활성화·중지·삭제 버튼을 끄고 이유 표시, 역할·소속 변경 창에서 본인은 역할을 고를 수 없음, 표 아래 상태 뜻 설명(열람 비활성·중지·삭제). ③ 3장 비상 복구 줄에 교체 순서를 적었다. pytest 606 통과 |
+| 2026-12-02 | 시연용 이름 변경 | 시연용 이름 변경(12/2, 소유자 계정으로 DB 직접 수정, 보안 기록 없음). 계정 5개(관리자·작성자·수신만·조치자·대표자)와 메일 수신자 목록의 같은 이름 4줄. 이름 변경 기능은 만들지 않는다 |
+| 2026-12-02 | 최종 지시 1~7단계 | ① 4주 추이: 보고서에 저장하지 않고 API-27 `report_id`·`until_week`로 열 때 계산(보는 사람 범위, 끝 주는 보고서 업로드) ② 새 보고서 화면: 대상 기간 빈칸, 비교 기준은 대상 고른 뒤, 달 제목·보고서 있는 주 표시, 업로드 요약(API-02 summary) ③ 사용자 표 가입일·승인자(API-18) ④ 0008: reports 칸 5개, API-04 `retry_of`(본인·실패 상태·한 번, 409 `ALREADY_RETRIED`) ⑤ AI 작성 안내문·'팀장이 일부 수정함'·게시 방식 꼬리말(보고서·메일 요약) ⑥ 상세 제목 주차·비교 기준, R3와 같은 조건일 때만 강조, 실패 보고서 [다시 생성], 탈퇴 후 안내 ⑦ 원본 행 기본 가림(`SHOW_PII_IN_RAW_ROWS=false`, 문의내용·처리내용 정규식 가림). 화면 확인 중 고친 것: 다시 생성 거부 사유가 목록 새로 고침에 지워지던 것, 탈퇴 안내가 보호 화면 이동에 지워지던 것. 만들지 않은 것: /status 화면, 승인일 칸, 보고서 안 추이 저장, 디버그 삭제 화면, AI 위험도 설명 수정, 작성자 추이 메뉴, 이름 변경 기능, docker compose, 게시일 정렬, 원본 행 보기 화면. pytest 637 |
 | 2026-11-30 | 비밀번호 규칙 (협의 16 잠정값 변경) | 10자 이상(`PASSWORD_MIN_LENGTH`), 영문·숫자·특수문자 중 2종류 이상, 같은 문자 4번 연속·연속된 문자 4개 금지, 흔한 비밀번호 금지, 이메일 아이디·이름 포함 금지. 규칙은 `backend/app/core/password_policy.py` 한 곳 |
 | 2026-11-30 | 로그인 시도 제한 (협의 35 잠정값 변경) | 비밀번호 연속 5회 실패(`LOGIN_MAX_FAILURES`) 시 계정을 15분(`LOGIN_LOCK_MINUTES`) 잠금. 잠긴 동안 응답은 다른 실패와 같은 401. `users`에 `failed_login_count`, `locked_until` 열 추가(마이그레이션 0002, 시트 DB 설계에 없는 열). 없는 이메일·IP 단위 제한은 Ingress에서 한다 |
 | 2026-11-30 | 보안 응답 헤더 | API 응답에 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`, `/api`에는 `Cache-Control: no-store`. HSTS는 Ingress(Q-9) |
@@ -777,11 +786,11 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-11-30 | 게시 조건 표시 방식 | 점수 구간만 보여 주면 점수로 트랙이 정해지는 것처럼 읽혀, 보고서마다 조건 ①판정 사유 ②AI 위험도의 결과(통과·승인 필요)를 따로 보여 준다. 판정 규칙은 그대로다 |
 | 2026-11-30 | DB 계정 분리 | 계정 2개. 소유자 계정(`MIGRATION_DATABASE_URL`)은 마이그레이션·시드·테스트 DB 정리에만, 앱 계정 `cs_app`(`DATABASE_URL`)은 서버 실행과 API 시험에 쓴다. 앱 계정 권한은 업무 테이블 SELECT·INSERT·UPDATE, `security_events`는 INSERT만. 권한 SQL은 `backend/scripts/db_roles.sql`(RDS 공용). `MIGRATION_DATABASE_URL`은 `docs/contract.md` 4·8절에 없는 변수라, 팀 저장소에 올릴 때 인프라 담당 리뷰로 추가한다 |
 
-## 부록 D. 시트(API 28개) 밖에 추가한 것 요약 (2026-12-01 기준)
+## 부록 D. 시트(API 28개) 밖에 추가한 것 요약 (2026-12-02 기준)
 
 상세 경위는 부록 C에 날짜별로 있다. 팀 공유용 정리는 스프레드시트 「CS처리 위클리 요구사항·API·SDD·PRD — 풀스택 구현 반영본 (2026-12-01)」에 있다. 원본 시트의 사본이며, 2026-12-02에 구현 내용을 안내~과정 요구사항 대조 탭에 직접 반영하고 `반영_` 탭 5개(API변경, DB·화면, 환경변수, 위협대응, 준비·전달)는 지웠다. 변경 목록은 그 시트의 '안내' 탭 6번(2026-12-02 행)에 있다. 원본 시트는 고치지 않았다.
 
-### D.1 추가 API 15개
+### D.1 추가 API 15개 (2026-12-02 변경 없음. 기존 API의 응답 칸과 인자만 늘었다: API-02 summary, API-04 retry_of, API-05·06 표시용 칸, API-18 승인자, API-27 until_week·report_id)
 
 | 번호 | 메소드·경로 | 권한 | 내용 |
 |---|---|---|---|
@@ -814,7 +823,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | `LLM_MAX_ROWS`, `ISSUE_DEPARTMENT_DEFAULT`, `ISSUE_DEPARTMENT_OVERRIDES` | 400, ops, 비어 있음 | 아니오 | LLM 입력 상한, 이슈 담당 부서 |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_DOMAINS` | 비어 있음 | SECRET만 예 | Google 로그인(쓰지 않음) |
 
-### D.3 DB 변경 (시트의 테이블 9개 + 이슈 이력 1개)
+### D.3 DB 변경 (시트의 테이블 9개 + 이슈 이력 1개, 0002~0008)
 
 | 마이그레이션 | 내용 |
 |---|---|
@@ -824,6 +833,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 0005 | `users.purged_at` |
 | 0006 | `reports.risk_score` SMALLINT → NUMERIC(4,1) (위험도 소수 한 자리) |
 | 0007 | `issue_history` 표 추가(이슈 조치 이력, 앱 계정 SELECT·INSERT만) |
+| 0008 | `reports.request_review`, `resubmit_of`, `edited_by`, `edited_at`, `retry_of`(UNIQUE) — 생성 입력과 수정 기록. 앱 계정 권한 변경 없음 |
 
 ### D.4 응답 코드 추가
 
@@ -834,6 +844,8 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 401 `MFA_FAILED`, 503 `MFA_MAIL_FAILED` | 2단계 인증 코드 오류·만료, 코드 메일 발송 실패 |
 | 400 `DOMAIN_NOT_ALLOWED` | 허용 도메인 밖의 수신자 주소 |
 | 400 `RESET_INVALID` | 비밀번호 재설정 링크가 틀렸거나 만료·이미 사용됨 |
+| 409 `SELF_ACCOUNT` | 팀장이 본인 계정의 상태·역할을 바꾸려 함 |
+| 409 `ALREADY_RETRIED` | 이미 다시 생성한 실패 보고서를 또 다시 생성 |
 
 ### D.5 PRD 범위와 다른 채로 남은 것
 
