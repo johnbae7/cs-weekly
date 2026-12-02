@@ -18,6 +18,35 @@ const FILTERS = [
 const md = (iso) => iso.slice(5).replace("-", "/");
 const monthOf = (r) => r.period_start.slice(0, 7); // 보고서가 다루는 기간의 시작 달
 const monthLabel = (ym) => `${ym.slice(0, 4)}년 ${Number(ym.slice(5))}월`;
+const pad2 = (n) => String(n).padStart(2, "0");
+const madeAt = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}/${d.getDate()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+// 연결된 보고서를 #번호 대신 사람이 읽는 이름으로: 같은 주면 'N차', 다른 주면 '기간 N차', 볼 수 없으면 '이전 보고서'
+const refName = (ref, r) => {
+  if (!ref) return "이전 보고서";
+  return ref.week_key === r.week_key ? `${ref.version}차` : `${md(ref.period_start)}~${md(ref.period_end)} ${ref.version}차`;
+};
+// 한 주에 한 줄(2026-12-02 팀장 결정 A안): 같은 주 보고서를 묶고, 게시된 것(없으면 가장 최근 것)을 대표 줄로 둔다.
+// 서버가 기간 최근 순·번호 큰 순으로 주므로 묶음 안에서도 최근 것이 앞에 온다
+function groupByWeek(list) {
+  const groups = [];
+  const byWeek = new Map();
+  for (const r of list) {
+    if (!byWeek.has(r.week_key)) {
+      const group = { week: r.week_key, members: [] };
+      byWeek.set(r.week_key, group);
+      groups.push(group);
+    }
+    byWeek.get(r.week_key).members.push(r);
+  }
+  return groups.map(({ week, members }) => {
+    const main = members.find((m) => m.published_at) ?? members[0];
+    return { week, main, others: members.filter((m) => m !== main) };
+  });
+}
 
 export default function Board() {
   const role = useAuthStore((s) => s.role);
@@ -29,6 +58,7 @@ export default function Board() {
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState("period_desc");
   const [month, setMonth] = useState(""); // "" = 전체 기간
+  const [openWeeks, setOpenWeeks] = useState(() => new Set()); // 펼친 주(이 주의 다른 보고서)
 
   const load = useCallback(async () => {
     const params = new URLSearchParams({ ...FILTERS.find(([key]) => key === filter)[2], sort });
@@ -69,6 +99,16 @@ export default function Board() {
   const months = [...new Set((items ?? []).map(monthOf))].sort().reverse();
   const shown = (items ?? []).filter((r) => !month || monthOf(r) === month);
   const grouped = sort === "period_desc" && !month; // 전체 기간을 기간 순으로 볼 때만 달 머리줄을 넣는다
+  // 같은 주 묶기는 '전체'를 기간 순으로 볼 때만 한다. 필터(팀장 검토 대기 등)나 다른 정렬에서는 보고서를 모두 펼쳐 보인다
+  const byWeek = filter === "" && sort === "period_desc";
+  const groups = byWeek ? groupByWeek(shown) : shown.map((r) => ({ week: r.week_key, main: r, others: [] }));
+  const toggleWeek = (week) =>
+    setOpenWeeks((prev) => {
+      const next = new Set(prev);
+      if (next.has(week)) next.delete(week);
+      else next.add(week);
+      return next;
+    });
   useEffect(() => {
     if (!generating) return undefined;
     const timer = setInterval(load, POLL_INTERVAL_MS);
@@ -138,53 +178,33 @@ export default function Board() {
               <tr><th>기간</th><th>상태</th><th>구분</th><th>판정 사유</th><th>위험도</th><th className="actions-cell" /></tr>
             </thead>
             <tbody>
-              {shown.map((r, index) => {
-                const open = r.status !== "GENERATING" && r.status !== "GENERATION_FAILED";
-                const newMonth = grouped && (index === 0 || monthOf(shown[index - 1]) !== monthOf(r));
+              {groups.map((g, index) => {
+                const r = g.main;
+                const newMonth = grouped && (index === 0 || monthOf(groups[index - 1].main) !== monthOf(r));
+                const expanded = openWeeks.has(g.week);
+                const pending = g.others.filter((o) => o.status === "PENDING_APPROVAL").length;
                 return [
                   newMonth && (
                     <tr key={`m-${monthOf(r)}`} className="month-row">
                       <td colSpan={6}>{monthLabel(monthOf(r))}</td>
                     </tr>
                   ),
-                  <tr key={r.id} className={open ? "clickable" : ""} onClick={open ? () => navigate(`/reports/${r.id}`) : undefined}>
-                    <td>
-                      {open ? (
-                        <Link to={`/reports/${r.id}`} className="row-link" onClick={(e) => e.stopPropagation()}>
-                          {md(r.period_start)} ~ {md(r.period_end)}
-                        </Link>
-                      ) : (
-                        <strong>{md(r.period_start)} ~ {md(r.period_end)}</strong>
-                      )}
-                      {role === "recipient" && !r.is_read && <span className="tag">새 글</span>}
-                      {r.status === "REJECTED" && r.rejected_reason && <div className="muted small">반려 사유: {r.rejected_reason}</div>}
-                      {r.resubmit_of && <div className="small"><span className="tag resubmit">재상신</span> 반려된 #{r.resubmit_of}을 다시 작성</div>}
-                      {r.status === "REJECTED" && r.resubmitted_as && (
-                        <div className="small muted">다시 작성함 → #{r.resubmitted_as}</div>
-                      )}
-                    </td>
-                    <td data-label="상태">
-                      <StatusBadge status={r.status} track={r.track} />
-                      {r.status === "GENERATING" && <span className="spinner" aria-hidden="true" />}
-                    </td>
-                    <td data-label="구분"><TrackTag track={r.track} /></td>
-                    <td data-label="판정 사유"><RuleChips rules={r.review_rules} /></td>
-                    <td data-label="위험도"><RiskBadge score={r.risk_score} max={risk.max} threshold={risk.threshold} /></td>
-                    <td className="actions-cell">
-                      {r.status === "GENERATION_FAILED" && role === "uploader" && (
-                        r.retried_as ? (
-                          <Link className="small" to={`/reports/${r.retried_as}`} onClick={(e) => e.stopPropagation()}>다시 생성함 → #{r.retried_as}</Link>
-                        ) : (
-                          <button type="button" className="btn btn-sm" disabled={retrying === r.id} onClick={(e) => retry(e, r.id)}>
-                            {retrying === r.id ? "요청하는 중…" : "다시 생성"}
-                          </button>
-                        )
-                      )}
-                      {r.status === "REJECTED" && role === "uploader" && (
-                        <Link className="btn btn-sm" to={`/upload?resubmit=${r.id}`} onClick={(e) => e.stopPropagation()}>다시 작성</Link>
-                      )}
-                    </td>
-                  </tr>,
+                  <ReportRow key={r.id} r={r} role={role} risk={risk} retrying={retrying} onRetry={retry} navigate={navigate} />,
+                  g.others.length > 0 && (
+                    <tr key={`t-${g.week}`} className="week-toggle">
+                      <td colSpan={6}>
+                        <button type="button" onClick={() => toggleWeek(g.week)} aria-expanded={expanded}>
+                          이 주의 다른 보고서 {g.others.length}건 {expanded ? "접기 ▴" : "보기 ▾"}
+                        </button>
+                        {role === "reviewer" && pending > 0 && <span className="muted small"> 팀장 검토 대기 {pending}건 포함</span>}
+                      </td>
+                    </tr>
+                  ),
+                  ...(expanded
+                    ? g.others.map((o) => (
+                        <ReportRow key={o.id} r={o} role={role} risk={risk} retrying={retrying} onRetry={retry} navigate={navigate} sub />
+                      ))
+                    : []),
                 ];
               })}
             </tbody>
@@ -192,6 +212,59 @@ export default function Board() {
         </div>
       )}
     </section>
+  );
+}
+
+// 게시판 한 줄. 같은 주에 보고서가 여럿이면 'N차 · 만든 시각'을 붙이고, 연결된 보고서는 #번호 대신 차수로 적는다
+function ReportRow({ r, role, risk, retrying, onRetry, navigate, sub = false }) {
+  const open = r.status !== "GENERATING" && r.status !== "GENERATION_FAILED";
+  return (
+    <tr className={`${open ? "clickable" : ""}${sub ? " sub-row" : ""}`} onClick={open ? () => navigate(`/reports/${r.id}`) : undefined}>
+      <td>
+        {open ? (
+          <Link to={`/reports/${r.id}`} className="row-link" onClick={(e) => e.stopPropagation()}>
+            {md(r.period_start)} ~ {md(r.period_end)}
+          </Link>
+        ) : (
+          <strong>{md(r.period_start)} ~ {md(r.period_end)}</strong>
+        )}
+        {role === "recipient" && !r.is_read && <span className="tag">새 글</span>}
+        {r.week_versions > 1 && <div className="muted small">{r.version}차 · {madeAt(r.created_at)} 만듦</div>}
+        {r.status === "REJECTED" && r.rejected_reason && <div className="muted small">반려 사유: {r.rejected_reason}</div>}
+        {r.resubmit_of && (
+          <div className="small"><span className="tag resubmit">재상신</span> {refName(r.resubmit_of_ref, r)}(반려)를 다시 작성</div>
+        )}
+        {r.status === "REJECTED" && r.resubmitted_as && (
+          <div className="small muted">다시 작성함 → {refName(r.resubmitted_as_ref, r)}</div>
+        )}
+      </td>
+      <td data-label="상태">
+        <StatusBadge status={r.status} track={r.track} />
+        {r.status === "GENERATING" && <span className="spinner" aria-hidden="true" />}
+      </td>
+      <td data-label="구분"><TrackTag track={r.track} /></td>
+      <td data-label="판정 사유"><RuleChips rules={r.review_rules} /></td>
+      <td data-label="위험도"><RiskBadge score={r.risk_score} max={risk.max} threshold={risk.threshold} /></td>
+      <td className="actions-cell">
+        {r.status === "GENERATION_FAILED" && role === "uploader" && (
+          r.retried_as ? (
+            <Link className="small" to={`/reports/${r.retried_as}`} onClick={(e) => e.stopPropagation()}>
+              다시 생성함 → {refName(r.retried_as_ref, r)}
+            </Link>
+          ) : (
+            <button type="button" className="btn btn-sm" disabled={retrying === r.id} onClick={(e) => onRetry(e, r.id)}>
+              {retrying === r.id ? "요청하는 중…" : "다시 생성"}
+            </button>
+          )
+        )}
+        {r.status === "GENERATION_FAILED" && role === "reviewer" && r.retried_as && (
+          <span className="small muted">다시 생성함 → {refName(r.retried_as_ref, r)}</span>
+        )}
+        {r.status === "REJECTED" && role === "uploader" && (
+          <Link className="btn btn-sm" to={`/upload?resubmit=${r.id}`} onClick={(e) => e.stopPropagation()}>다시 작성</Link>
+        )}
+      </td>
+    </tr>
   );
 }
 

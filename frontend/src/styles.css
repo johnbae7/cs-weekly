@@ -463,10 +463,20 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .rule-legend p { margin: 8px 0 12px; }
 .table tr.month-row td { background: var(--surface-2); font-size: 0.82rem; font-weight: 700; color: var(--muted); padding: 8px 16px; }
 .table tbody tr.month-row:hover { background: var(--surface-2); }
+/* 게시판: 같은 주의 다른 보고서(접기·펼치기, 2026-12-02 A안) */
+.table tr.week-toggle td { padding: 0 16px 10px; border-bottom: 1px solid var(--line); }
+.table tbody tr.week-toggle:hover { background: transparent; }
+.week-toggle button { padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.table tr.sub-row td { background: var(--surface-2); }
+.table tr.sub-row td:first-child { padding-left: 32px; }
 .routing { margin: 0 0 14px; }
 @media (max-width: 760px) {
   .table tr.month-row { padding: 0; }
   .table tr.month-row td { padding: 8px 16px; }
+  .table tr.week-toggle { padding: 0 16px 10px; }
+  .table tr.week-toggle td { padding: 0; border: 0; }
+  .table tr.sub-row { background: var(--surface-2); }
+  .table tr.sub-row td:first-child { padding-left: 0; }
   .rule-legend .table tr { padding: 10px 0; }
 }
 
