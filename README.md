@@ -47,6 +47,21 @@ createdb cs_weekly            # 개발 DB
 createdb cs_weekly_test       # pytest 전용 DB (시험할 때마다 비워집니다)
 ```
 
+빈 DB를 처음 만드는 순서(2026-12-03 임시 DB로 확인, 마이그레이션 0001~0009):
+
+```bash
+cd backend
+alembic upgrade head                                              # 1) 테이블 (소유자 계정)
+psql "<소유자 연결 문자열>" -v ON_ERROR_STOP=1 -f scripts/db_roles.sql   # 2) 앱 계정 cs_app 권한 (비밀번호는 psql에서 \password cs_app)
+python -m scripts.seed                                            # 3) 시드 계정 6개·수신자 3개
+python -m scripts.load_samples                                    # 4) 가상 상담 데이터 (아직 오지 않은 주는 넣지 않음)
+python -m scripts.backfill_reports --approve --mock-only          # 5) (선택) 지난 주 보고서 만들기
+```
+
+안전장치: pytest와 `seed`·`load_samples`·`backfill_reports`·`purge_pii`·`admin_sql_log`는 DB 주소가 로컬(localhost)이 아니면 실행되지 않습니다.
+공용 DB(RDS 등)에서 꼭 돌려야 하면 대상 DB를 확인한 뒤 스크립트에 `--allow-remote`를 붙입니다(pytest는 로컬에서만 돌립니다).
+개발·시험은 로컬 PostgreSQL에서 합니다. RDS로 옮기는 시점은 정해지지 않았습니다(`docs/prd.md` 11장).
+
 ### 2) 환경 변수
 
 ```bash
@@ -60,7 +75,7 @@ cp .env.example .env          # 값 채우기 (커밋 금지)
 | `TEST_DATABASE_URL`, `TEST_MIGRATION_DATABASE_URL` | 위와 같되 DB 이름만 `cs_weekly_test` |
 | `JWT_SECRET` | `python -c "import secrets; print(secrets.token_hex(32))"` 결과 |
 | `SEED_PASSWORD` | 시드 계정 6개의 공통 비밀번호(10자 이상, 영문·숫자·특수문자 중 2종류 이상) |
-| `LLM_PROVIDER_ORDER` | 키가 없으면 `mock` (정해진 문장을 돌려주는 가짜 업체) |
+| `LLM_PROVIDER_ORDER` | 기본 `claude,gemini`(Groq는 2026-12-03 제외). 키가 없으면 `mock` (정해진 문장을 돌려주는 가짜 업체) |
 | `MAIL_PROVIDER` | `console` (메일을 보내지 않고 건수만 기록) |
 
 나머지 변수의 뜻과 기본값은 `.env.example`과 `docs/prd.md` 3장, 배포 약속값은 `docs/contract.md` 4절을 봅니다.
@@ -94,7 +109,8 @@ npm run build               # 배포용 빌드 확인
 
 ### 5) 로그인
 
-시드 계정은 모두 `SEED_PASSWORD`를 씁니다. 처음 쓰는 방법은 로그인 뒤 상단 메뉴 "사용 방법"에 있습니다.
+시드 계정은 모두 `SEED_PASSWORD`를 씁니다. 처음 쓰는 방법은 로그인 뒤 왼쪽 사이드바(휴대폰은 [메뉴])의 "사용 방법"에 있습니다.
+휴대폰에서 수신자가 로그인하면 열람 화면(`/view`)이 먼저 열립니다. PC는 CS보고게시판입니다.
 
 | 이메일 | 역할 |
 |---|---|
@@ -116,11 +132,15 @@ npm run build               # 배포용 빌드 확인
 cd backend
 pytest                      # 시험 DB(TEST_*)에서만 실행. LLM·메일은 가짜로 바뀌어 외부로 나가지 않습니다
 ruff check app scripts tests migrations
+cd ../frontend
+npm test                    # 화면 쪽 시험(돌아갈 주소, 앱 시작 화면). Node 내장 시험 도구
+npm run build
 ```
 
 - V-1(집계·비교 숫자가 정답 파일과 일치): `tests/test_aggregator.py` — 2026년 52주
 - 판정 기대값(R2·R3·트랙): `tests/test_review_rules.py`
-- `docs/prd.md` 12.2 수동 확인 7개: `tests/test_scenarios.py`
+- `docs/prd.md` 12.2 수동 확인 10개 가운데 7개를 API로 따라가는 시험: `tests/test_scenarios.py`
+- 시험 기록(날짜·커밋별 결과, 아직 확인하지 않은 것): `docs/prd.md` 12.4
 
 ## 가상 데이터
 
@@ -140,6 +160,21 @@ alembic revision --autogenerate -m "설명"  # 모델을 바꾼 뒤 새 마이�
 ```
 
 테이블을 새로 만드는 마이그레이션을 추가하면 `backend/scripts/db_roles.sql`의 목록에도 넣고 다시 실행합니다.
+
+## 소유자 계정 스크립트 (개인정보 정리, DB 직접 수정 기록)
+
+```bash
+cd backend
+# 보관 기간이 지난 상담 행의 개인정보 정리. 기본은 대상 건수만 보여 줍니다
+.venv/bin/python -m scripts.purge_pii --days 365
+.venv/bin/python -m scripts.purge_pii --days 365 --apply     # 실제로 정리(되돌릴 수 없습니다. 먼저 pg_dump로 백업)
+# DB를 직접 고쳤을 때 보안 기록에 한 줄 남기기(무엇을, 몇 건)
+.venv/bin/python -m scripts.admin_sql_log --what "시험 이슈 삭제" --table issues --rows 2
+```
+
+- 둘 다 `MIGRATION_DATABASE_URL`(소유자 계정)로 접속합니다. 보관 기간 기본값은 `PII_RETENTION_DAYS`(0이면 정리하지 않음)입니다.
+- 정리는 문의내용·처리내용 속 개인정보를 가린 뒤 고객명·전화번호·이메일·주소·주문번호를 비우고 `pii_purged_at`을 기록합니다. 같은 기간이 지난 보안 기록의 접속 IP도 비웁니다.
+- 마이그레이션·정리 전 백업은 저장소 밖(`~/cs-weekly-backups/`)에 둡니다. 덤프 파일은 커밋하지 않습니다.
 
 ## 비상 복구: 팀장이 아무도 로그인할 수 없을 때
 
