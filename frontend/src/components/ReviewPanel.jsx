@@ -111,12 +111,12 @@ function SectionsForm({ report, busy, error, onSave, onCancel }) {
       <h2>문장 수정</h2>
       <p className="muted small">문장만 고칠 수 있습니다. 숫자 표는 서버가 계산한 값이라 고칠 수 없고, 문장에 집계와 다른 숫자를 쓰면 저장되지 않습니다.</p>
       <label className="field">
-        <span>1. 이번 기간 요약 <em>(3줄까지)</em></span>
+        <span>이번 기간 요약 <em>(3줄까지)</em></span>
         <textarea rows={4} value={summary} onChange={(e) => setSummary(e.target.value)} required />
       </label>
       {complaints.length > 0 && (
         <fieldset className="fieldset">
-          <legend>4. 주요 불만 TOP3 <em>(근거 상담ID는 그대로 유지됩니다)</em></legend>
+          <legend>주요 불만 TOP3 <em>(근거 상담ID는 그대로 유지됩니다)</em></legend>
           {complaints.map((c, i) => (
             <div key={i} className="form-grid tight">
               <label className="field">
@@ -132,12 +132,12 @@ function SectionsForm({ report, busy, error, onSave, onCancel }) {
         </fieldset>
       )}
       <label className="field">
-        <span>6. 다음 확인 사항 <em>(한 줄에 하나, 5개까지)</em></span>
+        <span>다음 확인 사항 <em>(한 줄에 하나, 5개까지)</em></span>
         <textarea rows={4} value={actions} onChange={(e) => setActions(e.target.value)} />
       </label>
       {hasCompare && (
         <label className="field">
-          <span>7. 기간 비교 문장</span>
+          <span>기간 비교 문장</span>
           <textarea rows={2} maxLength={500} value={comparison} onChange={(e) => setComparison(e.target.value)} />
         </label>
       )}
