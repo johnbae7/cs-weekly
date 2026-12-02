@@ -17,6 +17,8 @@ const FILTERS = [["", "전체"], ["ACTIVE", "활성"], ["DISABLED", "열람 비�
 
 const day = (iso) => new Date(iso).toLocaleDateString("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit" });
 // 승인자: 열람을 승인한 팀장. 시드 계정·첫 팀장은 승인자가 없고(–), 승인자가 삭제되었으면 이름이 비어 온다
+const dayTime = (iso) =>
+  new Date(iso).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 const approverName = (u) => (u.approved_by == null ? "–" : u.approved_by_name ?? "삭제된 사용자");
 
 export default function AdminUsers() {
@@ -148,7 +150,7 @@ export default function AdminUsers() {
           <div className="card table-wrap">
             <table className="table">
               <thead>
-                <tr><th>사용자</th><th>소속</th><th>역할</th><th>가입일 · 승인자</th><th>알림 메일</th><th>상태</th><th className="actions-cell">관리</th></tr>
+                <tr><th>사용자</th><th>소속</th><th>역할</th><th>가입 · 승인 · 로그인</th><th>알림 메일</th><th>상태</th><th className="actions-cell">관리</th></tr>
               </thead>
               <tbody>
                 {shown.map((u) => {
@@ -164,9 +166,13 @@ export default function AdminUsers() {
                         {u.role ? ROLES[u.role] : "–"}
                         {u.recipient_group && <div className="muted small">{RECIPIENT_GROUPS[u.recipient_group]}</div>}
                       </td>
-                      <td data-label="가입일 · 승인자">
-                        <span className="nowrap">{day(u.created_at)}</span>
-                        <div className="muted small nowrap">승인 {approverName(u)}</div>
+                      <td data-label="가입 · 승인 · 로그인">
+                        <span className="nowrap">가입 {day(u.created_at)}</span>
+                        {/* 승인일은 0009부터 기록한다. 그 전 계정은 보안 기록에서 찾은 값이고, 없으면 승인자만 보인다 */}
+                        <div className="muted small nowrap">
+                          승인 {u.approved_at ? `${day(u.approved_at)} · ` : ""}{approverName(u)}
+                        </div>
+                        <div className="muted small nowrap">마지막 로그인 {u.last_login_at ? dayTime(u.last_login_at) : "–"}</div>
                       </td>
                       <td data-label="알림 메일">
                         {u.role === "recipient" && u.status === "ACTIVE" ? (
