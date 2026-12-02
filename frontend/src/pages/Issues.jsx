@@ -28,6 +28,8 @@ export default function Issues() {
   const [accounts, setAccounts] = useState(null); // 팀장에게만: 그룹별 직접 입력할 수 있는 담당자 수
   const [issues, setIssues] = useState(null);
   const [routing, setRouting] = useState(null); // 이슈가 어느 부서에 배정되는지(서버 설정)
+  // 부서 고르기는 이슈를 맡는 부서가 둘 이상일 때만 보인다(기본 설정은 R2·R3 모두 상품·물류라 고를 것이 없다)
+  const multiDept = routing ? new Set([routing.fallback, ...Object.values(routing.overrides)]).size > 1 : false;
   const [weeks, setWeeks] = useState(null);
   const [status, setStatus] = useState("");
   const [department, setDepartment] = useState("");
@@ -61,11 +63,21 @@ export default function Issues() {
       <div className="page-head">
         <div>
           <h1>이슈·추이</h1>
-          <p>
-            {role === "reviewer"
-              ? "판정된 이슈의 조치 현황입니다. 조치 내용과 결과는 담당 부서가 입력하고, 팀장은 결과를 확인해 미흡하면 메모와 함께 되돌립니다. 담당자가 입력할 수 없을 때는 팀장이 대신 입력할 수 있습니다."
-              : `${RECIPIENT_GROUPS[group] ?? "우리 부서"}가 조치할 이슈입니다. 조치 내용을 적어 ‘조치 중’으로, 조치를 마치면 결과를 적어 ‘해결’로 바꿔 주십시오.`}
-          </p>
+          {role === "reviewer" ? (
+            <p>
+              판정된 이슈의 조치 현황입니다.
+              <br />
+              조치 내용과 결과는 담당 부서가 입력하고, 팀장은 결과를 확인해 미흡하면 메모와 함께 되돌립니다.
+              <br />
+              담당자가 입력할 수 없을 때는 팀장이 대신 입력할 수 있습니다.
+            </p>
+          ) : (
+            <p>
+              {RECIPIENT_GROUPS[group] ?? "우리 부서"}가 조치할 이슈입니다.
+              <br />
+              조치 내용을 적어 ‘조치 중’으로, 조치를 마치면 결과를 적어 ‘해결’로 바꿔 주십시오.
+            </p>
+          )}
         </div>
       </div>
 
@@ -76,7 +88,7 @@ export default function Issues() {
           ))}
         </div>
         <div className="filters">
-          {role === "reviewer" && (
+          {role === "reviewer" && multiDept && (
             <label className="inline">
               <span>부서</span>
               <select className="select-sm" value={department} onChange={(e) => setDepartment(e.target.value)}>
@@ -87,7 +99,7 @@ export default function Issues() {
           )}
           <label className="check compact">
             <input type="checkbox" checked={recurrenceOnly} onChange={(e) => setRecurrenceOnly(e.target.checked)} />
-            <span title="예전에 해결한 이슈와 같은 상품·문의 유형이 다시 판정된 이슈만 봅니다">재발 이슈</span>
+            <span title="예전에 해결한 이슈와 같은 상품·문의 유형이 다시 판정된 이슈만 봅니다. 지난 조치가 충분했는지 확인할 때 씁니다">재발 이슈만 보기</span>
           </label>
         </div>
       </div>

@@ -94,7 +94,11 @@ export default function Compare({ mode }) {
       <div className="page-head">
         <div>
           <h1>{config.title} <span className="tag">{COMPARE_GROUP} · 조회 전용</span></h1>
-          <p>{config.intro} 숫자와 그래프만 보여 주며, 보고서·판정·이슈·메일과는 무관합니다.</p>
+          <p>
+            {config.intro}
+            <br />
+            숫자와 그래프만 보여 주며, 보고서·판정·이슈·메일과는 무관합니다.
+          </p>
         </div>
       </div>
 
