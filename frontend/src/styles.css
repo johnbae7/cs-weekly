@@ -566,3 +566,6 @@ details.fold > summary::before { content: "▸"; display: inline-block; width: 1
 details.fold[open] > summary::before { content: "▾"; }
 details.fold[open] > summary { margin-bottom: 14px; }
 .fold-body { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line); }
+details.fold.guide { margin-bottom: 14px; }
+details.fold.guide > summary { font-size: 0.87rem; color: var(--muted); }
+details.fold.guide[open] > summary { margin-bottom: 10px; }

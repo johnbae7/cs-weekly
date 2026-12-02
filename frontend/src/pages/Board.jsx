@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client.js";
 import Empty from "../components/Empty.jsx";
-import StatusBadge, { RiskBadge, RuleChips, RuleLegend, TrackCriteria, TrackTag } from "../components/StatusBadge.jsx";
+import StatusBadge, { RiskBadge, RuleChips, RuleLegend, TrackCriteria } from "../components/StatusBadge.jsx";
 import { POLL_INTERVAL_MS } from "../constants/status.js";
 import { useAuthStore } from "../store/authStore.js";
 
@@ -15,6 +15,7 @@ const FILTERS = [
   ["review", "검토 필요", { review_required: "true" }],
   ["auto", "자동 게시", { track: "AUTO" }],
 ];
+const GUIDE_KEY = "cs-board-guide"; // 안내를 접었는지(화면 표시 설정일 뿐, 개인정보·토큰 아님)
 const md = (iso) => iso.slice(5).replace("-", "/");
 const monthOf = (r) => r.period_start.slice(0, 7); // 보고서가 다루는 기간의 시작 달
 const monthLabel = (ym) => `${ym.slice(0, 4)}년 ${Number(ym.slice(5))}월`;
@@ -58,6 +59,22 @@ export default function Board() {
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState("period_desc");
   const [month, setMonth] = useState(""); // "" = 전체 기간
+  const [guideOpen, setGuideOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem(GUIDE_KEY) !== "closed";
+    } catch {
+      return true; // 저장소를 쓸 수 없으면 늘 펼친다
+    }
+  });
+  const rememberGuide = (open) => {
+    setGuideOpen(open);
+    try {
+      if (open) window.localStorage.removeItem(GUIDE_KEY);
+      else window.localStorage.setItem(GUIDE_KEY, "closed");
+    } catch {
+      /* 기억하지 못해도 화면은 그대로 동작한다 */
+    }
+  };
   const [openWeeks, setOpenWeeks] = useState(() => new Set()); // 펼친 주(이 주의 다른 보고서)
 
   const load = useCallback(async () => {
@@ -160,8 +177,12 @@ export default function Board() {
         </div>
       </div>
 
-      <TrackCriteria max={risk.max} threshold={risk.threshold} />
-      <RuleLegend criteria={risk} />
+      {/* 게시 기준·판정 사유 안내: 처음에는 펼쳐 두고, 접은 상태만 이 브라우저에 기억한다 */}
+      <details className="fold guide" open={guideOpen} onToggle={(e) => rememberGuide(e.currentTarget.open)}>
+        <summary>게시 기준과 판정 사유 안내</summary>
+        <TrackCriteria max={risk.max} threshold={risk.threshold} />
+        <RuleLegend criteria={risk} />
+      </details>
       <IssueCallout role={role} />
 
       {error && <p className="alert alert-error" role="alert">{error}</p>}
@@ -175,7 +196,7 @@ export default function Board() {
         <div className="card table-wrap">
           <table className="table">
             <thead>
-              <tr><th>기간</th><th>상태</th><th>구분</th><th>판정 사유</th><th>위험도</th><th className="actions-cell" /></tr>
+              <tr><th>기간</th><th>상태</th><th>판정 사유</th><th>위험도</th><th className="actions-cell" /></tr>
             </thead>
             <tbody>
               {groups.map((g, index) => {
@@ -186,13 +207,13 @@ export default function Board() {
                 return [
                   newMonth && (
                     <tr key={`m-${monthOf(r)}`} className="month-row">
-                      <td colSpan={6}>{monthLabel(monthOf(r))}</td>
+                      <td colSpan={5}>{monthLabel(monthOf(r))}</td>
                     </tr>
                   ),
                   <ReportRow key={r.id} r={r} role={role} risk={risk} retrying={retrying} onRetry={retry} navigate={navigate} />,
                   g.others.length > 0 && (
                     <tr key={`t-${g.week}`} className="week-toggle">
-                      <td colSpan={6}>
+                      <td colSpan={5}>
                         <button type="button" onClick={() => toggleWeek(g.week)} aria-expanded={expanded}>
                           이 주의 다른 보고서 {g.others.length}건 {expanded ? "접기 ▴" : "보기 ▾"}
                         </button>
@@ -242,7 +263,6 @@ function ReportRow({ r, role, risk, retrying, onRetry, navigate, sub = false }) 
         <StatusBadge status={r.status} track={r.track} />
         {r.status === "GENERATING" && <span className="spinner" aria-hidden="true" />}
       </td>
-      <td data-label="구분"><TrackTag track={r.track} /></td>
       <td data-label="판정 사유"><RuleChips rules={r.review_rules} /></td>
       <td data-label="위험도"><RiskBadge score={r.risk_score} max={risk.max} threshold={risk.threshold} /></td>
       <td className="actions-cell">
