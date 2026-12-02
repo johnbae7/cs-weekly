@@ -35,6 +35,8 @@
   @media (max-width: 420px) { th, td { padding: 7px 5px; } th { font-size: 0.74rem; } td { font-size: 0.9rem; } .daily { white-space: normal; } }
   /* 핵심 지표 4칸이 한 줄에 다 들어가지 않는 폭(약 600px 미만)에서는 2×2로 놓는다(3+1로 나뉘지 않게). PC 상세 폭에서는 그대로 4칸 */
   @media (max-width: 600px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* 휴대폰 폭: 괄호 속 세부가 한 줄에 들어가게 칸 좌우 여백과 글자를 조금 줄인다(줄이 '보류'와 '44' 사이에서 끊기지 않게) */
+  @media (max-width: 420px) { .kpi { padding-left: 6px; padding-right: 6px; } .kpi .kpi-sub { white-space: nowrap; font-size: 0.76rem; } }
 </style>
 </head>
 <body>
