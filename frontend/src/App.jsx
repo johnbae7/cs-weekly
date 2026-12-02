@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { api, loginPath } from "./api/client.js";
 import Layout from "./components/Layout.jsx";
+import { useIsMobile } from "./hooks/useIsMobile.js";
 import AdminUsers from "./pages/AdminUsers.jsx";
 import Board from "./pages/Board.jsx";
 import Compare from "./pages/Compare.jsx";
@@ -14,6 +15,7 @@ import Pending from "./pages/Pending.jsx";
 import ReportDetail from "./pages/ReportDetail.jsx";
 import Signup from "./pages/Signup.jsx";
 import UploadCreate from "./pages/UploadCreate.jsx";
+import { ViewList, ViewReport } from "./pages/View.jsx";
 import { useAuthStore } from "./store/authStore.js";
 
 // 화면 이동만 여기서 정한다. 권한 검사는 백엔드가 한다.
@@ -21,13 +23,32 @@ import { useAuthStore } from "./store/authStore.js";
 // - 열람 승인 전·거절·비활성 → 안내 화면
 // - roles가 있으면 그 역할만, 아니면 게시판으로
 // - anyStatus: 열람 승인 전 계정도 볼 수 있는 화면(사용 방법)
-function Protected({ roles, anyStatus, children }) {
+// - bare: 사이드바 없이 그리는 화면(열람 전용 /view)
+function Protected({ roles, anyStatus, bare, children }) {
   const { token, role, status } = useAuthStore();
   const location = useLocation();
   if (!token) return <Navigate to={loginPath(location.pathname + location.search)} replace />;
   if (status !== "ACTIVE" && !anyStatus) return <Layout><Pending /></Layout>;
   if (roles && !roles.includes(role)) return <Navigate to="/" replace />;
-  return <Layout>{children}</Layout>;
+  return bare ? children : <Layout>{children}</Layout>;
+}
+
+// 휴대폰에서 수신자가 예전 메일 링크(/reports/{id})로 들어오면 열람 전용 화면으로 넘긴다.
+// PC(웹)는 이전과 같은 상세 화면. 작성자·팀장은 어느 폭에서나 상세(검토·관리) 화면
+function ReportRoute() {
+  const role = useAuthStore((s) => s.role);
+  const isMobile = useIsMobile();
+  const { id } = useParams();
+  return role === "recipient" && isMobile ? <Navigate to={`/view/${id}`} replace /> : <ReportDetail />;
+}
+
+// 열람 전용 화면은 휴대폰 전용. PC(웹) 폭에서 열면 이전 화면(사이드바가 있는 게시판·상세)으로 보낸다.
+// 메일 링크(/view/{id})는 하나로 두고, 여는 기기에 따라 모양만 다르게 보여 준다
+function ViewRoute({ list }) {
+  const isMobile = useIsMobile();
+  const { id } = useParams();
+  if (!isMobile) return <Navigate to={list ? "/" : `/reports/${id}`} replace />;
+  return list ? <ViewList /> : <ViewReport />;
 }
 
 // 새로고침하면 메모리의 로그인 정보가 사라진다. 로그인 때 서버가 심은 HttpOnly 세션 쿠키로 한 번 되살린다.
@@ -56,7 +77,9 @@ export default function App() {
       <Route path="/oauth/callback" element={<OAuthCallback />} />
       <Route path="/" element={<Protected><Board /></Protected>} />
       <Route path="/upload" element={<Protected roles={["uploader"]}><UploadCreate /></Protected>} />
-      <Route path="/reports/:id" element={<Protected><ReportDetail /></Protected>} />
+      <Route path="/reports/:id" element={<Protected><ReportRoute /></Protected>} />
+      <Route path="/view" element={<Protected bare><ViewRoute list /></Protected>} />
+      <Route path="/view/:id" element={<Protected bare><ViewRoute /></Protected>} />
       <Route path="/issues" element={<Protected roles={["reviewer", "recipient"]}><Issues /></Protected>} />
       <Route path="/compare/weeks" element={<Protected><Compare key="weeks" mode="weeks" /></Protected>} />
       <Route path="/compare/months" element={<Protected><Compare key="months" mode="months" /></Protected>} />

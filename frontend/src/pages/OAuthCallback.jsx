@@ -2,7 +2,7 @@
 // # 뒤는 서버로 전송되지 않는다. 읽은 즉시 주소에서 지운다.
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, safeNext } from "../api/client.js";
+import { api, landingPath, safeNext } from "../api/client.js";
 import AuthShell from "../components/AuthShell.jsx";
 import { useAuthStore } from "../store/authStore.js";
 
@@ -26,7 +26,7 @@ export default function OAuthCallback() {
     api("/auth/google/exchange", { method: "POST", body: { ticket }, redirectOn401: false })
       .then((data) => {
         login(data);
-        navigate(next, { replace: true });
+        navigate(landingPath(next, data.user.role), { replace: true });
       })
       .catch(() => setFailed(true));
   }, [login, navigate]);

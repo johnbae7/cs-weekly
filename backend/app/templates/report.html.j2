@@ -28,6 +28,11 @@
   .ai-note { margin: 0 0 4px; padding: 8px 12px; border-radius: 8px; background: #f3f6f8; color: #374151; font-size: 0.87rem; }
   .ai-note strong { color: #0f6e66; margin-left: 6px; }
   .publish-note { margin-top: 28px; padding-top: 10px; border-top: 1px solid #e6e8ec; color: #374151; font-size: 0.87rem; }
+  .scroll-x { overflow-x: auto; }
+  /* 휴대폰 폭(열람 화면): 표 칸 여백을 줄여 6칸 비교표도 가로로 넘치지 않게 한다 */
+  @media (max-width: 420px) { th, td { padding: 7px 5px; } th { font-size: 0.74rem; } td { font-size: 0.9rem; } .daily { white-space: normal; } }
+  /* 핵심 지표 4칸이 한 줄에 다 들어가지 않는 폭(약 600px 미만)에서는 2×2로 놓는다(3+1로 나뉘지 않게). PC 상세 폭에서는 그대로 4칸 */
+  @media (max-width: 600px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 </head>
 <body>
@@ -88,14 +93,14 @@
   → 이번 {{ c.current.week_key }} ({{ c.current.period_start }} ~ {{ c.current.period_end }}, {{ c.current.days }}일){% if not c.same_length %}. 기간 길이가 달라 일평균으로 비교합니다.{% endif %}</p>
 {% if c.get('reference_only') %}<p style="color:#6b7280;font-size:13px;margin:4px 0 0;">참고용 비교입니다. 직전 기간이 아니어서 문의 급증 판정(R3)에는 쓰지 않았습니다.</p>{% endif %}
 {% if s.comparison_text %}<p>{{ s.comparison_text }}</p>{% endif %}
-<table><thead><tr><th>문의 유형</th><th class="num">이전</th><th class="num">이번</th><th class="num">증감</th><th class="num">일평균(이전→이번)</th><th class="num">증가율</th></tr></thead><tbody>
+<div class="scroll-x"><table><thead><tr><th>문의 유형</th><th class="num">이전</th><th class="num">이번</th><th class="num">증감</th><th class="num daily">일평균(이전→이번)</th><th class="num">증가율</th></tr></thead><tbody>
 {% for row in c.by_type %}
 <tr><td>{{ row.name }}</td><td class="num">{{ row.prev }}</td><td class="num">{{ row.curr }}</td><td class="num">{{ signed(row.delta) }}</td>
-  <td class="num">{{ row.prev_daily }} → {{ row.curr_daily }}</td><td class="num">{{ signed(row.rate_pct, '%') }}</td></tr>
+  <td class="num daily">{{ row.prev_daily }} → {{ row.curr_daily }}</td><td class="num">{{ signed(row.rate_pct, '%') }}</td></tr>
 {% endfor %}
 <tr><td><strong>전체</strong></td><td class="num">{{ c.total.prev }}</td><td class="num">{{ c.total.curr }}</td><td class="num">{{ signed(c.total.delta) }}</td>
-  <td class="num">{{ c.total.prev_daily }} → {{ c.total.curr_daily }}</td><td class="num">{{ signed(c.total.rate_pct, '%') }}</td></tr>
-</tbody></table>
+  <td class="num daily">{{ c.total.prev_daily }} → {{ c.total.curr_daily }}</td><td class="num">{{ signed(c.total.rate_pct, '%') }}</td></tr>
+</tbody></table></div>
 {% else %}<p class="muted">비교 기준을 고르지 않아 기간 비교가 없습니다.</p>{% endif %}
 
 <h2><span>8</span>지난 이슈 후속 상태</h2>

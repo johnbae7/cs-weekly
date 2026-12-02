@@ -40,9 +40,25 @@ class OAuthError(Exception):
         self.reason = reason
 
 
+def _has_control_char(value: str) -> bool:
+    # 브라우저는 주소 속 탭·줄바꿈을 지우므로 '/\t/evil.example.com'이 '//evil.example.com'(외부)이 된다
+    return any(ord(c) < 0x20 or ord(c) == 0x7F for c in value)
+
+
 def safe_next(value: str | None) -> str:
-    """로그인 뒤 돌아갈 주소는 앱 안의 경로만 허용한다(화면의 safeNext와 같은 규칙)."""
-    if not value or not value.startswith("/") or value.startswith("//") or "\\" in value or len(value) > 300:
+    """로그인 뒤 돌아갈 주소는 앱 안의 경로만 허용한다(화면의 safeNext와 같은 규칙, T-10).
+
+    '/'로 시작하지 않음(외부 주소), '//'로 시작, 역슬래시, 제어 문자(0x00~0x1F, 0x7F), 300자 초과,
+    로그인·가입·Google 화면이면 첫 화면(/)으로 보낸다.
+    """
+    if (
+        not value
+        or not value.startswith("/")
+        or value.startswith("//")
+        or "\\" in value
+        or _has_control_char(value)
+        or len(value) > 300
+    ):
         return "/"
     return "/" if value.startswith(("/login", "/signup", "/oauth")) else value
 

@@ -193,7 +193,9 @@ def test_failed_code_exchange_and_cookie_cleanup(client, db, google):
 
 
 def test_next_must_be_an_internal_path(client, google):
-    for bad in ("https://evil.example/steal", "//evil.example", "/\\evil.example", "/login?next=/x"):
+    # 제어 문자(탭 등)는 링크에서 /%09/evil.example.com 처럼 들어온다. 브라우저가 탭을 지우면 //evil… (외부)이 된다
+    for bad in ("https://evil.example/steal", "//evil.example", "/\\evil.example", "/login?next=/x",
+                "/\t/evil.example.com", "/\n/evil.example.com", "/\x7f/evil.example.com", "/" + "a" * 300):
         assert _sign_in(client, bad)[1] == "/"
     assert _sign_in(client, "/issues")[1] == "/issues"
 

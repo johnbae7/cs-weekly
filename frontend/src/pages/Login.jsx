@@ -1,7 +1,7 @@
 // 화면 4. 로그인 — API-01
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { api, safeNext } from "../api/client.js";
+import { api, landingPath, safeNext } from "../api/client.js";
 import AuthShell from "../components/AuthShell.jsx";
 import GoogleButton from "../components/GoogleButton.jsx";
 import { useAuthStore } from "../store/authStore.js";
@@ -34,7 +34,7 @@ export default function Login() {
         return;
       }
       login(data);
-      navigate(next, { replace: true });
+      navigate(landingPath(next, data.user.role), { replace: true });
     } catch (err) {
       setError(err.message); // 실패 문구는 서버가 하나로 준다
       setBusy(false);

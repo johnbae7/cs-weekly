@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client.js";
-import { CompareChart, TrendChart } from "../components/ChartPanel.jsx";
+import { CompareChart, ReportTrend } from "../components/ChartPanel.jsx";
 import ReportView from "../components/ReportView.jsx";
 import ReviewPanel from "../components/ReviewPanel.jsx";
 import DeliveryTable from "../components/DeliveryTable.jsx";
@@ -14,10 +14,12 @@ import { POLL_INTERVAL_MS } from "../constants/status.js";
 
 const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : "");
 import { useAuthStore } from "../store/authStore.js";
+import { useIsMobile } from "../hooks/useIsMobile.js";
 
 export default function ReportDetail() {
   const { id } = useParams();
   const role = useAuthStore((s) => s.role);
+  const isMobile = useIsMobile(); // '열람 화면으로 보기'는 휴대폰에서만(PC는 열람 화면 없이 이 화면을 쓴다)
   const [report, setReport] = useState(null);
   const [weeks, setWeeks] = useState(null);
   const [error, setError] = useState("");
@@ -83,7 +85,10 @@ export default function ReportDetail() {
     <section>
       <div className="page-head">
         <div>
-          <Link to="/" className="muted small">← CS보고게시판</Link>
+          <span className="detail-links">
+            <Link to="/" className="muted small">← CS보고게시판</Link>
+            {isMobile && <Link to={`/view/${id}`} className="small">열람 화면으로 보기</Link>}
+          </span>
           <h1 style={{ marginTop: 6 }}>
             {report.week_key} ({md(report.period_start)}~{md(report.period_end)}) 보고서
             {report.compare_week_key && (
@@ -181,9 +186,9 @@ export default function ReportDetail() {
         </div>
       )}
 
-      {weeks?.length > 1 && report.report_html && (
+      {weeks?.length > 0 && report.report_html && (
         <div className="card card-pad section">
-          <TrendChart weeks={weeks} />
+          <ReportTrend weeks={weeks} />
         </div>
       )}
 

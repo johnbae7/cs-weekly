@@ -1,14 +1,33 @@
 import { useAuthStore } from "../store/authStore.js";
+import { isMobileViewport } from "../hooks/useIsMobile.js";
 
 // 항상 상대 경로 /api 로 호출 (개발: Vite 프록시, 배포: Ingress). 접두사는 이 파일 한 곳에만 둔다.
 const API_PREFIX = "/api";
 
-// 로그인 뒤 돌아갈 주소는 앱 안의 경로만 허용한다(외부 주소로 보내는 링크 차단).
+// 로그인 뒤 돌아갈 주소는 앱 안의 경로만 허용한다(외부 주소로 보내는 링크 차단, T-10). 서버 safe_next와 같은 규칙.
+// 첫 화면(/)으로 보내는 경우: 문자열이 아님, '/'로 시작하지 않음(외부 주소), '//'로 시작, 역슬래시,
+// 제어 문자(0x00~0x1F, 0x7F), 300자 초과, 로그인·가입·Google 화면.
+// 브라우저는 주소 속 탭·줄바꿈을 지우므로 '/\t/evil.example.com'이 '//evil.example.com'(외부)이 된다
+const hasControlChar = (value) => [...value].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f);
+
 export function safeNext(value) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
+  if (
+    typeof value !== "string" ||
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    value.includes("\\") ||
+    hasControlChar(value) ||
+    value.length > 300
+  ) {
     return "/";
   }
   return ["/login", "/signup", "/oauth"].some((p) => value.startsWith(p)) ? "/" : value;
+}
+
+// 로그인 뒤 첫 화면: 돌아갈 주소가 없으면(/) 휴대폰의 수신자는 열람 전용 목록(/view),
+// PC(웹)와 그 밖의 역할은 이전처럼 게시판
+export function landingPath(next, role) {
+  return next === "/" && role === "recipient" && isMobileViewport() ? "/view" : next;
 }
 
 export function loginPath(next) {

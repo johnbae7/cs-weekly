@@ -510,3 +510,39 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .compare-tag { margin-left: 10px; font-size: 0.78rem; vertical-align: middle; font-weight: 600; }
 .surge-note { color: var(--danger); font-weight: 700; }
 .table tr.surge td { color: var(--danger); }
+
+/* 열람 전용 화면(/view): 사이드바 없이 휴대폰 우선 */
+.view-shell { min-height: 100vh; background: var(--bg); }
+.view-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.view-brand { color: inherit; text-decoration: none; }
+.view-main { max-width: 760px; margin: 0 auto; padding: 16px 16px 48px; }
+.view-title { font-size: 1.2rem; margin: 8px 0 10px; line-height: 1.4; }
+.view-title .muted { font-weight: 500; font-size: 0.95rem; }
+/* 보고서 화면 고정 막대: [← 목록] [주차·기간 / 게시 방식·비교 기준] [전체 메뉴] */
+.view-bar { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.view-back { flex: none; height: 44px; padding: 0 8px; margin-left: -8px; color: var(--ink); } /* 휴대폰에서 누르기 쉬운 높이 44px */
+.view-bar-text { min-width: 0; }
+.view-bar-title { margin: 0; font-size: 1rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.view-bar-title .muted { font-weight: 500; font-size: 0.85rem; }
+.view-bar-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.view-bar-meta .badge { font-size: 0.72rem; padding: 1px 7px; }
+.view-bar-meta .tag { margin-left: 0; }
+.view-menu { flex: none; }
+/* 폭 360px 이하 휴대폰: 막대 여백과 '전체 메뉴'를 줄여 주차·기간과 게시 방식·비교 기준이 한 줄씩 들어가게 한다 */
+@media (max-width: 360px) {
+  .view-top { padding: 10px 12px; gap: 8px; }
+  .view-menu { padding: 0 6px; font-size: 0.8rem; }
+}
+.view-bottom-btn { display: flex; justify-content: center; width: 100%; margin-top: 20px; }
+.view-issue-btn { display: flex; justify-content: center; width: 100%; margin-bottom: 14px; }
+.view-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.view-card { display: block; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: inherit; text-decoration: none; box-shadow: var(--shadow); }
+.view-card:active { background: var(--surface-2); }
+.view-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.view-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 14px; }
+.view-meta .tag { margin-left: 0; }
+.view-detail-link { margin-left: auto; }
+.view-card-body { overflow: hidden; padding: 12px 0; } /* 좌우 여백은 보고서 안쪽 14px(ReportView variant=view). 스크롤 막대는 카드 끝에 붙는다 */
+.view-main .card-pad { padding: 16px 14px; } /* 그래프 카드도 보고서 글과 같은 14px 안쪽 여백으로 맞춘다 */
+.view-main .section { margin-top: 16px; }
+.detail-links { display: inline-flex; gap: 14px; align-items: center; }

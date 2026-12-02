@@ -130,6 +130,28 @@ function TrendTooltip({ active, payload, label }) {
   );
 }
 
+// 보고서 상세·열람 화면의 4주 추이 칸(2026-12-02 팀장 지시).
+// 볼 수 있는 주가 1주뿐이면 그래프 대신 이유를 알린다. 2~3주면 TrendChart 제목이 '최근 N주'가 된다.
+// 불러오기 오류·생성 중·실패 보고서는 화면이 이 칸을 그리지 않는다(weeks가 없거나 보고서 본문이 없음)
+export function ReportTrend({ weeks }) {
+  if (!weeks?.length) return null;
+  if (weeks.length === 1) {
+    return (
+      <figure className="chart">
+        <figcaption className="chart-head">
+          <div>
+            <strong>문의 유형 순위 추이</strong>
+          </div>
+        </figcaption>
+        <p className="muted small" role="status">
+          볼 수 있는 기간이 {weeks.length}주뿐이라 추이를 표시하지 않습니다.
+        </p>
+      </figure>
+    );
+  }
+  return <TrendChart weeks={weeks} />;
+}
+
 export function TrendChart({ weeks }) {
   const [asTable, setAsTable] = useState(false);
   if (!weeks?.length) return <p className="muted">추이를 그릴 업로드가 없습니다.</p>;
