@@ -215,6 +215,10 @@ table.table { width: 100%; border-collapse: collapse; }
 /* 열람 승인: 본인·마지막 팀장 행에서 버튼을 끈 이유, 표 아래 상태 설명 */
 .lock-note { white-space: normal; max-width: 260px; margin: 4px 0 0 auto; text-align: right; }
 .state-note { margin: 8px 2px 0; line-height: 1.5; }
+.table td.nowrap { white-space: nowrap; }
+span.nowrap, div.nowrap { white-space: nowrap; }
+/* 열람 승인 표: 칸이 좁아져도 이름·이메일이 글자 단위로 끊기지 않게 */
+.table .cell-user { min-width: 200px; }
 .tag { font-size: 0.72rem; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; margin-left: 6px; }
 
 .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 600; padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--off-soft); color: var(--off); white-space: nowrap; }

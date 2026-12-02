@@ -88,9 +88,11 @@ export default function AdminUsers() {
   // 팀장 보호(서버도 같은 규칙으로 409): 마지막 활성 팀장과 본인 계정은 상태·역할을 바꿀 수 없다.
   // 이 화면은 활성 팀장만 열 수 있으므로 '마지막 팀장'은 곧 본인이다. 소속은 바꿀 수 있다
   const soleReviewer = users.filter((u) => u.role === "reviewer" && u.status === "ACTIVE").length === 1;
-  const lockReason = soleReviewer
-    ? "팀장이 1명뿐이라 바꿀 수 없습니다. 대리 팀장을 먼저 지정하십시오."
-    : "본인 계정의 상태와 역할은 다른 팀장이 바꿉니다.";
+  // 두 줄로 보여 준다(화면은 줄바꿈, 풍선 도움말·확인 창은 한 줄로 이어 씀)
+  const lockLines = soleReviewer
+    ? ["팀장이 1명뿐이라 바꿀 수 없습니다.", "대리 팀장을 먼저 지정하십시오."]
+    : ["본인 계정의 상태와 역할은", "다른 팀장이 바꿉니다."];
+  const lockReason = lockLines.join(" ");
 
   return (
     <section>
@@ -103,8 +105,10 @@ export default function AdminUsers() {
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {soleReviewer && (
         <p className="alert alert-warn" role="status">
-          활성 팀장(검토자)이 1명뿐입니다. 퇴사·휴가에 대비해 대리 팀장을 1명 더 지정하십시오. 가입한 사람을 아래 ‘승인 대기’에서
-          역할 ‘검토자’로 승인하거나, 사용자 목록의 ‘역할·소속 변경’에서 역할을 ‘검토자’로 바꾸면 됩니다.
+          <strong>활성 팀장(검토자)이 1명뿐입니다. 퇴사·휴가에 대비해 대리 팀장을 1명 더 지정하십시오.</strong>
+          <br />
+          가입한 사람을 아래 ‘승인 대기’에서 역할 ‘검토자’로 승인하거나, 사용자 목록의 ‘역할·소속 변경’에서 역할을 ‘검토자’로 바꾸면 됩니다.
+          <br />
           팀장이 1명뿐인 동안에는 그 계정을 비활성화·중지·삭제하거나 다른 역할로 바꿀 수 없습니다.
         </p>
       )}
@@ -155,14 +159,14 @@ export default function AdminUsers() {
                       <td>
                         <UserCell name={deleted ? "삭제된 사용자" : u.name} sub={deleted ? "" : u.email} me={u.id === myId} />
                       </td>
-                      <td data-label="소속">{u.department || "–"}</td>
-                      <td data-label="역할">
+                      <td data-label="소속" className="nowrap">{u.department || "–"}</td>
+                      <td data-label="역할" className="nowrap">
                         {u.role ? ROLES[u.role] : "–"}
-                        {u.recipient_group && <span className="muted"> · {RECIPIENT_GROUPS[u.recipient_group]}</span>}
+                        {u.recipient_group && <div className="muted small">{RECIPIENT_GROUPS[u.recipient_group]}</div>}
                       </td>
                       <td data-label="가입일 · 승인자">
-                        {day(u.created_at)}
-                        <div className="muted small">승인 {approverName(u)}</div>
+                        <span className="nowrap">{day(u.created_at)}</span>
+                        <div className="muted small nowrap">승인 {approverName(u)}</div>
                       </td>
                       <td data-label="알림 메일">
                         {u.role === "recipient" && u.status === "ACTIVE" ? (
@@ -204,7 +208,13 @@ export default function AdminUsers() {
                             </button>
                           ))}
                         </span>
-                        {locked && <div className="muted small lock-note">{lockReason}</div>}
+                        {locked && (
+                          <div className="muted small lock-note">
+                            {lockLines[0]}
+                            <br />
+                            {lockLines[1]}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -355,8 +365,8 @@ function PendingRow({ user, busy, run }) {
   return (
     <tr>
       <td><UserCell name={user.name} sub={user.email} /></td>
-      <td data-label="소속">{user.department || "–"}</td>
-      <td data-label="가입일">{day(user.created_at)}</td>
+      <td data-label="소속" className="nowrap">{user.department || "–"}</td>
+      <td data-label="가입일" className="nowrap">{day(user.created_at)}</td>
       <td>
         <span className="row-actions" style={{ justifyContent: "flex-start" }}>
           <select className="select-sm" aria-label={`${user.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} disabled={busy}>
