@@ -48,6 +48,13 @@ def _call_claude(system: str, user: str, settings: Settings, context: dict) -> s
         raise ProviderError("timeout") from None
     except anthropic.APIError:
         raise ProviderError("error") from None
+    # 비용 확인용 사용량(토큰 수만. 내용은 남기지 않는다)
+    usage = getattr(response, "usage", None)
+    if usage is not None:
+        logger.info(
+            "LLM 사용량: provider=claude model=%s input_tokens=%s output_tokens=%s",
+            settings.claude_model, getattr(usage, "input_tokens", "?"), getattr(usage, "output_tokens", "?"),
+        )
     if response.stop_reason != "end_turn":  # refusal, max_tokens 등: 쓸 수 있는 답이 아니다
         raise ProviderError("invalid_output")
     text = next((block.text for block in response.content if block.type == "text"), None)

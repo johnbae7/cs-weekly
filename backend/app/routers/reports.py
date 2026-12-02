@@ -138,11 +138,15 @@ def _resubmit_note(db, user, original_id: int, upload: Upload) -> str:
     reason = (original.rejected_reason or "").strip()
     if len(reason) > 120:
         reason = reason[:120] + "…"
-    # 사람이 읽는 표기: 같은 주 안에서 몇 번째 보고서였는지(전체 기준)와 반려한 날. 보고서 번호(#)는 쓰지 않는다(2026-12-03).
+    # 사람이 읽는 표기: 같은 주 안에서 작성자 본인의 몇 번째 보고서였는지와 반려한 날. 보고서 번호(#)는 쓰지 않는다(2026-12-03).
+    # 본인 보고서만 센다: 다른 작성자가 그 주에 보고서를 몇 건 만들었는지 드러나지 않게(T-32)
     # 원래 보고서 번호는 reports.resubmit_of 칸에 저장한다. 예전 문장('반려된 보고서 #N을 …')은 계속 읽는다
     order = db.scalar(
         select(func.count()).select_from(Report).join(Upload, Upload.id == Report.upload_id)
-        .where(Upload.week_key == original_upload.week_key, Report.id <= original.id)
+        .where(
+            Upload.week_key == original_upload.week_key, Report.id <= original.id,
+            Report.requested_by == original.requested_by,
+        )
     )
     when = original.rejected_at.astimezone(ZoneInfo("Asia/Seoul")) if original.rejected_at else None
     rejected = f"({when.month}/{when.day} 반려)" if when else "(반려)"
@@ -208,6 +212,7 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
         risk_reasons=report.risk_reasons or [],
         rejected_reason=report.rejected_reason,
         published_at=report.published_at,
+        mock_text=report.llm_provider == "mock",
         risk_max=RISK_MAX,
         risk_threshold=get_settings().risk_score_threshold,
         **(_inputs(db, user, report) if user.role == "reviewer" or report.requested_by == user.id else {}),

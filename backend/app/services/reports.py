@@ -128,6 +128,7 @@ def list_reports(
             "resubmitted_as": resubmitted_as.get(r.id),
             "retried_as": retried.get(r.id) if user.role == "reviewer" or r.requested_by == user.id else None,
             "created_at": r.created_at,
+            "mock_text": r.llm_provider == "mock",
             "version": versions.get(r.id, {}).get("version", 1),
             "week_versions": versions.get(r.id, {}).get("week_versions", 1),
             "resubmit_of_ref": ref(origin[r.id]),

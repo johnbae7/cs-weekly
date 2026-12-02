@@ -147,3 +147,15 @@ def test_board_shows_version_within_week_instead_of_numbers(client, db, world):
 
     mine = client.get("/api/reports", headers=auth(other)).json()["items"]
     assert [(i["version"], i["week_versions"]) for i in mine] == [(1, 1)]  # 다른 작성자의 보고서는 세지 않는다
+
+
+def test_r4_version_counts_only_the_authors_own_reports(client, db, world):
+    """R4 문구의 차수는 작성자 본인 보고서만 센다. 다른 작성자가 같은 주에 먼저 만든 보고서 수가 드러나지 않는다(T-32)."""
+    other = make_user(db, "up2@example.com", "uploader")
+    _make(client, {**world, "uploader": other})  # 같은 주, 다른 작성자가 먼저 1건
+    mine = _make(client, world)
+    _reject(client, world, mine)
+    new = _resubmit(client, db, world["uploader"], mine).json()["id"]
+    detail = client.get(f"/api/reports/{new}", headers=auth(world["reviewer"])).json()
+    r4 = [r["detail"] for r in detail["review_reasons"] if r["rule"] == "R4"]
+    assert r4[0].startswith("같은 주 1차 보고서(")

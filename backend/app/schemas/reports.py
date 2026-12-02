@@ -72,6 +72,7 @@ class ReportListItem(BaseModel):
     resubmitted_as: int | None = None  # 반려된 보고서를 다시 작성했으면 새 보고서 번호
     retried_as: int | None = None  # 생성 실패 보고서를 다시 생성했으면 새 보고서 번호(작성자 본인·검토자만)
     created_at: datetime | None = None  # 만든 시각(게시판의 'N차 · 12/2 14:08 만듦')
+    mock_text: bool = False  # AI 대신 가짜 업체(mock)의 시험용 문장이 들어간 보고서(화면에 작게 표시)
     version: int = 1  # 같은 주 안에서 몇 번째 보고서인지(차수, 2026-12-02)
     week_versions: int = 1  # 같은 주의 보고서 수(보는 사람 범위)
     resubmit_of_ref: ReportRef | None = None
@@ -117,6 +118,7 @@ class ReportDetail(BaseModel):
     extra_request: str | None = None
     resubmit_of: int | None = None
     retried_as: int | None = None  # 생성 실패 보고서를 다시 생성했으면 새 보고서 번호
+    mock_text: bool = False  # 시험용 문장(mock) 보고서
     version: int = 1  # 같은 주 안에서 몇 번째 보고서인지(요청한 작성자·검토자에게만 계산)
     week_versions: int = 1
     resubmit_of_ref: ReportRef | None = None
