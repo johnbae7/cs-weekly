@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     api_docs_enabled: bool = True
 
     # LLM 실패 전환 (AD-1): 쉼표로 구분한 순서. 앞 업체 실패 시 다음 업체. 로컬은 mock 가능
-    llm_provider_order: str = "claude,gemini,groq"
+    llm_provider_order: str = "claude,gemini"  # Groq는 순서에서 뺐다(2026-12-03 팀장 결정, 코드는 유지). 다시 쓰려면 순서에 groq를 넣는다
     claude_model: str = ""
     gemini_model: str = ""
     groq_model: str = ""
