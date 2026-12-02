@@ -124,7 +124,8 @@ def test_approve_publishes_to_three_groups(client, db, world, outbox):
     assert sorted(m["to"] for m in outbox) == ["cs1@example.com", "cs2@example.com", "exec1@example.com", "ops1@example.com"]
     assert _deliveries(db) == [(email, "SENT", None) for email in ("cs1@example.com", "cs2@example.com", "exec1@example.com", "ops1@example.com")]
     mail = outbox[0]
-    assert mail["subject"].endswith("· 게시") and "https://cs.example.com/reports/1" in mail["html"]
+    assert mail["subject"].endswith("· 게시") and "https://cs.example.com/view/1" in mail["html"]  # 수신자는 열람 전용 화면
+    assert "/reports/1" not in mail["html"]
     assert "승인 김팀장" in mail["html"] and "홍비밀" not in mail["html"] and "010-7777-6666" not in mail["html"]
     assert events(db, "report_approve")[0]["user_id"] == world["reviewer"].id
 

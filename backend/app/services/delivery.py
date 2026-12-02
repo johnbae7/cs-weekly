@@ -67,6 +67,11 @@ def _context(db: Session, report: Report, upload: Upload) -> dict:
     }
 
 
+def view_link(report_id: int) -> str:
+    """수신자에게 보내는 열람 전용 화면 주소(2026-12-02). 예전 메일의 /reports/{id}는 화면이 수신자를 여기로 넘긴다."""
+    return f"{get_settings().app_base_url.rstrip('/')}/view/{report_id}"
+
+
 def _subject(upload: Upload, kind: str) -> str:
     return f"[존배몰 CS 주간리포트] {upload.week_key} ({_md(upload.period_start)}~{_md(upload.period_end)}) · {kind}"
 
@@ -154,6 +159,8 @@ def send_to_recipients(db: Session, report: Report, upload: Upload, recipients: 
         "heading": "CS 주간 보고서 다시 알림" if reminder else "CS 주간 보고서",
         "link_label": "보고서 보기",
         "reminder": reminder,
+        # 수신자 링크는 열람 전용 화면(휴대폰 우선). 팀장·작성자 메일은 검토·다시 작성을 해야 하므로 상세 화면 그대로
+        "link": view_link(report.id),
     }
     html = mailer.render("report", **context)
     subject = _subject(upload, "다시 알림" if reminder else "게시")

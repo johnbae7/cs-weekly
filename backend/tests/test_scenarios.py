@@ -77,7 +77,7 @@ def test_full_flow_from_signup_to_withdrawal(client, db, outbox, monkeypatch):
 
     # 4) 수신자가 링크로 들어와 로그인 → 보고서가 열리고 읽음이 기록된다
     link = next(m for m in outbox if m["to"] == "md@example.com")["html"]
-    assert f"/reports/{r48}" in link
+    assert f"/view/{r48}" in link  # 수신자 링크는 열람 전용 화면(예전 /reports/{id} 링크는 화면이 넘긴다)
     assert client.get(f"/api/reports/{r48}", headers=headers["md"]).status_code == 200
     assert client.post(f"/api/reports/{r48}/reads", headers=headers["md"]).status_code == 201
     status = {g["recipient_group"]: (g["read_count"], g["total"]) for g in client.get(f"/api/reports/{r48}/reads", headers=lead_h).json()["groups"]}
