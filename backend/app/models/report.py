@@ -8,7 +8,18 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Numeric, Text, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -45,6 +56,12 @@ class Report(Base):
     approved_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rejected_reason: Mapped[str | None] = mapped_column(Text)
+    # 생성 입력과 수정 기록(마이그레이션 0008, 2026-12-02). 기존 보고서는 소급하지 않는다
+    request_review: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"), default=False)
+    resubmit_of: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("reports.id"))  # 서버가 검증한 원래 보고서
+    edited_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))  # 문장을 고친 팀장
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retry_of: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("reports.id"), unique=True)  # 다시 생성한 실패 보고서
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()

@@ -5,7 +5,7 @@
 - 상태 전환은 조건부 UPDATE로 하고 영향 행이 0이면 409(중복 승인·이미 처리된 보고서).
 """
 
-from sqlalchemy import update
+from sqlalchemy import func, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -65,7 +65,7 @@ def edit_sections(db: Session, reviewer: User, report: Report, changes: dict) ->
             "집계값과 다른 숫자가 있어 저장하지 않았습니다: " + ", ".join(dict.fromkeys(wrong)),
         )
 
-    values = {"sections_json": current}
+    values = {"sections_json": current, "edited_by": reviewer.id, "edited_at": func.now()}  # '팀장이 일부 수정함'(0008)
     if kinds:  # 고친 문장에 개인정보 형태가 있었다: 가린 채 저장하고 R1 사유를 남긴다
         reasons = list(report.review_reasons or [])
         if not any(r.get("rule") == "R1" for r in reasons if isinstance(r, dict)):

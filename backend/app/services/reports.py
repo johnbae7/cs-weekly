@@ -34,7 +34,13 @@ RESUBMIT_PREFIX = "반려된 보고서 #"
 
 
 def resubmit_of(report: Report) -> int | None:
-    """반려 뒤 다시 작성한 보고서면 원래 보고서 번호. 판정 사유 R4 문장에 적어 둔 번호를 읽는다(DB 열 없음)."""
+    """반려 뒤 다시 작성한 보고서면 원래 보고서 번호.
+
+    0008 이후 보고서는 reports.resubmit_of 칸(서버가 검증해 저장)을 읽는다. 칸이 비어 있는 예전 보고서는
+    판정 사유 R4 문장에 적어 둔 번호를 읽는다(소급하지 않음).
+    """
+    if report.resubmit_of is not None:
+        return report.resubmit_of
     for reason in report.review_reasons or []:
         if isinstance(reason, dict) and reason.get("rule") == "R4":
             detail = reason.get("detail", "")
@@ -68,6 +74,12 @@ def list_reports(
     else:
         query = query.order_by(Report.created_at.desc(), Report.id.desc())
     rows = db.execute(query).all()
+    # 다시 생성 연결(0008 retry_of): 실패 보고서 → 다시 만든 보고서 번호
+    retried = dict(
+        db.execute(
+            select(Report.retry_of, Report.id).where(Report.retry_of.in_([r.id for r, *_ in rows if r.status == "GENERATION_FAILED"]))
+        ).all()
+    )
     # 다시 작성 연결: 새 보고서에는 원래 번호, 반려된 원래 보고서에는 다시 작성한 보고서 번호(가장 최근 것)
     origin = {r.id: resubmit_of(r) for r, *_ in rows}
     resubmitted_as: dict[int, int] = {}
@@ -84,6 +96,7 @@ def list_reports(
             "review_rules": list(dict.fromkeys(x["rule"] for x in (r.review_reasons or []) if isinstance(x, dict))),
             "resubmit_of": origin[r.id],
             "resubmitted_as": resubmitted_as.get(r.id),
+            "retried_as": retried.get(r.id) if user.role == "reviewer" or r.requested_by == user.id else None,
         }
         for r, start, end, week_key, is_read in rows
     ]

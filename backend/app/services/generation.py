@@ -36,14 +36,19 @@ logger = logging.getLogger(__name__)
 
 
 def create_report(
-    db: Session, *, requested_by: int, upload: Upload, compare_upload: Upload | None, extra_request: str | None
+    db: Session, *, requested_by: int, upload: Upload, compare_upload: Upload | None, extra_request: str | None,
+    request_review: bool = False, resubmit_of: int | None = None, retry_of: int | None = None,
 ) -> Report:
+    """생성 입력을 함께 저장한다(0008). resubmit_of·retry_of는 호출한 쪽(라우터)이 검증한 값만 넘긴다."""
     report = Report(
         upload_id=upload.id,
         compare_upload_id=compare_upload.id if compare_upload else None,
         requested_by=requested_by,
         status="GENERATING",
         extra_request=extra_request or None,
+        request_review=bool(request_review),
+        resubmit_of=resubmit_of,
+        retry_of=retry_of,
     )
     db.add(report)
     db.commit()

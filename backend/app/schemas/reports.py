@@ -3,18 +3,29 @@
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.models.enums import EXTRA_REQUEST_MAX
 
 
 class ReportCreate(BaseModel):
-    upload_id: int
+    upload_id: int | None = None  # 새로 만들 때는 필수. 다시 생성(retry_of)일 때는 보내지 않는다
     compare_upload_id: int | None = None
     extra_request: str | None = None
     request_review: bool = False
     # 반려된 내 보고서를 다시 작성할 때 그 보고서 번호. 다시 작성한 보고서는 늘 팀장 검토를 거친다(R4)
     resubmit_of: int | None = None
+    # 생성 실패한 내 보고서를 같은 입력으로 다시 만들 때 그 보고서 번호. 입력은 서버가 실패 보고서에서 가져온다
+    retry_of: int | None = None
+
+    @model_validator(mode="after")
+    def _one_way(self):
+        if self.retry_of is not None:
+            if self.model_fields_set - {"retry_of"}:
+                raise ValueError("다시 생성은 retry_of만 보냅니다. 입력은 실패한 보고서의 것을 그대로 씁니다.")
+        elif self.upload_id is None:
+            raise ValueError("upload_id가 필요합니다.")
+        return self
 
     @field_validator("extra_request")
     @classmethod
@@ -48,6 +59,7 @@ class ReportListItem(BaseModel):
     review_rules: list[str] = Field(default_factory=list)  # 판정 사유 규칙 이름(R1~R4, RISK, CHECK, POLICY). 화면 표시용
     resubmit_of: int | None = None  # 반려 뒤 다시 작성한 보고서면 원래 보고서 번호
     resubmitted_as: int | None = None  # 반려된 보고서를 다시 작성했으면 새 보고서 번호
+    retried_as: int | None = None  # 생성 실패 보고서를 다시 생성했으면 새 보고서 번호(작성자 본인·검토자만)
 
 
 class ReportList(BaseModel):
@@ -84,6 +96,7 @@ class ReportDetail(BaseModel):
     compare_upload_id: int | None = None
     extra_request: str | None = None
     resubmit_of: int | None = None
+    retried_as: int | None = None  # 생성 실패 보고서를 다시 생성했으면 새 보고서 번호
 
 
 class ComplaintEdit(BaseModel):

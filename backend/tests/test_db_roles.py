@@ -57,3 +57,32 @@ def test_app_account_cannot(db, app_engine, sql):
     make_user(db, "a@example.com", "uploader")
     with app_engine.connect() as conn, pytest.raises(ProgrammingError, match="permission denied|must be owner"):
         conn.execute(text(sql))
+
+
+def test_app_account_can_use_0008_report_columns(db, app_engine):
+    """0008에서 reports에 더한 칸(request_review·resubmit_of·edited_by·edited_at·retry_of)은 표 단위 권한으로 앱 계정이
+    읽고 쓸 수 있다. db_roles.sql을 바꿀 필요가 없다. retry_of는 같은 실패 보고서를 두 번 가리킬 수 없다(UNIQUE)."""
+    from sqlalchemy.exc import IntegrityError
+
+    user = make_user(db, "a@example.com", "uploader")
+    db.execute(text("INSERT INTO uploads (uploader_id, file_name, file_type, file_size, row_count, period_start, period_end, week_key) "
+                    "VALUES (:u, 'a.csv', 'csv', 10, 1, '2026-11-23', '2026-11-29', '2026-W48')"), {"u": user.id})
+    db.commit()
+    with app_engine.begin() as conn:
+        upload_id = conn.execute(text("SELECT id FROM uploads")).scalar_one()
+        failed = conn.execute(
+            text("INSERT INTO reports (upload_id, requested_by, status, request_review) VALUES (:p, :u, 'GENERATION_FAILED', true) RETURNING id"),
+            {"p": upload_id, "u": user.id},
+        ).scalar_one()
+        retry = conn.execute(
+            text("INSERT INTO reports (upload_id, requested_by, retry_of, resubmit_of) VALUES (:p, :u, :f, NULL) RETURNING id"),
+            {"p": upload_id, "u": user.id, "f": failed},
+        ).scalar_one()
+        conn.execute(text("UPDATE reports SET edited_by = :u, edited_at = now() WHERE id = :r"), {"u": user.id, "r": retry})
+        row = conn.execute(text("SELECT request_review, retry_of, edited_by FROM reports WHERE id = :r"), {"r": retry}).one()
+        assert (row[0], row[1], row[2]) == (False, failed, user.id)
+    with app_engine.begin() as conn, pytest.raises(IntegrityError):
+        conn.execute(
+            text("INSERT INTO reports (upload_id, requested_by, retry_of) VALUES (:p, :u, :f)"),
+            {"p": upload_id, "u": user.id, "f": failed},
+        )

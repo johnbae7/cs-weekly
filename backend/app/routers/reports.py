@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Query
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.core import rate_limit
 from app.core.config import get_settings
@@ -36,25 +37,30 @@ ReportStatus = Literal[
 def create_report(body: ReportCreate, user: UserDep, db: DbDep, tasks: BackgroundTasks):
     """업로드와 비교 기준을 골라 생성을 시작한다. 바로 202를 돌려주고 생성은 백그라운드에서 한다.
 
-    다시 생성(실패·반려 뒤)도 이 API로 새 보고서를 만든다.
+    - 반려 뒤 다시 작성: resubmit_of(검증한 번호만 저장, 늘 팀장 검토).
+    - 생성 실패 뒤 다시 생성: retry_of만 보낸다. 입력(업로드·비교 기준·추가 요청·팀장 검토 요청·재상신 원본)은
+      서버가 실패 보고서에서 그대로 가져온다. 작성자 본인의 GENERATION_FAILED 보고서만, 한 번만 된다(두 번째는 409).
     """
     check_access(db, user, "report_create", roles=["uploader"])
-    upload = db.get(Upload, body.upload_id)
+    retry = _retry_source(db, user, body.retry_of) if body.retry_of is not None else None
+    upload_id = retry.upload_id if retry else body.upload_id
+    compare_id = retry.compare_upload_id if retry else body.compare_upload_id
+    upload = db.get(Upload, upload_id)
     # 없는 업로드와 남의 업로드를 구분해 주지 않는다(T-01, T-32)
     check_access(
-        db, user, "report_create", target=f"upload:{body.upload_id}",
+        db, user, "report_create", target=f"upload:{upload_id}",
         owned=upload is not None and upload.uploader_id == user.id,
     )
     compare_upload = None
-    if body.compare_upload_id is not None:
-        if body.compare_upload_id == body.upload_id:
+    if compare_id is not None:
+        if compare_id == upload_id:
             raise AppError(400, "VALIDATION_ERROR", "비교 기준은 대상 업로드와 달라야 합니다.")
-        compare_upload = db.get(Upload, body.compare_upload_id)
+        compare_upload = db.get(Upload, compare_id)
         check_access(  # 비교 기준도 소유 검사를 한다. 없는 것과 남의 것을 구분해 주지 않는다
-            db, user, "report_create", target=f"upload:{body.compare_upload_id}",
+            db, user, "report_create", target=f"upload:{compare_id}",
             owned=compare_upload is not None and compare_upload.uploader_id == user.id,
         )
-    # 생성 남용 방지(T-20, T-35): 동시에 생성 중인 수와 시간당 요청 수를 묶는다
+    # 생성 남용 방지(T-20, T-35): 동시에 생성 중인 수와 시간당 요청 수를 묶는다. 다시 생성도 같다
     settings = get_settings()
     generating = db.scalar(
         select(func.count()).select_from(Report).where(Report.requested_by == user.id, Report.status == "GENERATING")
@@ -65,14 +71,44 @@ def create_report(body: ReportCreate, user: UserDep, db: DbDep, tasks: Backgroun
     ):
         security_log.record(db, "report_create", security_log.BLOCKED, user_id=user.id, reason="rate_limit")
         raise rate_limit.too_many("보고서 생성 요청이 너무 많습니다. 생성 중인 보고서가 끝난 뒤 다시 시도해 주십시오.")
-    resubmit_note = None
-    if body.resubmit_of is not None:
-        resubmit_note = _resubmit_note(db, user, body.resubmit_of, upload)
-    report = generation.create_report(
-        db, requested_by=user.id, upload=upload, compare_upload=compare_upload, extra_request=body.extra_request
-    )
-    tasks.add_task(generation.run_generation, report.id, body.request_review, resubmit_note)
+    resubmit_id = retry.resubmit_of if retry else body.resubmit_of
+    resubmit_note = _resubmit_note(db, user, resubmit_id, upload) if resubmit_id is not None else None
+    request_review = retry.request_review if retry else body.request_review
+    try:
+        report = generation.create_report(
+            db, requested_by=user.id, upload=upload, compare_upload=compare_upload,
+            extra_request=retry.extra_request if retry else body.extra_request,
+            request_review=request_review, resubmit_of=resubmit_id, retry_of=retry.id if retry else None,
+        )
+    except IntegrityError:  # 같은 실패 보고서로 동시에 두 번 눌렀다(retry_of UNIQUE)
+        db.rollback()
+        raise AppError(409, "ALREADY_RETRIED", "이미 다시 생성한 보고서입니다.") from None
+    if retry:
+        security_log.record(
+            db, "report_retry", security_log.ALLOWED, user_id=user.id, target=f"report:{retry.id}",
+            reason=f"new=report:{report.id}",
+        )
+    tasks.add_task(generation.run_generation, report.id, request_review, resubmit_note)
     return ReportAccepted(id=report.id, status=report.status)
+
+
+def _retry_source(db, user, failed_id: int) -> Report:
+    """다시 생성할 실패 보고서. 권한 순서: 403 역할(호출 전) → 403 소유 → 409 상태 → 409 이미 다시 생성함."""
+    failed = db.get(Report, failed_id)
+    target = f"report:{failed_id}"
+    check_access(  # 없는 보고서와 남의 보고서는 같은 403(T-01, T-32)
+        db, user, "report_retry", target=target, owned=failed is not None and failed.requested_by == user.id
+    )
+    check_access(
+        db, user, "report_retry", target=target, state_ok=failed.status == "GENERATION_FAILED",
+        state_message="생성에 실패한 보고서만 다시 생성할 수 있습니다.",
+    )
+    already = db.scalar(select(Report.id).where(Report.retry_of == failed.id))
+    check_access(
+        db, user, "report_retry", target=target, state_ok=already is None, state_code="ALREADY_RETRIED",
+        state_message=f"이미 다시 생성한 보고서입니다(#{already}).",
+    )
+    return failed
 
 
 def _resubmit_note(db, user, original_id: int, upload: Upload) -> str:
@@ -161,17 +197,18 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
         published_at=report.published_at,
         risk_max=RISK_MAX,
         risk_threshold=get_settings().risk_score_threshold,
-        **(_inputs(report) if user.role == "reviewer" or report.requested_by == user.id else {}),
+        **(_inputs(db, report) if user.role == "reviewer" or report.requested_by == user.id else {}),
     )
 
 
-def _inputs(report: Report) -> dict:
+def _inputs(db, report: Report) -> dict:
     """다시 작성할 때 채울 이전 입력. 다시 작성한 보고서면 원래 번호도 판정 사유에서 찾아 준다."""
     return {
         "upload_id": report.upload_id,
         "compare_upload_id": report.compare_upload_id,
         "extra_request": report.extra_request,
         "resubmit_of": report_service.resubmit_of(report),
+        "retried_as": db.scalar(select(Report.id).where(Report.retry_of == report.id)),
     }
 
 
