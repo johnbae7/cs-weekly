@@ -75,6 +75,17 @@ def _r3(compare: dict | None, rate_min: float, count_min: int) -> list[dict]:
     return hits
 
 
+def r3_types(compare: dict | None) -> list[str]:
+    """비교표에서 강조할 문의 유형. R3 판정과 같은 조건(설정값, 바로 앞 기간 비교)일 때만 이름을 준다.
+
+    참고용 비교(바로 앞 기간이 아님)는 R3를 판정하지 않으므로 강조하지 않는다.
+    """
+    if not compare or compare.get("reference_only"):
+        return []
+    settings = get_settings()
+    return [line["name"] for line in _r3(compare, settings.r3_increase_rate, settings.r3_min_count)]
+
+
 def judge(
     *,
     input_pii: list[str],

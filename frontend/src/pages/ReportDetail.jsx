@@ -2,7 +2,7 @@
 // 검토자·1트랙·팀장 검토 대기일 때만 문장 수정·승인·반려(ReviewPanel)를 보여 준다. 2트랙은 버튼이 없다.
 // 검토자에게는 게시 뒤 열람 현황·재알림과 전달 이력·재전달을 보여 준다. 수신자는 읽기 전용이고 열 때 읽음이 기록된다.
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client.js";
 import { CompareChart, TrendChart } from "../components/ChartPanel.jsx";
 import ReportView from "../components/ReportView.jsx";
@@ -11,6 +11,8 @@ import DeliveryTable from "../components/DeliveryTable.jsx";
 import ReadStatus from "../components/ReadStatus.jsx";
 import StatusBadge, { PublishConditions, RiskBadge, RULE_LABEL, TrackTag } from "../components/StatusBadge.jsx";
 import { POLL_INTERVAL_MS } from "../constants/status.js";
+
+const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : "");
 import { useAuthStore } from "../store/authStore.js";
 
 export default function ReportDetail() {
@@ -19,6 +21,9 @@ export default function ReportDetail() {
   const [report, setReport] = useState(null);
   const [weeks, setWeeks] = useState(null);
   const [error, setError] = useState("");
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState("");
+  const navigate = useNavigate();
 
   const load = useCallback(async () => {
     try {
@@ -44,6 +49,17 @@ export default function ReportDetail() {
   }, [role, published, id]);
 
   const generating = report?.status === "GENERATING";
+  // 생성 실패 보고서를 같은 입력으로 다시 만든다(작성자 본인·한 번만, 서버가 다시 검사한다). 새 보고서로 이동한다
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      const created = await api("/reports", { method: "POST", body: { retry_of: Number(id) } });
+      navigate(`/reports/${created.id}`);
+    } catch (e) {
+      setRetryError(e.message);
+    }
+    setRetrying(false);
+  };
   // 생성 중이거나 게시 중(메일 발송 중)이면 3초마다 다시 조회한다
   const inProgress = generating || report?.status === "APPROVED" || report?.status === "AUTO_APPROVED";
   useEffect(() => {
@@ -68,7 +84,15 @@ export default function ReportDetail() {
       <div className="page-head">
         <div>
           <Link to="/" className="muted small">← CS보고게시판</Link>
-          <h1 style={{ marginTop: 6 }}>CS 주간 보고서 {report.period_start} ~ {report.period_end}</h1>
+          <h1 style={{ marginTop: 6 }}>
+            {report.week_key} ({md(report.period_start)}~{md(report.period_end)}) 보고서
+            {report.compare_week_key && (
+              <span className="tag compare-tag">
+                비교 기준 {report.compare_week_key.slice(5)} ({md(report.compare_period_start)}~{md(report.compare_period_end)})
+                {compare?.reference_only ? " · 참고용" : ""}
+              </span>
+            )}
+          </h1>
           <p className="meta">
             <StatusBadge status={report.status} track={report.track} />
             <TrackTag track={report.track} />
@@ -81,7 +105,21 @@ export default function ReportDetail() {
 
       {generating && <p className="alert alert-ok">보고서를 만들고 있습니다. 끝나면 자동으로 표시됩니다.</p>}
       {report.status === "GENERATION_FAILED" && (
-        <p className="alert alert-error">보고서를 만들지 못했습니다. ‘새 보고서’에서 다시 생성하십시오.</p>
+        <div className="alert alert-error rejected-note">
+          <span>
+            보고서를 만들지 못했습니다. 같은 입력으로 다시 만들 수 있습니다.
+            {retryError && <> {retryError}</>}
+          </span>
+          {report.retried_as ? (
+            <Link className="btn btn-sm" to={`/reports/${report.retried_as}`}>다시 생성한 보고서 #{report.retried_as}</Link>
+          ) : (
+            role === "uploader" && (
+              <button type="button" className="btn btn-sm" onClick={retry} disabled={retrying}>
+                {retrying ? "요청하는 중…" : "다시 생성"}
+              </button>
+            )
+          )}
+        </div>
       )}
 
       {report.track && (
@@ -133,7 +171,7 @@ export default function ReportDetail() {
 
       {compare && (
         <div className="card card-pad section">
-          <CompareChart compare={compare} />
+          <CompareChart compare={compare} surge={report.r3_types} />
         </div>
       )}
 

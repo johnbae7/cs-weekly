@@ -23,7 +23,7 @@ from app.schemas.reports import (
 )
 from app.services import delivery, generation, report_builder, review, security_log
 from app.services import reports as report_service
-from app.services.review_rules import RISK_MAX
+from app.services.review_rules import RISK_MAX, r3_types
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -184,8 +184,11 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
         status=report.status,
         track=report.track,
         review_required=report.track == "REVIEW",
+        week_key=upload.week_key,
         period_start=upload.period_start,
         period_end=upload.period_end,
+        compare_week_key=compare_upload.week_key if compare_upload else None,
+        r3_types=r3_types((report.metrics_json or {}).get("compare")),
         compare_period_start=compare_upload.period_start if compare_upload else None,
         compare_period_end=compare_upload.period_end if compare_upload else None,
         metrics_json=report.metrics_json,

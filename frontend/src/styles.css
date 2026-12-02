@@ -500,3 +500,8 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .issue-history li.history-rework::before { background: var(--accent); }
 .history-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .issue-history p { margin: 2px 0 0; color: var(--ink-2); white-space: pre-wrap; }
+
+/* 보고서 상세: 제목 옆 비교 기준, 비교표의 급증(R3) 강조 */
+.compare-tag { margin-left: 10px; font-size: 0.78rem; vertical-align: middle; font-weight: 600; }
+.surge-note { color: var(--danger); font-weight: 700; }
+.table tr.surge td { color: var(--danger); }

@@ -77,10 +77,13 @@ class ReportDetail(BaseModel):
     status: str
     track: str | None
     review_required: bool
+    week_key: str  # 제목의 주차(YYYY-Www)
     period_start: date
     period_end: date
+    compare_week_key: str | None = None  # 비교 기준 주차(제목 옆 배지)
     compare_period_start: date | None
     compare_period_end: date | None
+    r3_types: list[str] = Field(default_factory=list)  # 비교표에서 강조할 유형(R3와 같은 조건일 때만)
     metrics_json: dict[str, Any] | None
     sections_json: dict[str, Any] | None
     report_html: str | None

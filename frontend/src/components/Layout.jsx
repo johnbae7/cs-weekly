@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client.js";
 import { passwordChecks } from "../constants/password.js";
@@ -23,9 +24,10 @@ export default function Layout({ children }) {
   const hasPassword = useAuthStore((s) => s.hasPassword);
   const approved = status === "ACTIVE";
 
-  const leave = () => {
-    // 먼저 이동하고 로그인 정보를 지운다(반대로 하면 보호 화면이 next를 붙여 /login으로 보낸다)
-    navigate("/login", { replace: true });
+  const leave = (to = "/login") => {
+    // 이동을 먼저 끝낸 뒤 로그인 정보를 지운다. 둘이 한 번에 처리되면 보호 화면이 토큰이 없다고 보고
+    // /login(안내 없음)으로 다시 보내 '탈퇴가 처리되었습니다' 같은 안내가 사라진다
+    flushSync(() => navigate(to, { replace: true }));
     logout();
   };
   const signOut = () => {
@@ -119,7 +121,7 @@ export default function Layout({ children }) {
       {menuOpen && <div className="scrim" aria-hidden="true" onClick={close} />}
 
       <main className="page">{children}</main>
-      {withdrawOpen && <WithdrawDialog onClose={() => setWithdrawOpen(false)} onDone={leave} />}
+      {withdrawOpen && <WithdrawDialog onClose={() => setWithdrawOpen(false)} onDone={() => leave("/login?withdrawn=1")} />}
       {passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />}
     </div>
   );

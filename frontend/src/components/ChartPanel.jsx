@@ -29,7 +29,8 @@ function CompareTooltip({ active, payload, label, unit }) {
   );
 }
 
-export function CompareChart({ compare, by = "by_type", title = "문의 유형별 기간 비교" }) {
+// surge: 강조할 문의 유형 이름(서버가 R3 판정과 같은 조건으로 준다. 참고용 비교면 빈 목록)
+export function CompareChart({ compare, by = "by_type", title = "문의 유형별 기간 비교", surge = [] }) {
   const [asTable, setAsTable] = useState(false);
   if (!compare) return <p className="muted">비교 기준이 없어 기간 비교를 표시하지 않습니다.</p>;
 
@@ -54,6 +55,7 @@ export function CompareChart({ compare, by = "by_type", title = "문의 유형�
               : ` 단위: 건`}
             {compare.reference_only && " · 참고용 비교: 직전 기간이 아니어서 급증 판정(R3)에는 쓰지 않았습니다."}
           </span>
+          {surge.length > 0 && <span className="surge-note small"> 급증(R3): {surge.join(", ")}</span>}
         </div>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAsTable((v) => !v)} aria-pressed={asTable}>
           {asTable ? "그래프로 보기" : "표로 보기"}
@@ -68,8 +70,8 @@ export function CompareChart({ compare, by = "by_type", title = "문의 유형�
             </thead>
             <tbody>
               {data.map((line) => (
-                <tr key={line.name}>
-                  <td><strong>{line.name}</strong></td>
+                <tr key={line.name} className={surge.includes(line.name) ? "surge" : ""}>
+                  <td><strong>{line.name}</strong>{surge.includes(line.name) && <span className="surge-note small"> 급증</span>}</td>
                   <td className="num" data-label="이전">{line.prevValue.toLocaleString()}{unit}</td>
                   <td className="num" data-label="이번">{line.currValue.toLocaleString()}{unit}</td>
                   <td className="num" data-label="증감">{signed(daily ? line.delta_daily : line.delta)}</td>

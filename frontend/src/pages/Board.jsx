@@ -25,6 +25,7 @@ export default function Board() {
   const [items, setItems] = useState(null);
   const [risk, setRisk] = useState({ max: 100, threshold: 80 });
   const [error, setError] = useState("");
+  const [retrying, setRetrying] = useState(null); // 다시 생성 요청 중인 실패 보고서 번호
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState("period_desc");
   const [month, setMonth] = useState(""); // "" = 전체 기간
@@ -47,6 +48,21 @@ export default function Board() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // 생성 실패 보고서를 같은 입력으로 다시 만든다(입력은 서버가 실패 보고서에서 가져온다). 새 보고서 행이 생긴다
+  const retry = async (e, id) => {
+    e.stopPropagation();
+    setRetrying(id);
+    let message = "";
+    try {
+      await api("/reports", { method: "POST", body: { retry_of: id } });
+    } catch (err) {
+      message = err.message; // 예: 이미 다시 생성한 보고서(409)
+    }
+    setRetrying(null);
+    await load(); // 목록을 새로 받으면 오류 문구가 지워지므로, 받은 뒤에 거부 사유를 보여 준다
+    if (message) setError(message);
+  };
 
   const generating = items?.some((r) => r.status === "GENERATING");
   // 지난 달 보고서를 찾아볼 수 있게 달별로 고른다. 달 목록은 받은 보고서에서 만든다
@@ -156,7 +172,13 @@ export default function Board() {
                     <td data-label="위험도"><RiskBadge score={r.risk_score} max={risk.max} threshold={risk.threshold} /></td>
                     <td className="actions-cell">
                       {r.status === "GENERATION_FAILED" && role === "uploader" && (
-                        <Link className="btn btn-sm" to="/upload" onClick={(e) => e.stopPropagation()}>다시 생성</Link>
+                        r.retried_as ? (
+                          <Link className="small" to={`/reports/${r.retried_as}`} onClick={(e) => e.stopPropagation()}>다시 생성함 → #{r.retried_as}</Link>
+                        ) : (
+                          <button type="button" className="btn btn-sm" disabled={retrying === r.id} onClick={(e) => retry(e, r.id)}>
+                            {retrying === r.id ? "요청하는 중…" : "다시 생성"}
+                          </button>
+                        )
                       )}
                       {r.status === "REJECTED" && role === "uploader" && (
                         <Link className="btn btn-sm" to={`/upload?resubmit=${r.id}`} onClick={(e) => e.stopPropagation()}>다시 작성</Link>
