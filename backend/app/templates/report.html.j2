@@ -15,9 +15,11 @@
   li { margin-bottom: 6px; }
   .muted { color: #6b7280; font-size: 0.87rem; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
-  .kpi { border: 1px solid #e6e8ec; border-radius: 10px; padding: 12px 14px; }
+  /* 핵심 지표 칸: 서로 다른 지표가 한 칸씩이라 가운데 정렬(2026-12-03). 괄호 속 세부는 줄이 바뀌어도 한 덩어리로 넘긴다 */
+  .kpi { border: 1px solid #e6e8ec; border-radius: 10px; padding: 12px 14px; text-align: center; }
   .kpi b { display: block; font-size: 1.35rem; letter-spacing: -0.02em; }
   .kpi span { color: #6b7280; font-size: 0.82rem; }
+  .kpi .kpi-sub { display: inline-block; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
   th { text-align: left; font-size: 0.8rem; color: #6b7280; font-weight: 600; padding: 8px 10px; background: #fafbfc; border-bottom: 1px solid #e6e8ec; }
   td { padding: 8px 10px; border-bottom: 1px solid #eef0f3; }
@@ -49,8 +51,8 @@
 <div class="kpis">
   <div class="kpi"><b>{{ m.kpi.total }}</b><span>총 문의(건)</span></div>
   <div class="kpi"><b>{{ m.kpi.completion_rate if m.kpi.completion_rate is not none else '–' }}%</b><span>완료율</span></div>
-  <div class="kpi"><b>{{ m.kpi.pending }}</b><span>미처리(처리중 {{ m.kpi.in_progress }} · 보류 {{ m.kpi.on_hold }})</span></div>
-  <div class="kpi"><b>{{ m.kpi.avg_satisfaction if m.kpi.avg_satisfaction is not none else '–' }}</b><span>평균 만족도(응답 {{ m.kpi.satisfaction_count }}건)</span></div>
+  <div class="kpi"><b>{{ m.kpi.pending }}</b><span>미처리<span class="kpi-sub">(처리중 {{ m.kpi.in_progress }} · 보류 {{ m.kpi.on_hold }})</span></span></div>
+  <div class="kpi"><b>{{ m.kpi.avg_satisfaction if m.kpi.avg_satisfaction is not none else '–' }}</b><span>평균 만족도<span class="kpi-sub">(응답 {{ m.kpi.satisfaction_count }}건)</span></span></div>
 </div>
 
 <h2><span>3</span>유형별·채널별 건수</h2>
