@@ -221,9 +221,27 @@ def test_user_list_filter_and_fields(client, db):
     res = client.get("/api/admin/users", headers=auth(reviewer))
     items = res.json()["items"]
     assert len(items) == 2
-    assert set(items[0]) == {"id", "name", "email", "department", "role", "recipient_group", "status", "created_at"}
+    assert set(items[0]) == {
+        "id", "name", "email", "department", "role", "recipient_group", "status", "created_at", "approved_by", "approved_by_name",
+    }
     assert "password" not in res.text
     assert client.get("/api/admin/users?status=NOPE", headers=auth(reviewer)).status_code == 400
+
+
+
+def test_user_list_shows_approver_name_or_blank(client, db):
+    """사용자 표의 승인자: 열람을 승인한 팀장 이름. 시드·첫 팀장은 없음, 승인자가 삭제되면 이름이 비어 있다."""
+    lead = make_user(db, "lead@example.com", "reviewer", name="정팀장")
+    lead2 = make_user(db, "lead2@example.com", "reviewer", name="부팀장")
+    newbie = make_user(db, "new@example.com", status="PENDING", name="신입")
+    res = client.post(f"/api/admin/users/{newbie.id}/approve", json={"role": "uploader"}, headers=auth(lead2))
+    assert res.status_code == 200
+    rows = {u["id"]: u for u in client.get("/api/admin/users", headers=auth(lead)).json()["items"]}
+    assert (rows[newbie.id]["approved_by"], rows[newbie.id]["approved_by_name"]) == (lead2.id, "부팀장")
+    assert (rows[lead.id]["approved_by"], rows[lead.id]["approved_by_name"]) == (None, None)  # 첫 팀장(시드)
+    assert client.patch(f"/api/admin/users/{lead2.id}/status", json={"status": "DELETED"}, headers=auth(lead)).status_code == 200
+    rows = {u["id"]: u for u in client.get("/api/admin/users", headers=auth(lead)).json()["items"]}
+    assert (rows[newbie.id]["approved_by"], rows[newbie.id]["approved_by_name"]) == (lead2.id, None)  # 화면: 삭제된 사용자
 
 
 # ---------------------------------------------------------------- 상태 변경 (API-21)

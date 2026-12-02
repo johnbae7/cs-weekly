@@ -3,11 +3,13 @@
 from typing import Literal
 
 from fastapi import APIRouter
+from sqlalchemy import select
 
 from app.core.errors import AppError
 from app.core.permissions import DbDep, UserDep, check_access
 from app.models import User
 from app.schemas.auth import (
+    AdminUser,
     AdminUserList,
     ApproveRequest,
     ApproveResponse,
@@ -32,7 +34,16 @@ def _target(db, user_id: int) -> User:
 @router.get("", response_model=AdminUserList, summary="API-18 사용자 목록")
 def list_users(user: UserDep, db: DbDep, status: UserStatus | None = None):
     check_access(db, user, "user_list", roles=["reviewer"])
-    return AdminUserList(items=accounts.list_users(db, status))
+    users = accounts.list_users(db, status)
+    # 승인자 이름(열람을 승인한 사람). 삭제된 승인자는 이름이 비워져 있어 None으로 간다
+    ids = {u.approved_by for u in users if u.approved_by}
+    names = dict(db.execute(select(User.id, User.name).where(User.id.in_(ids))).all()) if ids else {}
+    return AdminUserList(
+        items=[
+            AdminUser.model_validate(u).model_copy(update={"approved_by_name": names.get(u.approved_by)})
+            for u in users
+        ]
+    )
 
 
 @router.post("/{user_id}/approve", response_model=ApproveResponse, summary="API-19 열람 승인")

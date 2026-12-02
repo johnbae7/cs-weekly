@@ -138,6 +138,8 @@ class AdminUser(BaseModel):
     recipient_group: str | None
     status: str
     created_at: datetime
+    approved_by: int | None = None  # 열람을 승인한 검토자 번호. 시드 계정·첫 팀장은 없음
+    approved_by_name: str | None = None  # 그 검토자의 이름. 승인자가 삭제되었으면 비어 있다(화면은 '삭제된 사용자')
 
 
 class AdminUserList(BaseModel):

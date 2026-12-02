@@ -16,6 +16,8 @@ const BADGE = { ACTIVE: "ok", DISABLED: "warn", SUSPENDED: "bad", REJECTED: "bad
 const FILTERS = [["", "전체"], ["ACTIVE", "활성"], ["DISABLED", "열람 비활성"], ["SUSPENDED", "중지"], ["REJECTED", "거절"], ["DELETED", "삭제"]];
 
 const day = (iso) => new Date(iso).toLocaleDateString("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit" });
+// 승인자: 열람을 승인한 팀장. 시드 계정·첫 팀장은 승인자가 없고(–), 승인자가 삭제되었으면 이름이 비어 온다
+const approverName = (u) => (u.approved_by == null ? "–" : u.approved_by_name ?? "삭제된 사용자");
 
 export default function AdminUsers() {
   const myId = useAuthStore((s) => s.userId);
@@ -142,7 +144,7 @@ export default function AdminUsers() {
           <div className="card table-wrap">
             <table className="table">
               <thead>
-                <tr><th>사용자</th><th>소속</th><th>역할</th><th>알림 메일</th><th>상태</th><th className="actions-cell">관리</th></tr>
+                <tr><th>사용자</th><th>소속</th><th>역할</th><th>가입일 · 승인자</th><th>알림 메일</th><th>상태</th><th className="actions-cell">관리</th></tr>
               </thead>
               <tbody>
                 {shown.map((u) => {
@@ -157,6 +159,10 @@ export default function AdminUsers() {
                       <td data-label="역할">
                         {u.role ? ROLES[u.role] : "–"}
                         {u.recipient_group && <span className="muted"> · {RECIPIENT_GROUPS[u.recipient_group]}</span>}
+                      </td>
+                      <td data-label="가입일 · 승인자">
+                        {day(u.created_at)}
+                        <div className="muted small">승인 {approverName(u)}</div>
                       </td>
                       <td data-label="알림 메일">
                         {u.role === "recipient" && u.status === "ACTIVE" ? (
