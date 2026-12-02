@@ -83,6 +83,12 @@ export default function AdminUsers() {
   const alive = rest.filter((u) => u.status !== "DELETED");
   const shown = filter ? rest.filter((u) => u.status === filter) : alive;
   const countOf = (status) => (status ? rest.filter((u) => u.status === status).length : alive.length);
+  // 팀장 보호(서버도 같은 규칙으로 409): 마지막 활성 팀장과 본인 계정은 상태·역할을 바꿀 수 없다.
+  // 이 화면은 활성 팀장만 열 수 있으므로 '마지막 팀장'은 곧 본인이다. 소속은 바꿀 수 있다
+  const soleReviewer = users.filter((u) => u.role === "reviewer" && u.status === "ACTIVE").length === 1;
+  const lockReason = soleReviewer
+    ? "팀장이 1명뿐이라 바꿀 수 없습니다. 대리 팀장을 먼저 지정하십시오."
+    : "본인 계정의 상태와 역할은 다른 팀장이 바꿉니다.";
 
   return (
     <section>
@@ -93,6 +99,13 @@ export default function AdminUsers() {
         </div>
       </div>
       {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {soleReviewer && (
+        <p className="alert alert-warn" role="status">
+          활성 팀장(검토자)이 1명뿐입니다. 퇴사·휴가에 대비해 대리 팀장을 1명 더 지정하십시오. 가입한 사람을 아래 ‘승인 대기’에서
+          역할 ‘검토자’로 승인하거나, 사용자 목록의 ‘역할·소속 변경’에서 역할을 ‘검토자’로 바꾸면 됩니다.
+          팀장이 1명뿐인 동안에는 그 계정을 비활성화·중지·삭제하거나 다른 역할로 바꿀 수 없습니다.
+        </p>
+      )}
 
       <div className="section-head">
         <h2>승인 대기<span className="count">{pending.length}</span></h2>
@@ -134,6 +147,7 @@ export default function AdminUsers() {
               <tbody>
                 {shown.map((u) => {
                   const deleted = u.status === "DELETED";
+                  const locked = u.id === myId; // 본인 행: 상태 버튼을 끄고 이유를 적는다
                   return (
                     <tr key={u.id}>
                       <td>
@@ -176,13 +190,15 @@ export default function AdminUsers() {
                               key={status}
                               type="button"
                               className={`btn btn-sm btn-ghost ${status === "DELETED" ? "danger" : ""}`}
-                              disabled={busyId === u.id}
+                              disabled={busyId === u.id || locked}
+                              title={locked ? lockReason : ""}
                               onClick={() => (status === "DELETED" ? setToDelete(u) : changeStatus(u, status))}
                             >
                               {label}
                             </button>
                           ))}
                         </span>
+                        {locked && <div className="muted small lock-note">{lockReason}</div>}
                       </td>
                     </tr>
                   );
@@ -191,6 +207,10 @@ export default function AdminUsers() {
             </table>
           </div>
         )}
+        <p className="muted small state-note">
+          열람 비활성: 로그인은 되지만 보고서를 볼 수 없고 메일도 가지 않습니다. 중지: 로그인할 수 없고 바로 적용됩니다(퇴사자는 중지를 권합니다).
+          삭제: 되돌릴 수 없고 이름·이메일이 지워지며, 과거 기록에는 ‘삭제된 사용자’로 남습니다. 본인 계정의 상태와 역할은 다른 팀장만 바꿀 수 있습니다.
+        </p>
       </div>
 
       {/* 위 표의 '알림 메일' 칸으로 다루는 주소(활성 수신자 계정)만 아래 목록에서 뺀다 */}
@@ -242,6 +262,7 @@ export default function AdminUsers() {
       {toEdit && (
         <RoleDialog
           user={toEdit}
+          roleLocked={toEdit.id === myId ? lockReason : ""}
           onClose={() => setToEdit(null)}
           onSave={(role, group, department) => {
             const user = toEdit;
@@ -260,7 +281,8 @@ export default function AdminUsers() {
 }
 
 // 열람 승인된 계정의 역할·수신 그룹 변경(승인 때 잘못 골랐거나 담당이 바뀐 경우)
-function RoleDialog({ user, onClose, onSave }) {
+// roleLocked: 본인 계정이면 그 이유 문장. 역할·수신 그룹은 고를 수 없고 소속만 바꾼다(서버도 409 SELF_ACCOUNT)
+function RoleDialog({ user, roleLocked, onClose, onSave }) {
   const [role, setRole] = useState(user.role ?? "recipient");
   const [group, setGroup] = useState(user.recipient_group ?? "cs");
   const [department, setDepartment] = useState(user.department ?? "");
@@ -275,14 +297,15 @@ function RoleDialog({ user, onClose, onSave }) {
       </label>
       <label className="field">
         <span>역할</span>
-        <select value={role} onChange={(e) => setRole(e.target.value)}>
+        <select value={role} onChange={(e) => setRole(e.target.value)} disabled={Boolean(roleLocked)}>
           {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
+        {roleLocked && <small className="muted">{roleLocked} 소속만 바꿀 수 있습니다.</small>}
       </label>
       {role === "recipient" && (
         <label className="field">
           <span>수신 그룹(팀)</span>
-          <select value={group} onChange={(e) => setGroup(e.target.value)}>
+          <select value={group} onChange={(e) => setGroup(e.target.value)} disabled={Boolean(roleLocked)}>
             {Object.entries(RECIPIENT_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>

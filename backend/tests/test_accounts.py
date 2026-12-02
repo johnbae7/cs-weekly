@@ -309,6 +309,38 @@ def test_reviewer_can_be_changed_when_another_is_active(client, db):
     assert res.status_code == 409 and res.json()["code"] == "LAST_REVIEWER"
 
 
+@pytest.mark.parametrize("new_status", ["DISABLED", "SUSPENDED", "DELETED"])
+def test_reviewer_cannot_change_own_status_even_with_another_reviewer(client, db, new_status):
+    """팀장이 2명이어도 본인 계정의 상태는 바꿀 수 없다(409 SELF_ACCOUNT). 다른 팀장이 바꾸는 것은 된다."""
+    reviewer = make_user(db, "r@example.com", "reviewer", name="팀장1")
+    other = make_user(db, "r2@example.com", "reviewer", name="팀장2")
+    res = client.patch(f"/api/admin/users/{reviewer.id}/status", json={"status": new_status}, headers=auth(reviewer))
+    assert res.status_code == 409 and res.json()["code"] == "SELF_ACCOUNT"
+    assert status_of(db, reviewer.id) == "ACTIVE"
+    assert events(db, "user_status")[-1]["result"] == "blocked" and events(db, "user_status")[-1]["reason"] == "self"
+    res = client.patch(f"/api/admin/users/{reviewer.id}/status", json={"status": new_status}, headers=auth(other))
+    assert res.status_code == 200 and status_of(db, reviewer.id) == new_status
+
+
+def test_reviewer_cannot_change_own_role_but_can_change_own_department(client, db):
+    reviewer = make_user(db, "r@example.com", "reviewer", name="팀장1")
+    make_user(db, "r2@example.com", "reviewer", name="팀장2")
+    own = f"/api/admin/users/{reviewer.id}/role"
+    res = client.patch(own, json={"role": "uploader"}, headers=auth(reviewer))
+    assert res.status_code == 409 and res.json()["code"] == "SELF_ACCOUNT"
+    assert events(db, "user_role")[-1]["reason"] == "self"
+    res = client.patch(own, json={"role": "reviewer", "department": "CS운영팀"}, headers=auth(reviewer))
+    assert res.status_code == 200 and res.json()["role"] == "reviewer"
+    assert db.execute(text("SELECT department FROM users WHERE id = :i"), {"i": reviewer.id}).scalar_one() == "CS운영팀"
+
+
+def test_last_reviewer_message_comes_before_self_message(client, db):
+    """팀장이 1명뿐이면 본인 변경이어도 LAST_REVIEWER로 답한다(어떻게 해야 하는지 더 분명하다)."""
+    reviewer = make_user(db, "r@example.com", "reviewer")
+    res = client.patch(f"/api/admin/users/{reviewer.id}/role", json={"role": "uploader"}, headers=auth(reviewer))
+    assert res.status_code == 409 and res.json()["code"] == "LAST_REVIEWER"
+
+
 def test_delete_clears_identity_and_deactivates_recipient(client, db):
     reviewer = make_user(db, "r@example.com", "reviewer")
     other = make_user(db, "gone@example.com", "recipient", group="cs", name="퇴사자")

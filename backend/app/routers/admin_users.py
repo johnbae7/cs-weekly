@@ -64,7 +64,7 @@ def purge(user_id: int, user: UserDep, db: DbDep):
 
 @router.patch("/{user_id}/role", response_model=ApproveResponse, summary="역할·수신 그룹 변경")
 def change_role(user_id: int, body: RoleChangeRequest, user: UserDep, db: DbDep):
-    """열람 승인된 계정의 역할(작성자·검토자·수신자)과 수신 그룹을 바꾼다. 시트의 API 28개 밖(docs/prd.md 부록 C)."""
+    """열람 승인된 계정의 역할(작성자·검토자·수신자)과 수신 그룹을 바꾼다. 본인 계정은 소속만 바꿀 수 있다(409 SELF_ACCOUNT). 시트의 API 28개 밖(docs/prd.md 부록 C)."""
     check_access(db, user, "user_role", target=f"user:{user_id}", roles=["reviewer"])
     target = _target(db, user_id)
     check_access(db, user, "user_role", target=f"user:{user_id}", state_ok=target.status == "ACTIVE")
@@ -78,7 +78,7 @@ def change_role(user_id: int, body: RoleChangeRequest, user: UserDep, db: DbDep)
 
 @router.patch("/{user_id}/status", response_model=UserStatusResponse, summary="API-21 사용자 상태 변경")
 def change_status(user_id: int, body: StatusChangeRequest, user: UserDep, db: DbDep):
-    """열람 비활성화·활성화, 중지·복구, 삭제. 마지막 남은 활성 검토자는 바꿀 수 없다(409 LAST_REVIEWER)."""
+    """열람 비활성화·활성화, 중지·복구, 삭제. 마지막 남은 활성 검토자(409 LAST_REVIEWER)와 본인 계정(409 SELF_ACCOUNT)은 바꿀 수 없다."""
     check_access(db, user, "user_status", target=f"user:{user_id}", roles=["reviewer"])
     target = _target(db, user_id)
     target = accounts.change_status(db, user, target, body.status)

@@ -136,6 +136,7 @@ def change_role(
     """열람 승인된 계정의 역할·수신 그룹을 바꾼다(승인 때 잘못 고른 경우, 담당이 바뀐 경우).
 
     - 활성(ACTIVE) 계정만 바꾼다. 마지막 남은 활성 검토자는 다른 역할로 바꿀 수 없다(T-38).
+    - 본인 계정의 역할·수신 그룹은 바꿀 수 없다(409 SELF_ACCOUNT). 소속만 바꾸는 것은 된다.
     - 수신자 목록을 함께 맞춘다(_sync_recipient): 수신자가 되면 그 그룹으로 넣고, 아니게 되면 발송에서 뺀다.
     - department를 주면 소속도 바꾼다(빈 글자는 소속 없음). None이면 그대로 둔다.
     - 역할은 요청마다 DB에서 읽으므로 바꾼 즉시 적용된다.
@@ -146,6 +147,8 @@ def change_role(
     old = f"{target.role}/{target.recipient_group or '-'}"
     if target.role == "reviewer" and role != "reviewer":
         _guard_last_reviewer(db, actor, target, "user_role")
+    if role != target.role or group != target.recipient_group:
+        _guard_self(db, actor, target, "user_role")
     values = {"role": role, "recipient_group": group}
     if department is not None:
         values["department"] = department.strip() or None
@@ -278,6 +281,20 @@ def _guard_last_reviewer(db: Session, actor: User, target: User, action: str) ->
         raise AppError(409, "LAST_REVIEWER", "활성 검토자가 1명뿐이라 이 계정은 바꿀 수 없습니다.")
 
 
+def _guard_self(db: Session, actor: User, target: User, action: str) -> None:
+    """팀장이 본인 계정의 상태·역할을 바꾸지 못하게 한다(실수로 권한을 잃거나, 훔친 토큰으로 계정을 망가뜨리는 것 방지).
+
+    다른 팀장이 바꾸거나 본인이 탈퇴(API-28, 비밀번호 확인)하는 길은 그대로 둔다.
+    마지막 검토자 검사 뒤에 부르므로, 팀장이 1명뿐일 때는 409 LAST_REVIEWER가 먼저 나온다.
+    """
+    if actor.id == target.id:
+        db.rollback()
+        security_log.record(db, action, security_log.BLOCKED, user_id=actor.id, target=f"user:{target.id}", reason="self")
+        raise AppError(
+            409, "SELF_ACCOUNT", "본인 계정의 상태와 역할은 바꿀 수 없습니다. 다른 팀장에게 요청하십시오."
+        )
+
+
 def _transition(db: Session, target: User, expected: str, values: dict) -> None:
     result = db.execute(update(User).where(User.id == target.id, User.status == expected).values(**values))
     if result.rowcount == 0:
@@ -364,6 +381,7 @@ def change_status(db: Session, actor: User, target: User, new_status: str) -> Us
         )
         raise _conflict("허용되지 않는 상태 전환입니다.")
     _guard_last_reviewer(db, actor, target, "user_status")
+    _guard_self(db, actor, target, "user_status")
     if new_status == "DELETED":
         _mark_deleted(db, target, old)
     else:

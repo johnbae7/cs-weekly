@@ -212,6 +212,9 @@ table.table { width: 100%; border-collapse: collapse; }
 .cell-user .name { font-weight: 600; }
 .cell-user .sub { font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
 .row-actions { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+/* 열람 승인: 본인·마지막 팀장 행에서 버튼을 끈 이유, 표 아래 상태 설명 */
+.lock-note { white-space: normal; max-width: 260px; margin: 4px 0 0 auto; text-align: right; }
+.state-note { margin: 8px 2px 0; line-height: 1.5; }
 .tag { font-size: 0.72rem; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; margin-left: 6px; }
 
 .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 600; padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--off-soft); color: var(--off); white-space: nowrap; }
@@ -272,6 +275,7 @@ table.table { width: 100%; border-collapse: collapse; }
   .table td[data-label]::before { content: attr(data-label); display: inline-block; min-width: 68px; font-size: 0.8rem; color: var(--muted); }
   .table .actions-cell { text-align: left; margin-top: 12px; }
   .row-actions { justify-content: flex-start; width: 100%; }
+  .lock-note { margin-left: 0; text-align: left; max-width: none; }
 }
 
 /* ── 업로드 ─────────────────────────────── */
