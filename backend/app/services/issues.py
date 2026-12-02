@@ -81,7 +81,10 @@ def followups(db: Session) -> list[dict]:
     ]
 
 
-def _serialize(issue: Issue, updater_name: str | None, updater_status: str | None, previous: Issue | None) -> dict:
+def _serialize(
+    issue: Issue, updater_name: str | None, updater_status: str | None, previous: Issue | None,
+    updater_role: str | None = None,
+) -> dict:
     return {
         "id": issue.id, "report_id": issue.report_id, "rule": issue.rule, "title": issue.title,
         "product_or_type": issue.product_or_type, "department": issue.department, "status": issue.status,
@@ -90,6 +93,7 @@ def _serialize(issue: Issue, updater_name: str | None, updater_status: str | Non
         "resolved_at": issue.resolved_at,
         # 화면 표시용 추가 필드
         "updated_by_name": ("삭제된 사용자" if updater_status == "DELETED" else updater_name) if issue.updated_by else None,
+        "updated_by_role": updater_role if issue.updated_by else None,
         "previous_title": previous.title if previous else None,
         "previous_action_result": previous.action_result if previous else None,
     }
@@ -98,7 +102,7 @@ def _serialize(issue: Issue, updater_name: str | None, updater_status: str | Non
 def _query():
     updater, previous = aliased(User), aliased(Issue)
     return (
-        select(Issue, updater.name, updater.status, previous)
+        select(Issue, updater.name, updater.status, previous, updater.role)
         .outerjoin(updater, updater.id == Issue.updated_by)
         .outerjoin(previous, previous.id == Issue.recurrence_of)
     )

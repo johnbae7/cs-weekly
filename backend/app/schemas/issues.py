@@ -23,6 +23,7 @@ class IssueOut(BaseModel):
     resolved_at: datetime | None
     # 화면 표시용 추가 필드
     updated_by_name: str | None = None
+    updated_by_role: str | None = None  # reviewer면 팀장이 담당 부서 대신 입력·변경한 것
     previous_title: str | None = None
     previous_action_result: str | None = None
 
@@ -32,6 +33,8 @@ class IssueList(BaseModel):
     # 화면 안내용: 이슈가 어느 부서에 배정되는지(설정값)
     department_default: str = "ops"
     department_overrides: dict[str, str] = Field(default_factory=dict)
+    # 검토자에게만: 그룹별로 직접 입력할 수 있는 담당자(열람 승인된 수신자) 수. 0이면 팀장이 대신 입력해야 한다
+    department_accounts: dict[str, int] | None = None
 
 
 class IssuePatch(BaseModel):

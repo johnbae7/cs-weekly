@@ -14,6 +14,8 @@ const time = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "2-digit", 
 
 export default function Issues() {
   const role = useAuthStore((s) => s.role);
+  const group = useAuthStore((s) => s.group);
+  const [accounts, setAccounts] = useState(null); // 팀장에게만: 그룹별 직접 입력할 수 있는 담당자 수
   const [issues, setIssues] = useState(null);
   const [routing, setRouting] = useState(null); // 이슈가 어느 부서에 배정되는지(서버 설정)
   const [weeks, setWeeks] = useState(null);
@@ -31,6 +33,7 @@ export default function Issues() {
       const data = await api(`/issues?${params}`);
       setIssues(data.items);
       setRouting({ fallback: data.department_default, overrides: data.department_overrides ?? {} });
+      setAccounts(data.department_accounts ?? null);
       setError("");
     } catch (e) {
       setError(e.message);
@@ -48,7 +51,11 @@ export default function Issues() {
       <div className="page-head">
         <div>
           <h1>이슈·추이</h1>
-          <p>{role === "reviewer" ? "판정된 이슈의 조치 현황입니다. 조치 내용과 결과는 담당 부서가 입력하고, 팀장은 결과를 확인해 미흡하면 메모와 함께 되돌립니다." : "우리 부서가 조치할 이슈입니다. 조치 내용과 결과를 직접 입력해 주십시오."}</p>
+          <p>
+            {role === "reviewer"
+              ? "판정된 이슈의 조치 현황입니다. 조치 내용과 결과는 담당 부서가 입력하고, 팀장은 결과를 확인해 미흡하면 메모와 함께 되돌립니다. 담당자가 입력할 수 없을 때는 팀장이 대신 입력할 수 있습니다."
+              : `${RECIPIENT_GROUPS[group] ?? "우리 부서"}가 조치할 이슈입니다. 조치 내용을 적어 ‘조치 중’으로, 조치를 마치면 결과를 적어 ‘해결’로 바꿔 주십시오.`}
+          </p>
         </div>
       </div>
 
@@ -91,7 +98,9 @@ export default function Issues() {
         <Empty title="해당하는 이슈가 없습니다">보고서에서 상품 불량 집중(R2)이나 문의 유형 급증(R3)이 판정되면 여기에 등록됩니다.</Empty>
       ) : (
         <div className="issue-list">
-          {issues.map((issue) => <IssueCard key={issue.id} issue={issue} role={role} onChanged={load} />)}
+          {issues.map((issue) => (
+            <IssueCard key={issue.id} issue={issue} role={role} accounts={accounts?.[issue.department]} onChanged={load} />
+          ))}
         </div>
       )}
 
@@ -102,7 +111,7 @@ export default function Issues() {
   );
 }
 
-function IssueCard({ issue, role, onChanged }) {
+function IssueCard({ issue, role, accounts, onChanged }) {
   const reviewer = role === "reviewer";
   const [note, setNote] = useState(issue.action_note ?? "");
   const [result, setResult] = useState(issue.action_result ?? "");
@@ -136,7 +145,9 @@ function IssueCard({ issue, role, onChanged }) {
           <h2>{issue.title}</h2>
           <p className="muted small">
             조치 담당 {RECIPIENT_GROUPS[issue.department]} · <Link to={`/reports/${issue.report_id}`}>판정된 보고서</Link>
-            {issue.updated_by_name && <> · 마지막 변경 {issue.updated_by_name} {time(issue.updated_at)}</>}
+            {issue.updated_by_name && (
+              <> · 마지막 변경 {issue.updated_by_name}({issue.updated_by_role === "reviewer" ? "팀장" : `${RECIPIENT_GROUPS[issue.department]} 담당`}) {time(issue.updated_at)}</>
+            )}
           </p>
         </div>
       </header>
@@ -153,10 +164,31 @@ function IssueCard({ issue, role, onChanged }) {
         <div className="waiting">
           <p>
             <strong>{RECIPIENT_GROUPS[issue.department]}</strong> 담당자가 조치 {issue.status === "OPEN" ? "내용" : "결과"}을 입력할 차례입니다.
+            {accounts > 0 && <> 담당자 {accounts}명이 로그인해 직접 입력할 수 있습니다.</>}
           </p>
-          {issue.action_note && <dl className="kv"><div><dt>조치 내용({RECIPIENT_GROUPS[issue.department]} 입력)</dt><dd>{issue.action_note}</dd></div></dl>}
+          {accounts === 0 && (
+            <p className="alert alert-warn small">
+              {RECIPIENT_GROUPS[issue.department]} 담당자 계정이 없어 담당 부서가 직접 입력할 수 없습니다. 담당자가 가입하면{" "}
+              <Link to="/admin/users">열람 승인</Link>에서 역할 ‘수신자’, 수신 그룹 ‘{RECIPIENT_GROUPS[issue.department]}’로 승인해 주십시오.
+              그 전까지는 아래 [담당 부서 대신 입력]으로 팀장이 기록할 수 있습니다.
+            </p>
+          )}
+          {issue.action_note && (
+            <dl className="kv">
+              <div>
+                <dt>조치 내용({issue.updated_by_role === "reviewer" ? "팀장 대신 입력" : `${RECIPIENT_GROUPS[issue.department]} 입력`})</dt>
+                <dd>{issue.action_note}</dd>
+              </div>
+            </dl>
+          )}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setProxy(true)}>담당 부서 대신 입력</button>
         </div>
+      )}
+      {reviewer && proxy && issue.status !== "RESOLVED" && (
+        <p className="alert alert-warn small">
+          팀장이 {RECIPIENT_GROUPS[issue.department]} 대신 입력합니다. 저장하면 ‘마지막 변경’에 팀장 이름이 남습니다.{" "}
+          <button type="button" className="link" onClick={() => setProxy(false)}>취소</button>
+        </p>
       )}
 
       {canAct && issue.status === "OPEN" && (

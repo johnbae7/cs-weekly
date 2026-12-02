@@ -247,3 +247,16 @@ def test_unapproved_accounts_cannot_see_issues_or_trends(client, db, status):
         assert res.status_code == 403 and res.json()["code"] == "NOT_APPROVED"
     assert client.patch("/api/issues/1", json={"action_note": "x"}, headers=auth(user)).status_code == 403
     assert client.get("/api/trends").status_code == 401
+
+
+def test_reviewer_sees_department_accounts_and_proxy_entry(client, db, world, issue):
+    """팀장 화면: 그룹별로 직접 입력할 수 있는 담당자 수, 그리고 마지막 변경이 팀장(대신 입력)인지 담당 부서인지."""
+    data = client.get("/api/issues", headers=auth(world["reviewer"])).json()
+    assert data["department_accounts"] == {"cs": 2, "ops": 1, "exec": 1}
+    # 수신자에게는 계정 수를 주지 않는다
+    assert client.get("/api/issues", headers=auth(world["ops1"])).json()["department_accounts"] is None
+    # 담당 부서가 입력하면 recipient, 팀장이 대신 입력하면 reviewer
+    res = client.patch(f"/api/issues/{issue.id}", json={"status": "IN_PROGRESS", "action_note": "입고 검수 강화"}, headers=auth(world["ops1"]))
+    assert res.json()["updated_by_role"] == "recipient"
+    res = client.patch(f"/api/issues/{issue.id}", json={"action_note": "팀장이 대신 보완"}, headers=auth(world["reviewer"]))
+    assert res.json()["updated_by_role"] == "reviewer"

@@ -3,11 +3,12 @@
 from typing import Literal
 
 from fastapi import APIRouter
+from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.permissions import DbDep, UserDep, check_access
-from app.models import Issue
+from app.models import Issue, User
 from app.schemas.issues import IssueList, IssueOut, IssuePatch
 from app.services import issues as issue_service
 
@@ -31,10 +32,20 @@ def list_issues(
         for name, _, dept in (pair.partition(":") for pair in settings.issue_department_overrides.split(","))
         if name.strip() and dept.strip()
     }
+    accounts = None
+    if user.role == "reviewer":
+        # 담당 부서가 직접 입력하려면 그 그룹의 수신자 계정이 열람 승인(ACTIVE)되어 있어야 한다
+        counts = dict(db.execute(
+            select(User.recipient_group, func.count())
+            .where(User.role == "recipient", User.status == "ACTIVE")
+            .group_by(User.recipient_group)
+        ).all())
+        accounts = {group: counts.get(group, 0) for group in ("cs", "ops", "exec")}
     return IssueList(
         items=issue_service.list_issues(db, user, department=department, status=status, recurrence_only=recurrence_only),
         department_default=settings.issue_department_default,
         department_overrides=overrides,
+        department_accounts=accounts,
     )
 
 
