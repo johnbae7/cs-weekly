@@ -447,8 +447,9 @@ function RecipientList({ accountEmails = [], onSaved }) {
   };
 
   const shownRows = (rows ?? []).filter((r) => !accountEmails.includes(r.email));
+  // 아래 칸은 켜진 주소가 있거나 고치는 중일 때만 펼친다. 꺼진 주소만 있으면 접어 둔다(눌러서 펼칠 수 있다)
   return (
-    <details className="section extra-mail" open={dirty || shownRows.length > 0}>
+    <details className="section extra-mail" open={dirty || shownRows.some((r) => r.active)}>
       <summary>그 밖에 알림 메일을 받는 주소 {rows && `(${shownRows.filter((r) => r.active).length})`}</summary>
       <p className="muted small">
         수신자로 승인된 계정은 위 사용자 표의 ‘알림 메일’ 칸에서 켜고 끕니다. 여기는 가입한 계정이 없는 주소(공용 메일함, 아직 가입하지 않은 담당자 등)를 넣는 곳입니다.
