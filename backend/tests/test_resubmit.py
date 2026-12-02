@@ -88,3 +88,43 @@ def test_resubmit_must_use_same_week_and_board_links_both_reports(client, db, wo
     new_id = _resubmit(client, db, world["uploader"]).json()["id"]
     items = {i["id"]: i for i in client.get("/api/reports", headers=auth(world["uploader"])).json()["items"]}
     assert items[new_id]["resubmit_of"] == 1 and items[1]["resubmitted_as"] == new_id
+
+
+def test_original_can_be_resubmitted_again_after_resubmission_is_rejected(client, db, world):
+    """#52처럼 다시 작성한 보고서가 반려돼도 원래 보고서(#51)에서 한 번 더 다시 작성할 수 있다."""
+    _make(client, world)  # #1
+    _reject(client, world, 1, "요약이 실제와 다릅니다")
+    second = _resubmit(client, db, world["uploader"], 1).json()["id"]  # #2
+    _reject(client, world, second, "주를 잘못 골랐습니다")
+    third = _resubmit(client, db, world["uploader"], 1)  # 원래 보고서에서 다시
+    assert third.status_code == 202
+    third_id = third.json()["id"]
+    assert _status(db, third_id) == "PENDING_APPROVAL"
+    # 다시 작성한 보고서(#2)에서도 다시 작성할 수 있다(그것도 본인의 반려 보고서다)
+    assert _resubmit(client, db, world["uploader"], second).status_code == 202
+
+
+def test_original_shows_latest_resubmission_number(client, db, world):
+    _make(client, world)
+    _reject(client, world)
+    first = _resubmit(client, db, world["uploader"]).json()["id"]
+    _reject(client, world, first, "다시")
+    latest = _resubmit(client, db, world["uploader"]).json()["id"]
+    items = {i["id"]: i for i in client.get("/api/reports", headers=auth(world["uploader"])).json()["items"]}
+    assert items[1]["resubmitted_as"] == latest  # 원래 보고서에는 가장 최근 재상신 번호 하나
+    assert items[first]["resubmit_of"] == 1 and items[latest]["resubmit_of"] == 1  # 각 재상신에는 원래 번호
+
+
+def test_same_week_new_file_is_allowed(client, db, world):
+    """서버 검사는 '같은 주(week_key)' 기준이다. 같은 주의 파일을 새로 올려도 다시 작성할 수 있다."""
+    from tests.test_uploads import ROW, csv_bytes, upload
+
+    _make(client, world)  # W48
+    _reject(client, world)
+    fixed = upload(
+        client, world["uploader"], "w48_fixed.csv", csv_bytes([{**ROW, "상담ID": "C-FIX", "문의내용": "고친 자료"}])
+    ).json()
+    assert fixed["week_key"] == "2026-W48" and fixed["id"] != _upload_id(db)
+    res = client.post("/api/reports", json={"upload_id": fixed["id"], "resubmit_of": 1}, headers=auth(world["uploader"]))
+    assert res.status_code == 202
+    assert _upload_id(db, res.json()["id"]) == fixed["id"]

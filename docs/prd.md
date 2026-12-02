@@ -37,8 +37,8 @@
 | 보고서 상태 | 8개 |
 | 이슈 상태 | 3개 |
 | 화면 | 7개 + 추가 화면 4종(9장: 승인 대기 안내, 비밀번호 찾기·재설정, 주간·월간 비교 분석, 사용 방법), PC·휴대폰 겸용, 공통 사이드바 |
-| API | 28개 + 시트 밖 추가 14개(8.7) |
-| 테이블 | 9개 |
+| API | 28개 + 시트 밖 추가 15개(8.7) |
+| 테이블 | 10개(시트 9개 + 이슈 이력 `issue_history`, 0007) |
 
 ---
 
@@ -62,10 +62,10 @@ backend/app/
   services/    upload_parser, uploads, aggregator, compare, guardrails, prompting, llm_client, generation,
                review_rules, risk_score(위험도 수식, 7.3.1), review, report_builder, reports, delivery, mailer, reads, recipients, issues, trends,
                period_compare, accounts, mfa(검토자 2단계 인증), google_oauth, security_log
-  models/      테이블 9개
+  models/      테이블 10개(issue_history는 0007)
   schemas/     요청·응답 형식(Pydantic)
   templates/   보고서 HTML, 메일 HTML(Jinja2)
-backend/migrations/   Alembic (0001 테이블 9개 ~ 0006)
+backend/migrations/   Alembic (0001 테이블 9개 ~ 0007 issue_history)
 backend/scripts/      seed.py, generate_consults.py, load_samples.py, backfill_reports.py, db_roles.sql(앱 DB 계정 권한),
                       set_password.py(비상 복구), experiment_risk_score*.py(위험도 실험, 서비스에서 쓰지 않음)
 backend/tests/
@@ -191,7 +191,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 수신자 | 자기 그룹에 게시된 보고서 열람(읽음 기록), 자기 부서 이슈 조치 입력·상태 변경, 이슈·추이 조회, 주 비교·월 비교(자기 그룹에 게시된 기간. 경영진은 승인 후 게시된 기간만) | 원본 상담기록, 게시 전 보고서, 다른 그룹 보고서, 다른 부서 이슈 변경 |
 | 모든 역할 | 로그아웃(발급된 토큰 무효화), 비밀번호 변경(열람 승인된 계정), 비밀번호 찾기(로그인 화면), 사용 방법 화면, 탈퇴 | |
 
-### 4.6 인증 보완 (2026-11-30~12-01 추가, 위협 목록 W1-08 대응)
+### 4.6 인증 보완 (2026-11-30~12-02 추가, 위협 목록 W1-08 대응)
 
 | 항목 | 내용 | 위협 |
 |---|---|---|
@@ -206,10 +206,11 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 비상 복구 | 팀장 전원이 로그인할 수 없으면 DB 관리자가 `scripts/set_password.py`(소유자 계정)로 비밀번호·이메일을 다시 정한다. 절차는 README | 제안 |
 | 역할 변경 | 팀장이 열람 승인된 계정의 역할·수신 그룹·소속을 바꾼다(추가-08). 마지막 검토자는 다른 역할로 바꿀 수 없다. 승인 화면은 역할을 기본값 없이 직접 고른다 | T-38 |
 | Google 로그인 | 인가 코드 + PKCE, OpenID Connect, 60초 교환권. 구현했지만 설정이 비어 꺼져 있다(비용 문제로 쓰지 않기로 함) | 제안 |
+| 새로고침 로그인 유지 | 로그인·인증 코드 확인·비밀번호 변경·Google 교환 때 세션 쿠키 `cs_session`을 심는다: HttpOnly, SameSite=Strict, Path=`/api/auth/session`, `APP_BASE_URL`이 https면 Secure, 만료일(Max-Age·Expires) 없음(브라우저를 닫으면 사라짐). 화면은 처음 열 때 `POST /api/auth/session`(추가-15)으로 접근 토큰을 다시 받고, 접근 토큰은 계속 메모리에만 둔다. 이 주소는 POST만 받고 Origin이 `APP_BASE_URL`의 출처와 다르거나 없으면 403. CORS는 설정하지 않는다(다른 출처 허용 없음). 쿠키는 서버에 저장하지 않는 서명 토큰(사용자 번호·토큰 버전·만료, `JWT_SECRET`으로 서명하고 typ으로 접근 토큰과 구분)이다. 무효화: ① 8시간(`JWT_EXPIRE_MINUTES`) 지나면 서버가 거부(새로고침해도 연장 없음) ② 로그아웃·비밀번호 변경·중지·삭제로 토큰 버전이 오르면 거부 ③ 중지·삭제 계정 거부. 한계: 쿠키 하나만 골라 끊을 수 없어 무효화하면 그 사용자의 모든 기기가 함께 끊긴다(하나씩 끊으려면 쿠키 해시를 서버에 저장하는 방식이 필요). `JWT_SECRET`을 바꾸면 모든 접근 토큰·쿠키가 함께 무효. 미사용 시간 제한은 없다(`SESSION_IDLE_MINUTES` 미정). 같은 도메인 배포가 전제다: 화면과 `/api`가 같은 출처(Ingress 한 주소)여야 쿠키가 실리고 Origin 검사가 맞는다 | T-08(보완), T-04 |
 
 ---
 
-## 5. 데이터 모델 (테이블 9개)
+## 5. 데이터 모델 (테이블 10개)
 
 공통: 기본키 `id`(bigint identity), 시간은 `timestamptz`(UTC 저장), 값 목록은 `text` + CHECK, JSON은 `jsonb`. 테이블은 Alembic 마이그레이션으로만 만든다.
 
@@ -224,6 +225,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | `security_events` | id, user_id, action, target, result, reason, created_at | 문의 원문·개인정보·토큰·비밀번호를 넣지 않는다. 앱은 insert만 한다 |
 | `report_reads` | id, report_id, user_id, first_read_at | UNIQUE(report_id, user_id). 본인 기록만 만든다 |
 | `issues` | id, report_id, rule, title, product_or_type, department, status, action_note, action_result, recurrence_of, note, updated_by, updated_at, resolved_at | rule은 `R2`·`R3`. status 3개. department는 `cs`·`ops`·`exec` |
+| `issue_history` | id, issue_id, action, note, actor_id, created_at | 이슈 조치 이력(0007). action은 `START`(조치 시작)·`NOTE_EDIT`(조치 내용 수정)·`REWORK`(되돌린 뒤 재조치)·`RESOLVE`(해결)·`RESULT_EDIT`(조치 결과 수정)·`REOPEN`(팀장 되돌림)·`MEMO`(팀장 메모) CHECK. 추가만 한다: 앱 계정은 SELECT·INSERT만(`scripts/db_roles.sql`). 이슈 변경과 같은 트랜잭션에서 기록하고, 변경이 실패하면 이력도 남지 않는다. issues의 칸(조치 내용·결과·메모)은 최신 값 그대로. 0007 전 이슈의 이력은 만들지 않았다. 입력자가 삭제·탈퇴하면 이름은 '삭제된 사용자'로 보이고 역할은 남는다 |
 
 ### 5.1 업로드 파일 15개 열 → `consults`
 
@@ -306,7 +308,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 3 | 유형별·채널별 건수 | 코드 | 불가 |
 | 4 | 주요 불만 TOP3(근거 상담ID 포함) | AI | 문장만 수정 |
 | 5 | 상품별 문의 TOP5 | 코드 | 불가 |
-| 6 | 다음 확인 사항·위험도 | AI | 문장만 수정 |
+| 6 | 다음 확인 사항·위험도 | 문장은 AI, 위험도 점수·근거는 코드(7.3.1) | 문장만 수정 |
 | 7 | 기간 비교 | 숫자는 코드, 비교 문장은 AI | 비교 문장만 수정 |
 | 8 | 지난 이슈 후속 상태 | 코드 | 불가 |
 
@@ -396,7 +398,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 
 ---
 
-## 8. API 28개 + 추가 14개
+## 8. API 28개 + 추가 15개
 
 - 업무 API 경로 앞에는 `API_PREFIX`(`/api`)가 붙는다. `/health`, `/health/ready`, `/metrics`에는 붙지 않는다.
 - 필드 이름은 snake_case. 시간은 ISO 8601 UTC.
@@ -433,7 +435,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 
 | 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
 |---|---|---|---|---|---|
-| API-04 | POST `/reports` | 작성자 | upload_id, compare_upload_id(선택), extra_request(선택, 200자), request_review(선택), resubmit_of(선택, 반려된 내 보고서 번호) | 202 id, status(`GENERATING`). resubmit_of가 있으면 새 보고서를 만들고 판정 사유에 R4 '반려된 보고서 #N을 다시 작성함. 이전 반려 사유: …'를 넣어 늘 1트랙 | 400 형식 오류. 403 타인 업로드·없는 업로드, 남의 보고서·없는 보고서를 다시 작성. 409 반려 상태가 아닌 보고서를 다시 작성. 429 동시 생성 2건·시간당 20건 초과 |
+| API-04 | POST `/reports` | 작성자 | upload_id, compare_upload_id(선택), extra_request(선택, 200자), request_review(선택), resubmit_of(선택, 반려된 내 보고서 번호) | 202 id, status(`GENERATING`). resubmit_of가 있으면 새 보고서를 만들고 판정 사유에 R4 '반려된 보고서 #N을 다시 작성함. 이전 반려 사유: …'를 넣어 늘 1트랙. 원래 보고서와 같은 주(week_key)의 업로드로만 된다(같은 주의 새 파일은 허용) | 400 형식 오류, 다시 작성인데 다른 주. 403 타인 업로드·없는 업로드, 남의 보고서·없는 보고서를 다시 작성. 409 반려 상태가 아닌 보고서를 다시 작성. 429 동시 생성 2건·시간당 20건 초과 |
 | API-05 | GET `/reports` | 열람 승인된 사용자 | status, track, review_required, sort(`created_desc`·`risk_desc`·`period_desc`) | 200 items[]{id, period_start, period_end, status, track, review_required, risk_score, published_at, is_read, rejected_reason} | 401, 403 |
 | API-06 | GET `/reports/{id}` | 역할·그룹 일치 | 없음 | 200 id, status, track, review_required, 기간 4개, metrics_json, sections_json, report_html, review_reasons[], risk_score, risk_reasons[], rejected_reason, published_at, upload_id·compare_upload_id·extra_request·resubmit_of(요청한 작성자와 검토자에게만, 다시 작성 때 이전 입력을 채우는 용도) | 403 다른 그룹·게시 전(수신자)·타인 보고서·없는 보고서(작성자). 404(검토자만) |
 | API-07 | PATCH `/reports/{id}` | 검토자 | sections{summary, complaints, next_actions, comparison_text} 중 고칠 것만 | 200 수정된 sections_json | 409 `PENDING_APPROVAL`이 아님 |
@@ -462,8 +464,8 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 
 | 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
 |---|---|---|---|---|---|
-| API-25 | GET `/issues` | 검토자(전체), 수신자(자기 그룹) | department, status, recurrence_only | 200 items[]{id, report_id, rule, title, product_or_type, department, status, action_note, action_result, recurrence_of, note, updated_by, updated_at, resolved_at, updated_by_name, updated_by_role}, department_default, department_overrides, department_accounts(검토자에게만, 그룹별 ACTIVE 수신자 수) | 403 작성자 |
-| API-26 | PATCH `/issues/{id}` | 검토자(전체), 수신자(자기 부서) | status, action_note, action_result, note(검토자만) | 200 변경된 이슈 | 400 조치 내용·결과 없이 상태 변경. 403 다른 부서·작성자(보안 이벤트). 409 허용되지 않는 전환 |
+| API-25 | GET `/issues` | 검토자(전체), 수신자(자기 그룹) | department, status, recurrence_only | 200 items[]{id, report_id, rule, title, product_or_type, department, status, action_note, action_result, recurrence_of, note, updated_by, updated_at, resolved_at, updated_by_name, updated_by_role, history[]{action, note, actor_name, actor_role, created_at}(시간순)}, department_default, department_overrides, department_accounts(검토자에게만, 그룹별 ACTIVE 수신자 수) | 403 작성자 |
+| API-26 | PATCH `/issues/{id}` | 검토자(전체), 수신자(자기 부서) | status, action_note, action_result, note(검토자만) | 200 변경된 이슈(history 포함). 바뀐 것만 이력에 한 줄씩 남긴다 | 400 조치 내용·결과 없이 상태 변경. 403 다른 부서·작성자(보안 이벤트). 409 허용되지 않는 전환 |
 | API-27 | GET `/trends` | 열람 승인된 사용자 | weeks(기본 4) | 200 weeks[]{week_key, type_ranks[], product_ranks[]}. 보이는 주는 보고서 열람 범위와 같다(검토자 전체, 작성자 본인 업로드, 수신자 자기 그룹에 게시된 주, T-36) | 401, 403 |
 
 - `IN_PROGRESS`로 바꿀 때 action_note 필수, `RESOLVED`로 바꿀 때 action_result 필수.
@@ -495,7 +497,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 추가-12 | DELETE `/admin/users/{id}` | 검토자 | 없음 | 204(삭제된 계정을 목록에서 지움, 행은 남김) | 409 삭제된 계정이 아님. 404 |
 | 추가-13 | POST `/auth/password/forgot` | 없음 | email | 202 accepted(계정 유무와 상관없이 같음) | 429 |
 | 추가-14 | POST `/auth/password/reset` | 없음(ticket) | ticket, new_password | 204 | 400 `RESET_INVALID`·규칙. 429 |
-| 추가-15 | POST `/auth/session` | 없음(HttpOnly 세션 쿠키) | 없음 | 200 로그인 응답(API-01과 같음, 만료는 처음 로그인과 같음) | 401 쿠키 없음·만료·로그아웃 뒤·중지·삭제 |
+| 추가-15 | POST `/auth/session` | 없음(HttpOnly 세션 쿠키) | 없음 | 200 로그인 응답(API-01과 같음, 만료는 처음 로그인과 같음, 쿠키를 새로 심지 않음) | 403 Origin이 화면 주소와 다르거나 없음. 401 쿠키 없음·8시간 지남·로그아웃·비밀번호 변경 뒤·중지·삭제. GET은 405 |
 
 - 주간·월간 비교 분석(메뉴 묶음 '기간 분석')은 조회 전용이다. 보고서·판정·이슈·메일과 무관하고 DB에 쓰지 않는다. 같은 주에 업로드가 여러 개면 가장 나중 것만 쓴다. 달은 접수일(한국 시간) 기준으로 세고, 날짜 수가 다르면 일평균으로 비교한다.
 
@@ -519,7 +521,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 공통 | 사이드바 | PC는 왼쪽에 고정, 휴대폰은 위쪽 [메뉴] 버튼으로 여닫는다(Esc·바깥 누르면 닫힘). 묶음: 업무(CS보고게시판, 새 보고서(작성자), 이슈·추이(작성자 제외)), 기간 분석(주간 비교 분석, 월간 비교 분석), 관리(열람 승인, 팀장), 도움말(사용 방법). 묶음 이름을 누르면 접고 펴며, 접은 상태는 그 브라우저에 기억하고 접힌 묶음의 화면으로 이동하면 다시 편다. 아래쪽 사용자 이름·역할을 누르면 비밀번호 변경(확인 창), 로그아웃(토큰 무효화), 탈퇴(비밀번호를 입력하는 확인 창)가 펼쳐진다 | API-28, 추가-06, 추가-07 |
 | 추가 | 열람 승인 대기 안내 | 승인 전·거절·비활성 계정이 로그인했을 때의 안내 화면 | API-01 |
 | 추가 | 비밀번호 찾기·재설정 | `/forgot`(이메일 입력 → 메일 발송 안내), `/reset-password#ticket=…`(새 비밀번호와 확인, 규칙 표시, [비밀번호 변경]) | 추가-13, 14 |
-| 추가 | 주간 비교 분석·월간 비교 분석 | 화면 머리에 '기간 분석 · 조회 전용' 표시. 기간 두 개를 골라 핵심 지표 표, 유형별·채널별 막대그래프, 상품 TOP5. 월 비교는 빠진 날짜 안내. '참고용 비교' 표시 | 추가-09, 10, 11 |
+| 추가 | 주간 비교 분석·월간 비교 분석 | 화면 머리에 '기간 분석 · 조회 전용' 표시. 보이는 주는 보고서 열람 범위와 같다(작성자는 본인이 올린 주만, T-36). 월에 빠진 날짜가 있으면 안내하고, 작성자에게는 '작성자는 본인이 올린 주만 보입니다. 다른 작성자가 올린 주는 빈 날짜로 표시됩니다'를 덧붙인다. 기간 두 개를 골라 핵심 지표 표, 유형별·채널별 막대그래프, 상품 TOP5. 월 비교는 빠진 날짜 안내. '참고용 비교' 표시 | 추가-09, 10, 11 |
 | 추가 | 사용 방법 | 역할별 사용 순서와 자주 묻는 질문. 로그인한 모든 계정 | 없음 |
 
 와이어프레임: Figma 파일 `E66714h23XNYiU2Y6nziwD` '와이어프레임' 페이지(11/30 수정본). 색·배치는 참조만 하고 화면은 그와 다르게 정리했다.
@@ -600,9 +602,12 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 이슈 | 다른 부서 이슈 변경 403. 수신자가 해결을 되돌리면 409. 재발 연결. 8절에 미해결 이슈 반영 |
 | 운영 | `/health`는 DB가 꺼져도 200, `/health/ready`는 503. 거부 요청마다 `security_events` 1건과 지표 증가. `security_events`에 원문·개인정보·토큰 없음 |
 | 인증 보완 | IP별 로그인·가입 횟수 제한 429. 검토자 2단계 인증(코드 오류·재사용·횟수 초과·메일 실패). 로그아웃·비밀번호 변경·중지 뒤 예전 토큰 401. 비밀번호 찾기(계정 유무와 같은 응답, 1회용 링크). 탈퇴 실패 반복 429. 이름 중복 409. 역할 변경과 수신자 목록 맞춤. 삭제된 계정 목록에서 지우기 |
+| 로그인 유지 | 쿠키 속성(HttpOnly·SameSite=Strict·Path·만료일 없음, https면 Secure), GET 405, 다른·없는 Origin 403, 로그아웃 전 복사한 쿠키 401, 8시간 지난 쿠키 401, 중지 계정 401, 접근 토큰을 쿠키로 쓰면 401, 검토자는 인증 코드 뒤에만 쿠키 |
+| 이슈 이력 | 시작→해결→되돌림→재조치→해결이 시간순으로 남음, 실패한 변경은 이력 없음, 작성자·다른 부서는 볼 수 없음, 앱 계정 UPDATE·DELETE·TRUNCATE 거부, 삭제·탈퇴한 입력자는 '삭제된 사용자' |
+| 다시 작성 | 다시 작성한 보고서는 늘 1트랙(R4), 같은 주만(같은 주 새 파일 허용), 남의·없는 보고서 403, 반려 아님 409, 재상신이 반려돼도 원래 보고서에서 다시, 원래 보고서에 최신 재상신 번호 |
 | 비교·알림 | 주 비교·월 비교의 기간 범위(역할·그룹별). 직전 기간이 아닌 비교 기준은 R3를 판정하지 않음. 작성자 결과 알림(게시·반려·실패). 예전 형식 보고서도 상세가 열림 |
 
-2026-12-02 기준 pytest 573개 통과, ruff 통과.
+2026-12-02 기준 pytest 601개 통과, ruff 통과.
 
 ### 12.2 수동 확인 (PC와 휴대폰 화면 폭)
 
@@ -648,6 +653,9 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 미정 | 가입 때 이메일 본인 확인 | 하지 않는다. 팀장이 열람 승인할 때 확인(운영 절차) |
 | 미정 | 상담 원본(개인정보) 보관 기간과 정리 | 정리 기능 없음. 보관 기간을 정한 뒤 소유자 계정으로 도는 정리 스크립트를 만든다 |
 | 미정 | 승인 전 계정의 로그아웃 허용(T-03) | 허용. 보안 담당 확인 대기 |
+| 미정 | 로그인 유지 쿠키의 미사용 시간 제한 | 없음. 정하면 설정값 `SESSION_IDLE_MINUTES`(0이면 끔)로 둔다(이름만 정함, 구현 안 함) |
+| 협의(보안) | T-08 '토큰은 메모리에만' 변경 | 접근 토큰은 메모리에만 두고, 새로고침용 HttpOnly 세션 쿠키를 더했다(4.6). 보안 담당 확인 필요 |
+| 협의(인프라) | 같은 도메인 배포 조건 | 화면과 `/api`를 같은 출처로 배포해야 로그인 유지 쿠키(SameSite=Strict·Path)와 Origin 검사가 동작한다. `APP_BASE_URL`은 화면 주소와 같게. 다른 도메인으로 나누면 이 방식은 쓸 수 없다 |
 
 ## 14. 범위 제외
 
@@ -706,6 +714,9 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-12-02 | 담당 부서 직접 입력과 팀장 대신 입력 구분 | 조치 입력은 원래대로 담당 부서(그 그룹의 수신자 계정)가 직접 하고 팀장은 필요할 때 대신 입력한다(팀장 지시로 재확인). 개발 DB에는 열람 승인된 상품·물류 수신자 계정이 없어(시험용 계정은 비활성, 수신 목록의 상품·물류 주소는 계정 없음) 팀장만 입력할 수 있는 상태였다. 그래서 API-25 응답에 검토자에게만 `department_accounts`(그룹별 ACTIVE 수신자 수)를, 이슈마다 `updated_by_role`을 더해, 팀장 화면에 '담당자 N명이 직접 입력 가능' 또는 '계정 없음 → 열람 승인 안내'를 보여 주고 팀장이 대신 입력한 기록을 구분해 표시한다. 권한 규칙(수신자는 자기 부서만, 팀장은 전체)은 그대로다 |
 | 2026-12-02 | 새로고침해도 로그인 유지 | 새로고침하면 로그아웃되던 것을 고쳤다(팀장 지시). 접근 토큰은 계속 화면 메모리에만 두고(T-08), 로그인·2단계 인증 확인·비밀번호 변경·Google 교환 때 HttpOnly·SameSite=Strict 세션 쿠키(`cs_session`, 경로 `/api/auth/session`, https면 Secure)를 같은 만료로 심는다. 화면은 처음 열 때 `POST /auth/session`(추가-15)으로 접근 토큰을 다시 받는다. 처음 로그인의 만료(8시간)를 넘기지 않고, 로그아웃하면 쿠키를 지우며, 로그아웃·비밀번호 변경·중지·삭제로 토큰 버전이 오르면 쿠키도 쓸 수 없다. 검토자는 인증 코드를 확인한 뒤에만 쿠키를 받는다. 맞지 않는 쿠키는 `session_restore` 보안 이벤트로 남긴다. 보안 담당 확인 필요(T-08 표현) |
 | 2026-12-02 | 다시 작성 보완과 게시판 표시 | 다시 작성은 원래 보고서와 같은 주의 자료로만 할 수 있게 했다(다른 주면 400). 생성 화면이 원래 대상 기간 대신 최근 업로드를 고르던 문제로 #51(W21)의 다시 작성이 #52(W08)로 만들어진 일이 있었다(화면은 고쳤고 #52는 팀장 검토 대기). API-05 항목에 `resubmit_of`·`resubmitted_as`를 더해 CS보고게시판에 '재상신' 표시와 '다시 작성함 → #번호'를 보여 준다. 수신자 안내 링크 문구를 '조치내용 입력하기'로 바꿨다 |
+| 2026-12-02 | 이슈 조치 이력(0007) | 팀장이 되돌린 뒤 담당 부서가 같은 칸을 덮어쓰면 1차 결과와 메모가 사라져, 덧붙여 쓰기 대신 이력 표를 두었다(팀장 결정). `issue_history`(issue_id, action, note, actor_id, created_at)에 이슈 변경과 같은 트랜잭션으로 추가만 하고, 앱 계정은 SELECT·INSERT만 준다. 새 API 없이 API-25·26 응답에 `history`(시간순)를 붙이고 이슈 카드에 '조치 이력'으로 보여 준다. 기존 칸은 최신 값 그대로, 기존 이슈는 소급하지 않았다. 개발 DB에 적용(백업 후, 이력 0건) |
+| 2026-12-02 | 로그인 유지 쿠키 점검 | 팀장 점검 목록대로 확인·보완했다: 쿠키 만료일을 빼 브라우저를 닫으면 사라지게 함(8시간은 서버가 판정), `/auth/session`에 Origin 검사(다르거나 없으면 403) 추가. CORS 미설정, 로그아웃 뒤 복사한 쿠키 401은 확인. 서버 저장 방식이 아니라 토큰 버전으로 무효화하므로 한 사용자의 모든 기기가 함께 끊긴다(4.6). 서명 키는 `JWT_SECRET`(접근 토큰과 같은 키, typ으로 구분). 미사용 시간 제한은 `SESSION_IDLE_MINUTES`로 이름만 정함 |
+| 2026-12-02 | 작성자 빠진 주 업로드와 #51 다시 작성 | 작성자 조회 범위(본인 업로드만, T-36)는 그대로 두고, 활성 작성자 계정으로 W02~W48 가운데 빠진 45주를 `data/year2026`의 같은 파일로 올렸다(45건 모두 성공, 기간 겹침 경고만). 같은 주 업로드가 여럿이어도 추이·비교는 가장 나중 것 하나만 쓰고 파일이 같아 숫자는 그대로, 수신자 화면은 게시된 보고서의 업로드만 보여 변화 없음. 보고서는 #51(W21)의 다시 작성 #54만 만들었다(메일 없이, 비교 기준 W20, 팀장 검토 대기). #50(W48)은 반려되지 않은 팀장 검토 대기라 다시 작성할 수 없어 만들지 않았다. 월간 비교에 작성자용 안내 문구를 넣었다 |
 | 2026-11-30 | 비밀번호 규칙 (협의 16 잠정값 변경) | 10자 이상(`PASSWORD_MIN_LENGTH`), 영문·숫자·특수문자 중 2종류 이상, 같은 문자 4번 연속·연속된 문자 4개 금지, 흔한 비밀번호 금지, 이메일 아이디·이름 포함 금지. 규칙은 `backend/app/core/password_policy.py` 한 곳 |
 | 2026-11-30 | 로그인 시도 제한 (협의 35 잠정값 변경) | 비밀번호 연속 5회 실패(`LOGIN_MAX_FAILURES`) 시 계정을 15분(`LOGIN_LOCK_MINUTES`) 잠금. 잠긴 동안 응답은 다른 실패와 같은 401. `users`에 `failed_login_count`, `locked_until` 열 추가(마이그레이션 0002, 시트 DB 설계에 없는 열). 없는 이메일·IP 단위 제한은 Ingress에서 한다 |
 | 2026-11-30 | 보안 응답 헤더 | API 응답에 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`, `/api`에는 `Cache-Control: no-store`. HSTS는 Ingress(Q-9) |
@@ -768,7 +779,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 
 상세 경위는 부록 C에 날짜별로 있다. 팀 공유용 정리는 스프레드시트 「CS처리 위클리 요구사항·API·SDD·PRD — 풀스택 구현 반영본 (2026-12-01)」에 있다. 원본 시트의 사본이며, 2026-12-02에 구현 내용을 안내~과정 요구사항 대조 탭에 직접 반영하고 `반영_` 탭 5개(API변경, DB·화면, 환경변수, 위협대응, 준비·전달)는 지웠다. 변경 목록은 그 시트의 '안내' 탭 6번(2026-12-02 행)에 있다. 원본 시트는 고치지 않았다.
 
-### D.1 추가 API 14개
+### D.1 추가 API 15개
 
 | 번호 | 메소드·경로 | 권한 | 내용 |
 |---|---|---|---|
@@ -801,7 +812,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | `LLM_MAX_ROWS`, `ISSUE_DEPARTMENT_DEFAULT`, `ISSUE_DEPARTMENT_OVERRIDES` | 400, ops, 비어 있음 | 아니오 | LLM 입력 상한, 이슈 담당 부서 |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_DOMAINS` | 비어 있음 | SECRET만 예 | Google 로그인(쓰지 않음) |
 
-### D.3 DB 변경 (테이블 9개는 그대로)
+### D.3 DB 변경 (시트의 테이블 9개 + 이슈 이력 1개)
 
 | 마이그레이션 | 내용 |
 |---|---|
@@ -810,6 +821,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 0004 | `users.token_version` |
 | 0005 | `users.purged_at` |
 | 0006 | `reports.risk_score` SMALLINT → NUMERIC(4,1) (위험도 소수 한 자리) |
+| 0007 | `issue_history` 표 추가(이슈 조치 이력, 앱 계정 SELECT·INSERT만) |
 
 ### D.4 응답 코드 추가
 

@@ -6,6 +6,7 @@ import { api } from "../api/client.js";
 import { CompareChart } from "../components/ChartPanel.jsx";
 import Empty from "../components/Empty.jsx";
 import { COMPARE_GROUP } from "../components/Layout.jsx";
+import { useAuthStore } from "../store/authStore.js";
 
 const shortDate = (iso) => iso.slice(5).replace("-", "/");
 const signed = (n, unit = "") => (n == null ? "–" : `${n > 0 ? "+" : ""}${n.toLocaleString()}${unit}`);
@@ -29,11 +30,13 @@ const MODES = {
 };
 
 function MissingNotice({ period }) {
+  const role = useAuthStore((s) => s.role);
   if (!period.missing?.length) return null;
   const ranges = period.missing.map((r) => (r.start === r.end ? shortDate(r.start) : `${shortDate(r.start)}~${shortDate(r.end)}`));
   return (
     <p className="alert alert-warn" role="status">
       <strong>{period.label}</strong>은 {period.days_total}일 중 {period.days}일 치 자료만 있습니다. 빠진 날짜: {ranges.join(", ")}
+      {role === "uploader" && " · 작성자는 본인이 올린 주만 보입니다. 다른 작성자가 올린 주는 빈 날짜로 표시됩니다."}
     </p>
   );
 }
