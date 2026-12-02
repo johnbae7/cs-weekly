@@ -121,3 +121,11 @@ def test_openapi_lists_28_apis(client):
     summaries = [item[m].get("summary", "") for item in paths.values() for m in item]
     numbers = sorted({int(n) for s in summaries for n in re.findall(r"API-(\d+)", s)})
     assert numbers == [n for n in range(1, 29) if n not in (12, 13, 16)]  # 운영 3개는 요약에 번호를 적지 않았다
+
+
+def test_framework_errors_use_korean_messages_without_internal_text(client):
+    """없는 주소·허용되지 않은 방식에 프레임워크의 영어 문구(Not Found 등)를 그대로 내보내지 않는다."""
+    missing = client.get("/api/no-such-path")
+    assert missing.status_code == 404 and missing.json() == {"code": "NOT_FOUND", "message": "요청한 주소를 찾을 수 없습니다."}
+    wrong = client.get("/api/auth/login")
+    assert wrong.status_code == 405 and wrong.json()["message"] == "허용되지 않은 요청 방식입니다."

@@ -24,6 +24,15 @@ class AppError(Exception):
 _DEFAULT_CODES = {401: "UNAUTHORIZED", 403: "FORBIDDEN", 404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED", 409: "CONFLICT"}
 
 
+_DEFAULT_MESSAGES = {
+    401: "로그인이 필요합니다.",
+    403: "이 작업을 할 권한이 없습니다.",
+    404: "요청한 주소를 찾을 수 없습니다.",
+    405: "허용되지 않은 요청 방식입니다.",
+    409: "지금 상태에서는 할 수 없는 작업입니다.",
+}
+
+
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError):
@@ -33,8 +42,10 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(_: Request, exc: StarletteHTTPException):
+        # 프레임워크의 영어 문구("Not Found" 등)를 그대로 내보내지 않는다(2026-12-03 오류 문구 점검)
         code = _DEFAULT_CODES.get(exc.status_code, "ERROR")
-        return JSONResponse({"code": code, "message": str(exc.detail)}, status_code=exc.status_code)
+        message = _DEFAULT_MESSAGES.get(exc.status_code, "요청을 처리할 수 없습니다.")
+        return JSONResponse({"code": code, "message": message}, status_code=exc.status_code)
 
     @app.exception_handler(Exception)
     async def _unexpected(_: Request, exc: Exception):

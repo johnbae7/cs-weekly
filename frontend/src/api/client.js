@@ -89,7 +89,11 @@ export async function api(path, { method = "GET", body, headers = {}, redirectOn
     const fallback =
       res.status === 413 ? "파일이 너무 큽니다." :
       res.status >= 500 ? "서버에서 오류가 발생했습니다. 잠시 뒤 다시 시도하십시오." :
-      `요청에 실패했습니다. (${res.status})`;
+      res.status === 403 ? "이 작업을 할 권한이 없습니다." :
+      res.status === 404 ? "요청한 내용을 찾을 수 없습니다." :
+      res.status === 409 ? "지금 상태에서는 할 수 없는 작업입니다. 새로 고친 뒤 다시 시도하십시오." :
+      res.status === 429 ? "요청이 너무 많습니다. 잠시 뒤 다시 시도하십시오." :
+      "요청을 처리하지 못했습니다. 입력을 확인한 뒤 다시 시도하십시오.";
     const err = new Error(data?.message ?? fallback);
     err.status = res.status;
     err.code = data?.code;

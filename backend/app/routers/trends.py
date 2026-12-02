@@ -34,7 +34,7 @@ def get_trends(
     if report_id is None:
         return Trends(weeks=trend_service.recent_trends(db, weeks, user, until_week=until_week))
     if until_week is not None:
-        raise AppError(400, "VALIDATION_ERROR", "until_week와 report_id는 함께 보낼 수 없습니다.")
+        raise AppError(400, "VALIDATION_ERROR", "기준 주(until_week)와 보고서(report_id)는 하나만 지정할 수 있습니다.")
     target = f"report:{report_id}"
     report = db.get(Report, report_id)
     if report is None:
