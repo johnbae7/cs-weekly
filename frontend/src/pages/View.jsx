@@ -180,7 +180,7 @@ export function ViewReport() {
 
       {report.report_html && (
         <div className="card view-card-body">
-          <ReportView html={report.report_html} variant="view" />
+          <ReportView html={report.report_html} />
         </div>
       )}
       {compare && (

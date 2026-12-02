@@ -330,6 +330,7 @@ span.nowrap, div.nowrap { white-space: nowrap; }
 .meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .reasons ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
 .report-frame { display: block; width: 100%; height: min(78vh, 1100px); border: 0; }
+.report-card { overflow: hidden; padding: 20px 0; } /* 좌우 여백은 보고서 안쪽(ReportView). 스크롤 막대는 카드 끝에 붙는다 */
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 20px; margin-top: 14px; }
 textarea { width: 100%; padding: 10px 12px; font: inherit; color: inherit; resize: vertical; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
 textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -543,7 +544,7 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .view-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 14px; }
 .view-meta .tag { margin-left: 0; }
 .view-detail-link { margin-left: auto; }
-.view-card-body { overflow: hidden; padding: 12px 0; } /* 좌우 여백은 보고서 안쪽 14px(ReportView variant=view). 스크롤 막대는 카드 끝에 붙는다 */
+.view-card-body { overflow: hidden; padding: 12px 0; } /* 좌우 여백은 보고서 안쪽(ReportView, 휴대폰 폭은 14px). 스크롤 막대는 카드 끝에 붙는다 */
 .view-main .card-pad { padding: 16px 14px; } /* 그래프 카드도 보고서 글과 같은 14px 안쪽 여백으로 맞춘다 */
 .view-main .section { margin-top: 16px; }
 .detail-links { display: inline-flex; gap: 14px; align-items: center; }

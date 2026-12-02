@@ -181,7 +181,7 @@ export default function ReportDetail() {
       )}
 
       {report.report_html && (
-        <div className="card card-pad section">
+        <div className="card section report-card">
           <ReportView html={report.report_html} />
         </div>
       )}
