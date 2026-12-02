@@ -42,8 +42,24 @@ def visible_latest_uploads(db: Session, user: User) -> list[Upload]:
     return sorted(latest.values(), key=lambda u: (u.period_start, u.id))
 
 
-def recent_trends(db: Session, weeks: int, user: User) -> list[dict]:
-    uploads = visible_latest_uploads(db, user)[-weeks:]
+def recent_trends(
+    db: Session, weeks: int, user: User, *, until_week: str | None = None, end_upload: Upload | None = None
+) -> list[dict]:
+    """보는 사람의 범위(T-36) 안에서 최근 N개 주. 오래된 주부터.
+
+    - until_week: 이 주까지만 센다(YYYY-Www). 없으면 가장 최근 주까지.
+    - end_upload: 보고서 상세에서 쓴다. 끝 주는 이 업로드(그 보고서가 쓴 업로드)로 계산해 본문 숫자와 맞춘다.
+      같은 주에 업로드가 여러 개여도 '가장 나중 것' 대신 이것을 쓴다. 보고서를 볼 수 있는지는 호출한 쪽이 먼저 검사한다.
+    """
+    uploads = visible_latest_uploads(db, user)
+    if end_upload is not None:
+        until_week = end_upload.week_key
+    if until_week is not None:
+        uploads = [u for u in uploads if u.week_key <= until_week]  # YYYY-Www는 글자 순서가 곧 시간 순서
+    if end_upload is not None:
+        uploads = [u for u in uploads if u.week_key != end_upload.week_key] + [end_upload]
+        uploads.sort(key=lambda u: (u.period_start, u.id))
+    uploads = uploads[-weeks:]
     result = []
     for upload in uploads:  # 오래된 주부터
         result.append(

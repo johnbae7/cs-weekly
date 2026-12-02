@@ -31,9 +31,10 @@ export default function ReportDetail() {
     load();
   }, [load]);
 
+  // 4주 추이: 이 보고서 주까지, 보는 사람이 볼 수 있는 주 가운데 최근 4개(끝 주는 이 보고서가 쓴 업로드)
   useEffect(() => {
-    api("/trends?weeks=4").then((d) => setWeeks(d.weeks)).catch(() => setWeeks(null));
-  }, []);
+    api(`/trends?weeks=4&report_id=${id}`).then((d) => setWeeks(d.weeks)).catch(() => setWeeks(null));
+  }, [id]);
 
   // 수신자가 게시된 보고서를 열면 읽음을 기록한다(API-22). 같은 보고서는 한 번만 호출한다
   const published = Boolean(report?.published_at);
