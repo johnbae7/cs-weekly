@@ -6,6 +6,14 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class IssueHistoryOut(BaseModel):
+    action: str  # START, NOTE_EDIT, REWORK, RESOLVE, RESULT_EDIT, REOPEN, MEMO (app/models/enums.py)
+    note: str | None
+    actor_name: str | None
+    actor_role: str | None  # reviewer면 팀장, recipient면 담당 부서
+    created_at: datetime
+
+
 class IssueOut(BaseModel):
     id: int
     report_id: int
@@ -26,6 +34,7 @@ class IssueOut(BaseModel):
     updated_by_role: str | None = None  # reviewer면 팀장이 담당 부서 대신 입력·변경한 것
     previous_title: str | None = None
     previous_action_result: str | None = None
+    history: list[IssueHistoryOut] = Field(default_factory=list)  # 조치 이력(시간순, 0007 이후 변경만)
 
 
 class IssueList(BaseModel):

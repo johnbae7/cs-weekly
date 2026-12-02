@@ -12,7 +12,7 @@ from sqlalchemy import func, insert, select, update
 from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import AppError
-from app.models import Issue, User
+from app.models import Issue, IssueHistory, User
 from app.services import security_log
 from app.services.review_rules import IssueDraft, department_for
 
@@ -99,6 +99,57 @@ def _serialize(
     }
 
 
+def _history_lines(db: Session, issue: Issue, old: str, new: str, values: dict) -> list[tuple[str, str | None]]:
+    """이번 변경으로 남길 이력. 바뀐 것만, 일어난 순서대로(조치 내용 → 상태·결과 → 메모)."""
+    lines: list[tuple[str, str | None]] = []
+    note_changed = "action_note" in values and values["action_note"] != issue.action_note
+    result_changed = "action_result" in values and values["action_result"] != issue.action_result
+    memo_changed = "note" in values and values["note"] != issue.note
+
+    if old == "OPEN" and new == "IN_PROGRESS":
+        lines.append(("START", values.get("action_note", issue.action_note)))
+    elif note_changed:
+        # 팀장이 되돌린 뒤(마지막 이력이 되돌림 이후) 다시 적은 조치 내용은 재조치로 남긴다
+        last = db.scalar(
+            select(IssueHistory.action)
+            .where(IssueHistory.issue_id == issue.id, IssueHistory.action.in_(("REOPEN", "RESOLVE")))
+            .order_by(IssueHistory.id.desc())
+            .limit(1)
+        )
+        lines.append(("REWORK" if last == "REOPEN" else "NOTE_EDIT", values["action_note"]))
+
+    if (old, new) == ("RESOLVED", "IN_PROGRESS"):
+        lines.append(("REOPEN", values.get("note", issue.note)))
+    elif memo_changed:
+        lines.append(("MEMO", values["note"]))
+
+    if new == "RESOLVED" and old != "RESOLVED":
+        lines.append(("RESOLVE", values.get("action_result", issue.action_result)))
+    elif result_changed:
+        lines.append(("RESULT_EDIT", values["action_result"]))
+    return lines
+
+
+def _histories(db: Session, issue_ids: list[int]) -> dict[int, list[dict]]:
+    """이슈별 이력(시간순). 화면 표시용으로 입력한 사람 이름과 역할을 붙인다."""
+    if not issue_ids:
+        return {}
+    actor = aliased(User)
+    rows = db.execute(
+        select(IssueHistory, actor.name, actor.status, actor.role)
+        .join(actor, actor.id == IssueHistory.actor_id)
+        .where(IssueHistory.issue_id.in_(issue_ids))
+        .order_by(IssueHistory.issue_id, IssueHistory.id)
+    ).all()
+    out: dict[int, list[dict]] = {}
+    for h, name, status, role in rows:
+        out.setdefault(h.issue_id, []).append({
+            "action": h.action, "note": h.note, "created_at": h.created_at,
+            "actor_name": "삭제된 사용자" if status == "DELETED" else name, "actor_role": role,
+        })
+    return out
+
+
 def _query():
     updater, previous = aliased(User), aliased(Issue)
     return (
@@ -121,11 +172,17 @@ def list_issues(
     if recurrence_only:
         query = query.where(Issue.recurrence_of.is_not(None))
     query = query.order_by(Issue.status != "OPEN", Issue.status == "RESOLVED", Issue.updated_at.desc(), Issue.id.desc())
-    return [_serialize(*row) for row in db.execute(query).all()]
+    items = [_serialize(*row) for row in db.execute(query).all()]
+    histories = _histories(db, [i["id"] for i in items])
+    for item in items:
+        item["history"] = histories.get(item["id"], [])
+    return items
 
 
 def get_serialized(db: Session, issue_id: int) -> dict:
-    return _serialize(*db.execute(_query().where(Issue.id == issue_id)).one())
+    item = _serialize(*db.execute(_query().where(Issue.id == issue_id)).one())
+    item["history"] = _histories(db, [issue_id]).get(issue_id, [])
+    return item
 
 
 def update_issue(db: Session, user: User, issue: Issue, changes: dict) -> dict:
@@ -163,10 +220,15 @@ def update_issue(db: Session, user: User, issue: Issue, changes: dict) -> dict:
         values["status"] = new
         values["resolved_at"] = func.now() if new == "RESOLVED" else None
 
+    # 이력은 UPDATE 전에 정한다(UPDATE가 세션 안의 issue 값을 새 값으로 맞춰 바뀐 것을 알 수 없게 되므로)
+    history = _history_lines(db, issue, old, new, values)
     done = db.execute(update(Issue).where(Issue.id == issue.id, Issue.status == old).values(**values))
     if done.rowcount == 0:  # 그 사이 다른 사람이 상태를 바꿨다
         db.rollback()
         raise AppError(409, "STATE_CONFLICT", "다른 사람이 먼저 바꿨습니다. 새로 고친 뒤 다시 시도하십시오.")
+    # 이력: 상태 변경과 같은 트랜잭션에서 한 줄씩 남긴다(아래 commit에서 함께 반영되고, 실패하면 함께 취소된다)
+    for action, text_ in history:
+        db.add(IssueHistory(issue_id=issue.id, action=action, note=text_, actor_id=user.id))
     security_log.record(
         db, "issue_update", security_log.ALLOWED, user_id=user.id, target=target,
         reason=f"{old}->{new}" if new != old else "edit", commit=False,

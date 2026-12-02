@@ -6,6 +6,7 @@ from app.models.base import Base
 from app.models.consult import Consult
 from app.models.delivery import Delivery
 from app.models.issue import Issue
+from app.models.issue_history import IssueHistory
 from app.models.recipient import Recipient
 from app.models.report import Report
 from app.models.report_read import ReportRead
@@ -18,6 +19,7 @@ __all__ = [
     "Consult",
     "Delivery",
     "Issue",
+    "IssueHistory",
     "Recipient",
     "Report",
     "ReportRead",

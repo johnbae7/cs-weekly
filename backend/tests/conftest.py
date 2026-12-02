@@ -21,7 +21,7 @@ from app.core.config import get_settings
 from app.core.database import connect_args_for, get_db, normalize_db_url
 
 ALL_TABLES = (
-    "report_reads, issues, deliveries, reports, consults, uploads, security_events, recipients, users"
+    "issue_history, report_reads, issues, deliveries, reports, consults, uploads, security_events, recipients, users"
 )
 DB_ROLES_SQL = Path(__file__).resolve().parents[1] / "scripts" / "db_roles.sql"
 

@@ -10,7 +10,7 @@ from app.models import Base
 
 TABLES = {
     "users", "uploads", "consults", "reports", "recipients", "deliveries",
-    "security_events", "report_reads", "issues",
+    "security_events", "report_reads", "issues", "issue_history",
 }
 
 

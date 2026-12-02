@@ -260,3 +260,73 @@ def test_reviewer_sees_department_accounts_and_proxy_entry(client, db, world, is
     assert res.json()["updated_by_role"] == "recipient"
     res = client.patch(f"/api/issues/{issue.id}", json={"action_note": "팀장이 대신 보완"}, headers=auth(world["reviewer"]))
     assert res.json()["updated_by_role"] == "reviewer"
+
+
+# ---------------------------------------------------------------- 조치 이력 (issue_history, 0007)
+
+
+def test_history_keeps_resolve_reopen_rework_resolve_in_order(client, db, world, issue):
+    ops, lead = world["ops1"], world["reviewer"]
+    assert _patch(client, ops, issue.id, status="IN_PROGRESS", action_note="입고 검수 강화").status_code == 200
+    assert _patch(client, ops, issue.id, status="RESOLVED", action_result="불량 로트 회수").status_code == 200
+    assert _patch(client, lead, issue.id, status="IN_PROGRESS", note="회수 수량 확인 필요").status_code == 200
+    assert _patch(client, ops, issue.id, action_note="회수 수량 재집계(120개)").status_code == 200
+    res = _patch(client, ops, issue.id, status="RESOLVED", action_result="120개 회수 완료, 판매 재개")
+    history = res.json()["history"]
+    assert [(h["action"], h["note"], h["actor_role"]) for h in history] == [
+        ("START", "입고 검수 강화", "recipient"),
+        ("RESOLVE", "불량 로트 회수", "recipient"),  # 해결
+        ("REOPEN", "회수 수량 확인 필요", "reviewer"),  # 되돌림(팀장 메모)
+        ("REWORK", "회수 수량 재집계(120개)", "recipient"),  # 재조치
+        ("RESOLVE", "120개 회수 완료, 판매 재개", "recipient"),  # 해결
+    ]
+    # 기존 칸은 최신 값 그대로
+    item = res.json()
+    assert (item["action_note"], item["action_result"], item["note"]) == (
+        "회수 수량 재집계(120개)", "120개 회수 완료, 판매 재개", "회수 수량 확인 필요",
+    )
+    # 목록 응답에도 같은 이력이 시간순으로 붙는다
+    listed = client.get("/api/issues", headers=auth(lead)).json()["items"][0]["history"]
+    assert [h["action"] for h in listed] == ["START", "RESOLVE", "REOPEN", "REWORK", "RESOLVE"]
+
+
+def test_rejected_change_leaves_no_history(client, db, world, issue):
+    # 조치 내용 없이 조치 중으로 바꾸면 400: 이력도 남지 않는다(같은 트랜잭션)
+    assert _patch(client, world["ops1"], issue.id, status="IN_PROGRESS").status_code == 400
+    assert db.execute(text("SELECT count(*) FROM issue_history")).scalar_one() == 0
+
+
+def test_history_is_hidden_from_users_who_cannot_see_the_issue(client, db, world, issue):
+    _patch(client, world["ops1"], issue.id, status="IN_PROGRESS", action_note="입고 검수 강화")
+    assert client.get("/api/issues", headers=auth(world["uploader"])).status_code == 403
+    assert client.get("/api/issues", headers=auth(world["cs1"])).json()["items"] == []  # 다른 부서
+    assert _patch(client, world["cs1"], issue.id, note="x").status_code == 403  # 응답으로도 이력을 받지 못한다
+
+
+def test_app_account_cannot_update_or_delete_history(client, db, world, issue, app_engine):
+    import pytest
+    from sqlalchemy.exc import ProgrammingError
+
+    _patch(client, world["ops1"], issue.id, status="IN_PROGRESS", action_note="입고 검수 강화")
+    for sql in ("UPDATE issue_history SET note = 'x'", "DELETE FROM issue_history", "TRUNCATE issue_history"):
+        with app_engine.connect() as conn, pytest.raises(ProgrammingError, match="permission denied"):
+            conn.execute(text(sql))
+    assert db.execute(text("SELECT note FROM issue_history")).scalar_one() == "입고 검수 강화"
+
+
+@pytest.mark.parametrize("how", ["deleted_by_lead", "withdrawn"])
+def test_history_shows_deleted_actor_as_deleted_user(client, db, world, issue, how):
+    """입력자가 삭제(팀장)·탈퇴(본인)되면 이력에는 '삭제된 사용자'로 보이고 역할(담당 부서)은 남는다. 이력 줄은 지우지 않는다."""
+    from tests.conftest import TEST_PASSWORD
+
+    ops = world["ops1"]
+    _patch(client, ops, issue.id, status="IN_PROGRESS", action_note="입고 검수 강화")
+    if how == "deleted_by_lead":
+        res = client.patch(f"/api/admin/users/{ops.id}/status", json={"status": "DELETED"}, headers=auth(world["reviewer"]))
+    else:
+        res = client.request("DELETE", "/api/auth/me", json={"password": TEST_PASSWORD}, headers=auth(ops))
+    assert res.status_code == 200
+    history = client.get("/api/issues", headers=auth(world["reviewer"])).json()["items"][0]["history"]
+    assert [(h["action"], h["note"], h["actor_name"], h["actor_role"]) for h in history] == [
+        ("START", "입고 검수 강화", "삭제된 사용자", "recipient"),
+    ]

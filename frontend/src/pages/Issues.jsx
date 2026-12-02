@@ -9,6 +9,16 @@ import { ISSUE_STATUS, RECIPIENT_GROUPS } from "../constants/status.js";
 import { useAuthStore } from "../store/authStore.js";
 
 const TONE = { OPEN: "bad", IN_PROGRESS: "warn", RESOLVED: "ok" };
+// 조치 이력(issue_history.action) 표시 이름
+const HISTORY_LABEL = {
+  START: "조치 시작",
+  NOTE_EDIT: "조치 내용 수정",
+  REWORK: "재조치",
+  RESOLVE: "해결",
+  RESULT_EDIT: "조치 결과 수정",
+  REOPEN: "팀장 되돌림",
+  MEMO: "팀장 메모",
+};
 const STATUS_FILTERS = [["", "전체"], ["OPEN", "조치 필요"], ["IN_PROGRESS", "조치 중"], ["RESOLVED", "해결"]];
 const time = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -232,6 +242,25 @@ function IssueCard({ issue, role, accounts, onChanged }) {
           <div><dt>조치 결과</dt><dd>{issue.action_result}</dd></div>
           <div><dt>해결 시각</dt><dd>{issue.resolved_at ? time(issue.resolved_at) : "–"}</dd></div>
         </dl>
+      )}
+
+      {issue.history?.length > 0 && (
+        <details className="issue-history" open={issue.history.some((h) => h.action === "REOPEN")}>
+          <summary>조치 이력 {issue.history.length}건</summary>
+          <ol>
+            {issue.history.map((h, index) => (
+              <li key={index} className={`history-${h.action.toLowerCase()}`}>
+                <div className="history-head">
+                  <strong>{HISTORY_LABEL[h.action] ?? h.action}</strong>
+                  <span className="muted small">
+                    {h.actor_name}({h.actor_role === "reviewer" ? "팀장" : `${RECIPIENT_GROUPS[issue.department]} 담당`}) · {time(h.created_at)}
+                  </span>
+                </div>
+                {h.note && <p>{h.note}</p>}
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
 
       {reviewer && (

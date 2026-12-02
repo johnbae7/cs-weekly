@@ -7,7 +7,7 @@ from sqlalchemy.exc import ProgrammingError
 from app.models import Base
 from tests.helpers import make_user
 
-BUSINESS = sorted(set(Base.metadata.tables) - {"security_events"})
+BUSINESS = sorted(set(Base.metadata.tables) - {"security_events", "issue_history"})
 
 
 def _privileges(db, table):
@@ -24,6 +24,10 @@ def _privileges(db, table):
 @pytest.mark.parametrize("table", BUSINESS)
 def test_business_tables_have_select_insert_update_only(db, table):
     assert _privileges(db, table) == ["INSERT", "SELECT", "UPDATE"]
+
+
+def test_issue_history_is_select_insert_only(db):
+    assert _privileges(db, "issue_history") == ["INSERT", "SELECT"]
 
 
 def test_security_events_is_insert_only(db):

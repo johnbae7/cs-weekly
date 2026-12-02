@@ -476,3 +476,14 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .resubmit-reason strong { margin-right: 8px; }
 .tag.resubmit { background: var(--accent-soft); color: var(--accent); margin-right: 4px; }
 .restoring { padding: 64px 16px; }
+/* 이슈 조치 이력 */
+.issue-history { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.issue-history summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--accent); }
+.issue-history ol { list-style: none; margin: 10px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: grid; gap: 10px; }
+.issue-history li { position: relative; }
+.issue-history li::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
+.issue-history li.history-resolve::before { background: var(--ok); }
+.issue-history li.history-reopen::before, .issue-history li.history-memo::before { background: var(--warn); }
+.issue-history li.history-rework::before { background: var(--accent); }
+.history-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.issue-history p { margin: 2px 0 0; color: var(--ink-2); white-space: pre-wrap; }

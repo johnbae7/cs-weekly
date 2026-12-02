@@ -43,5 +43,8 @@ TO cs_app;
 -- 5) 보안 이벤트: INSERT만. 앱은 기록을 읽거나 고치거나 지울 수 없다
 GRANT INSERT ON TABLE security_events TO cs_app;
 
+-- 6) 이슈 이력(0007): SELECT·INSERT만. 추가만 하고 고치거나 지우지 않는다
+GRANT SELECT, INSERT ON TABLE issue_history TO cs_app;
+
 -- alembic_version에는 권한을 주지 않는다(마이그레이션은 소유자 계정으로만 한다).
 -- 기본키는 identity 열이라 시퀀스 권한이 따로 필요 없다.
