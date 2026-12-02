@@ -24,6 +24,7 @@ from app.core.config import get_settings
 from app.core.database import SessionLocal, get_engine
 from app.models import Report, Upload, User
 from app.services import delivery, generation, review
+from scripts._guard import ALLOW_REMOTE_HELP, refuse_remote
 
 KST = ZoneInfo("Asia/Seoul")
 DONE = ("PENDING_APPROVAL", "APPROVED", "AUTO_APPROVED", "DELIVERED", "DELIVERY_FAILED", "GENERATING")
@@ -35,10 +36,13 @@ def main() -> int:
     parser.add_argument("--approve", action="store_true", help="1트랙 보고서를 활성 검토자 이름으로 승인해 게시한다")
     parser.add_argument("--mock-only", action="store_true", help="외부 LLM을 부르지 않고 mock만 쓴다")
     parser.add_argument("--pause", type=float, default=2.0, help="보고서 사이 쉬는 시간(초). 업체 사용량 한도 대비")
+    parser.add_argument("--allow-remote", action="store_true", help=ALLOW_REMOTE_HELP)
     args = parser.parse_args()
 
     if get_engine() is None:
         print("DATABASE_URL 환경 변수가 비어 있습니다.", file=sys.stderr)
+        return 1
+    if refuse_remote([get_settings().database_url, get_settings().migration_database_url], args.allow_remote):
         return 1
     settings = get_settings()
     order = "mock" if args.mock_only else ",".join([p for p in settings.llm_providers if p != "mock"] + ["mock"])

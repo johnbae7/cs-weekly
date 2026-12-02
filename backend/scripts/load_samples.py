@@ -16,10 +16,12 @@ from pathlib import Path
 
 from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.core.database import SessionLocal, get_engine
 from app.models import Upload, User
 from app.services.upload_parser import UploadInvalid, parse_upload
 from app.services.uploads import save_upload
+from scripts._guard import ALLOW_REMOTE_HELP, refuse_remote
 
 
 def main() -> int:
@@ -27,10 +29,13 @@ def main() -> int:
     parser.add_argument("--dir", default=str(Path(__file__).resolve().parents[2] / "data" / "year2026"))
     parser.add_argument("--email", default="uploader1@example.com", help="업로드를 소유할 작성자 계정")
     parser.add_argument("--weeks", nargs="*", help="넣을 주(예: W47 W48). 없으면 폴더의 W*.csv 전체")
+    parser.add_argument("--allow-remote", action="store_true", help=ALLOW_REMOTE_HELP)
     args = parser.parse_args()
 
     if get_engine() is None:
         print("DATABASE_URL 환경 변수가 비어 있습니다.", file=sys.stderr)
+        return 1
+    if refuse_remote([get_settings().database_url, get_settings().migration_database_url], args.allow_remote):
         return 1
     folder = Path(args.dir)
     files = sorted(folder.glob("W??.csv"))

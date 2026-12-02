@@ -11,6 +11,7 @@
 실행: cd backend && .venv/bin/python -m scripts.seed
 """
 
+import argparse
 import sys
 
 from sqlalchemy import create_engine, select
@@ -21,6 +22,7 @@ from app.core.database import connect_args_for, normalize_db_url
 from app.core.password_policy import password_problems
 from app.core.security import hash_password
 from app.models import Recipient, User
+from scripts._guard import ALLOW_REMOTE_HELP, refuse_remote
 
 # (email, name, department, role, recipient_group)
 SEED_USERS = [
@@ -79,6 +81,9 @@ def seed(db: Session, password: str) -> dict[str, int]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="테스트 계정·수신자 시드")
+    parser.add_argument("--allow-remote", action="store_true", help=ALLOW_REMOTE_HELP)
+    args = parser.parse_args()
     settings = get_settings()
     if not settings.seed_password:
         print("SEED_PASSWORD 환경 변수가 비어 있습니다. .env에 값을 넣고 다시 실행하십시오.", file=sys.stderr)
@@ -86,6 +91,8 @@ def main() -> int:
     url = normalize_db_url(settings.owner_database_url)
     if not url:
         print("MIGRATION_DATABASE_URL(또는 DATABASE_URL) 환경 변수가 비어 있습니다.", file=sys.stderr)
+        return 1
+    if refuse_remote([url], args.allow_remote):
         return 1
     engine = create_engine(url, connect_args=connect_args_for(url))
     with Session(engine) as db:

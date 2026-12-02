@@ -18,7 +18,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
-from app.core.database import connect_args_for, get_db, normalize_db_url
+from app.core.database import connect_args_for, get_db, is_local_db_url, normalize_db_url
 
 ALL_TABLES = (
     "issue_history, report_reads, issues, deliveries, reports, consults, uploads, security_events, recipients, users"
@@ -44,6 +44,9 @@ def _urls() -> tuple[str, str]:
     dev = {_db_name(normalize_db_url(u)) for u in (s.database_url, s.migration_database_url) if u}
     if _db_name(owner) in dev or _db_name(app_url) in dev:
         raise RuntimeError("시험 DB가 개발 DB와 같습니다. TEST_DATABASE_URL·TEST_MIGRATION_DATABASE_URL을 확인하십시오.")
+    # 시험은 테이블을 매번 비운다. 로컬이 아닌 DB(RDS 등)에서는 시작하지 않는다(2026-12-03)
+    if not (is_local_db_url(owner) and is_local_db_url(app_url)):
+        raise RuntimeError("시험 DB 주소가 로컬이 아닙니다. pytest는 로컬 PostgreSQL에서만 돌립니다(TEST_DATABASE_URL·TEST_MIGRATION_DATABASE_URL).")
     if _db_name(owner) != _db_name(app_url):
         raise RuntimeError("TEST_DATABASE_URL과 TEST_MIGRATION_DATABASE_URL은 같은 시험 DB를 가리켜야 합니다.")
     return owner, app_url
