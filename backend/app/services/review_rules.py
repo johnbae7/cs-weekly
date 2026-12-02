@@ -113,7 +113,8 @@ def judge(
 
     for product, count in _r2(defects_by_product or {}, settings.r2_min_count):
         title = f"{product} 불량 문의 {count}건"
-        reasons.append({"rule": "R2", "detail": f"{title} (기준 {settings.r2_min_count}건 이상)"})
+        # title·subject: 게시될 때 이 사유로 이슈를 만든다(issues.register_for_report)
+        reasons.append({"rule": "R2", "detail": f"{title} (기준 {settings.r2_min_count}건 이상)", "title": title, "subject": product})
         issues.append(IssueDraft("R2", title, product))
 
     for line in _r3(compare, settings.r3_increase_rate, settings.r3_min_count):
@@ -123,6 +124,8 @@ def judge(
         reasons.append({
             "rule": "R3",
             "detail": f"{title}{basis} (기준 {settings.r3_increase_rate:g}%·{settings.r3_min_count}건 이상)",
+            "title": title,
+            "subject": line["name"],
         })
         issues.append(IssueDraft("R3", title, line["name"]))
 

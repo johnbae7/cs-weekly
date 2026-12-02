@@ -274,14 +274,27 @@ def test_mail_escapes_ai_text(client, db, world, outbox):
 # ---------------------------------------------------------------- 이슈 중복 방지
 
 
-def test_regenerating_does_not_duplicate_open_issues(client, db, world):
+def test_issues_are_made_on_publication_once_per_week(client, db, world):
+    """이슈는 보고서가 게시될 때 생기고(검토 대기·반려에서는 없음), 같은 주는 다시 만들어 게시해도 하나뿐이다.
+
+    같은 주의 이슈가 해결된 뒤 그 주를 다시 생성·게시해도 새 이슈나 '재발'이 생기지 않는다(2026-12-02).
+    """
     rows = [{**ROW, "상담ID": f"D-{i}", "상품명": "T5", "문의유형": "상품 문의", "문의내용": "T5 불량입니다"} for i in range(5)]
     upload_id = upload(client, world["uploader"], "a.csv", csv_bytes(rows)).json()["id"]
-    for _ in range(2):
+    for _ in range(3):
         client.post("/api/reports", json={"upload_id": upload_id}, headers=auth(world["uploader"]))
-    assert db.execute(text("SELECT count(*) FROM reports WHERE status = 'PENDING_APPROVAL'")).scalar_one() == 2
-    assert [tuple(r) for r in db.execute(text("SELECT report_id, rule, product_or_type FROM issues")).all()] == [(1, "R2", "T5")]
+    assert db.execute(text("SELECT count(*) FROM reports WHERE status = 'PENDING_APPROVAL'")).scalar_one() == 3
+    assert db.execute(text("SELECT count(*) FROM issues")).scalar_one() == 0  # 검토 대기 보고서에서는 이슈가 없다
+
+    rejected = client.post("/api/reports/3/reject", json={"reason": "시험 보고서"}, headers=auth(world["reviewer"]))
+    assert rejected.status_code == 200
+    assert db.execute(text("SELECT count(*) FROM issues")).scalar_one() == 0  # 반려해도 생기지 않는다
+
+    assert _approve(client, world["reviewer"], 1).status_code == 200
+    issues = db.execute(text("SELECT report_id, rule, product_or_type, recurrence_of FROM issues")).all()
+    assert [tuple(r) for r in issues] == [(1, "R2", "T5", None)]
+
     db.execute(text("UPDATE issues SET status = 'RESOLVED', action_note = '조치', action_result = '교환', resolved_at = now()"))
     db.commit()
-    client.post("/api/reports", json={"upload_id": upload_id}, headers=auth(world["uploader"]))
-    assert db.execute(text("SELECT count(*) FROM issues")).scalar_one() == 2  # 해결된 뒤 다시 판정되면 새 이슈
+    assert _approve(client, world["reviewer"], 2).status_code == 200  # 같은 주를 다시 만든 보고서를 게시
+    assert db.execute(text("SELECT count(*) FROM issues")).scalar_one() == 1  # 같은 주는 해결 뒤에도 새 이슈·재발이 없다

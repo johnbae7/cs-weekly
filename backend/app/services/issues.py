@@ -12,7 +12,7 @@ from sqlalchemy import func, insert, select, update
 from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import AppError
-from app.models import Issue, IssueHistory, User
+from app.models import Issue, IssueHistory, Report, Upload, User
 from app.services import security_log
 from app.services.review_rules import IssueDraft, department_for
 
@@ -23,18 +23,36 @@ FOLLOWUP_RESOLVED_DAYS = 14  # 8절에 최근 해결된 이슈를 며칠 동안 
 
 
 def register(db: Session, report_id: int, drafts: list[IssueDraft]) -> int:
-    """판정된 이슈를 OPEN으로 넣는다. 커밋은 호출한 쪽이 한다(보고서 완료 기록과 함께).
+    """판정된 이슈를 OPEN으로 넣는다. 보고서가 게시될 때 부른다(register_for_report). 커밋은 호출한 쪽이 한다.
 
     - 같은 규칙·같은 상품(또는 문의 유형)의 이슈가 아직 해결되지 않았으면 새로 만들지 않는다.
-      같은 기간을 다시 생성하거나 문제가 다음 주까지 이어져도 이슈가 겹쳐 쌓이지 않게 하기 위해서다.
-    - 재발(T6-3-1): 같은 상품 또는 같은 문의 유형의 해결된 이슈가 있으면 가장 최근 것을 recurrence_of에 연결한다.
+      문제가 다음 주까지 이어져도 이슈가 겹쳐 쌓이지 않게 하기 위해서다.
+    - 같은 주(week_key)에 같은 규칙·같은 대상의 이슈가 이미 있으면 해결됐더라도 새로 만들지 않는다.
+      같은 주를 다시 생성·다시 작성해 게시해도 이미 조치한 문제가 '재발'로 다시 생기지 않게 한다(2026-12-02).
+    - 재발(T6-3-1): 이 보고서보다 앞 기간에 해결된 같은 상품 또는 같은 문의 유형 이슈가 있으면
+      가장 최근에 해결된 것을 recurrence_of에 연결한다. 같은 주나 뒤 기간의 이슈는 재발로 보지 않는다.
     """
     if not drafts:
         return 0
+    period = db.execute(
+        select(Upload.week_key, Upload.period_start).join(Report, Report.upload_id == Upload.id).where(Report.id == report_id)
+    ).one()
     open_keys = set(db.execute(select(Issue.rule, Issue.product_or_type).where(Issue.status.in_(UNRESOLVED))).all())
+    same_week = set(
+        db.execute(
+            select(Issue.rule, Issue.product_or_type)
+            .join(Report, Report.id == Issue.report_id)
+            .join(Upload, Upload.id == Report.upload_id)
+            .where(Upload.week_key == period.week_key)
+        ).all()
+    )
     resolved: dict[str, int] = {}
     for issue_id, name in db.execute(
-        select(Issue.id, Issue.product_or_type).where(Issue.status == "RESOLVED").order_by(Issue.resolved_at, Issue.id)
+        select(Issue.id, Issue.product_or_type)
+        .join(Report, Report.id == Issue.report_id)
+        .join(Upload, Upload.id == Report.upload_id)
+        .where(Issue.status == "RESOLVED", Upload.period_start < period.period_start)
+        .order_by(Issue.resolved_at, Issue.id)
     ):
         resolved[name] = issue_id  # 뒤에 오는(더 최근에 해결된) 것이 남는다
     rows = [
@@ -48,11 +66,42 @@ def register(db: Session, report_id: int, drafts: list[IssueDraft]) -> int:
             "recurrence_of": resolved.get(draft.product_or_type),
         }
         for draft in drafts
-        if (draft.rule, draft.product_or_type) not in open_keys
+        if (draft.rule, draft.product_or_type) not in open_keys | same_week
     ]
     if rows:
         db.execute(insert(Issue), rows)
     return len(rows)
+
+
+def _title_from_detail(rule: str, detail: str) -> str:
+    # 예전 보고서(제목·대상을 따로 저장하기 전)의 판정 문구에서 이슈 제목을 읽는다. review_rules.judge의 문구와 짝이다
+    title = detail.split(" (기준", 1)[0]
+    return title.split(", 일평균", 1)[0] if rule == "R3" else title
+
+
+def _subject_from_title(rule: str, title: str) -> str:
+    marker = " 불량 문의 " if rule == "R2" else " 문의 급증 ("
+    return title.split(marker, 1)[0] if marker in title else ""
+
+
+def drafts_from_reasons(reasons: list | None) -> list[IssueDraft]:
+    """보고서에 저장된 판정 사유(R2·R3)로 이슈 초안을 만든다."""
+    drafts = []
+    for reason in reasons or []:
+        if not isinstance(reason, dict) or reason.get("rule") not in ("R2", "R3"):
+            continue
+        rule = reason["rule"]
+        title = reason.get("title") or _title_from_detail(rule, reason.get("detail", ""))
+        subject = reason.get("subject") or _subject_from_title(rule, title)
+        if title and subject:
+            drafts.append(IssueDraft(rule, title, subject))
+    return drafts
+
+
+def register_for_report(db: Session, report_id: int) -> int:
+    """게시되는 보고서의 판정 사유로 이슈를 만든다(delivery.publish가 처음 게시할 때 한 번 부른다)."""
+    report = db.get(Report, report_id)
+    return register(db, report_id, drafts_from_reasons(report.review_reasons if report else None))
 
 
 def followups(db: Session) -> list[dict]:

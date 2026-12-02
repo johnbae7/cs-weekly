@@ -198,11 +198,8 @@ def test_w47_goes_auto_and_w48_goes_review_with_two_issues(client, db, mock_llm)
     assert r48["risk_score"] == 100 and r48["risk_reasons"][0]["reason"] == "R2, 무선 이어폰 T5, 12건 / 기준 5건"
     assert r47["risk_score"] < get_settings().risk_score_threshold
 
-    issues = db.execute(text("SELECT report_id, rule, title, product_or_type, department, status FROM issues ORDER BY id")).all()
-    assert [tuple(i) for i in issues] == [
-        (r48["id"], "R2", "무선 이어폰 T5 불량 문의 12건", "무선 이어폰 T5", "ops", "OPEN"),
-        (r48["id"], "R3", "배송 문의 급증 (38→52건, +36.8%)", "배송", "ops", "OPEN"),
-    ]
+    # 이슈는 게시될 때 생긴다(2026-12-02). 검토 대기인 W48에서는 아직 없다
+    assert db.execute(text("SELECT count(*) FROM issues")).scalar_one() == 0
 
     items = client.get("/api/reports?sort=risk_desc", headers=auth(user)).json()["items"]
     assert [(i["id"], i["track"], i["review_required"]) for i in items] == [(r48["id"], "REVIEW", True), (r47["id"], "AUTO", False)]
@@ -211,13 +208,25 @@ def test_w47_goes_auto_and_w48_goes_review_with_two_issues(client, db, mock_llm)
     assert [i["id"] for i in client.get("/api/reports?review_required=true", headers=auth(reviewer)).json()["items"]] == [r48["id"]]
     assert [i["id"] for i in client.get("/api/reports?status=PENDING_APPROVAL", headers=auth(reviewer)).json()["items"]] == [r48["id"]]
 
+    # 팀장이 승인해 게시하면 W48의 이슈 2건이 담당 부서에 생긴다
+    approved = client.post(f"/api/reports/{r48['id']}/approve", json={"reasons_confirmed": True}, headers=auth(reviewer))
+    assert approved.status_code == 200
+    issues = db.execute(text("SELECT report_id, rule, title, product_or_type, department, status FROM issues ORDER BY id")).all()
+    assert [tuple(i) for i in issues] == [
+        (r48["id"], "R2", "무선 이어폰 T5 불량 문의 12건", "무선 이어폰 T5", "ops", "OPEN"),
+        (r48["id"], "R3", "배송 문의 급증 (38→52건, +36.8%)", "배송", "ops", "OPEN"),
+    ]
+
 
 def test_no_baseline_skips_r3_but_keeps_r2(client, db, mock_llm):
     user = make_user(db, "up@example.com", "uploader")
+    reviewer = make_user(db, "r@example.com", "reviewer")
     w48 = _upload_file(client, user, "W48.csv")
     client.post("/api/reports", json={"upload_id": w48}, headers=auth(user))
     report = db.execute(text("SELECT * FROM reports")).mappings().one()
     assert [r["rule"] for r in report["review_reasons"]] == ["R2"]
+    assert db.execute(text("SELECT count(*) FROM issues")).scalar_one() == 0  # 게시 전
+    client.post(f"/api/reports/{report['id']}/approve", json={"reasons_confirmed": True}, headers=auth(reviewer))
     assert db.execute(text("SELECT count(*) FROM issues")).scalar_one() == 1
 
 

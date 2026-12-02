@@ -228,7 +228,8 @@ def _generate(
         compare=judge_compare,
         injection_found=bool(checked.injection_consult_ids or checked.extra_request_blocked),
     )
-    # 보고서 완료 기록과 이슈 등록을 한 트랜잭션으로 한다(완료 기록이 안 되면 이슈도 만들지 않는다)
+    # 이슈는 여기서 만들지 않는다. 보고서가 게시될 때(팀장 승인 또는 자동 게시) delivery.publish가 판정 사유로 만든다
+    # (검토 대기·반려·시험 보고서에서는 부서 이슈가 생기지 않게, 2026-12-02 팀장 결정)
     result = db.execute(
         update(Report)
         .where(Report.id == report_id, Report.status == "GENERATING")
@@ -247,7 +248,6 @@ def _generate(
     if not saved:
         db.rollback()
     else:
-        issue_service.register(db, report_id, decision.issues)
         db.commit()
         # 8) 1트랙은 팀장에게 검토·승인 요청 메일, 2트랙은 승인 없이 게시. 메일 실패는 생성 결과를 되돌리지 않는다
         try:

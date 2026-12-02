@@ -25,10 +25,18 @@ def _generate(client, user, rows, name="a.csv", compare=None):
     return upload_id, report_id
 
 
+def _approve(client, world, report_id):
+    """이슈는 보고서가 게시될 때 생긴다(2026-12-02). 1트랙 보고서를 팀장이 승인해 게시한다."""
+    res = client.post(f"/api/reports/{report_id}/approve", json={"reasons_confirmed": True}, headers=auth(world["reviewer"]))
+    assert res.status_code == 200
+
+
 @pytest.fixture
 def issue(client, db, world):
-    """T5 불량 5건으로 판정된 R2 이슈 1건(담당 ops, OPEN)."""
-    _generate(client, world["uploader"], _defect_rows("T5", 5, "D"))
+    """T5 불량 5건으로 판정된 R2 이슈 1건(담당 ops, OPEN). 승인·게시 뒤에 생긴다."""
+    _, report_id = _generate(client, world["uploader"], _defect_rows("T5", 5, "D"))
+    assert db.execute(text("SELECT count(*) FROM issues")).scalar_one() == 0  # 승인 전에는 이슈가 없다
+    _approve(client, world, report_id)
     return db.execute(text("SELECT id, department, status FROM issues")).one()
 
 
@@ -163,6 +171,7 @@ def test_recurrence_links_to_resolved_issue_and_shows_in_section_8(client, db, w
     # 해결한 뒤 같은 상품이 다시 판정되면 재발로 연결된다
     _patch(client, ops, issue.id, status="RESOLVED", action_result="전량 교환")
     _, third = _generate(client, up, _defect_rows("T5", 6, "R", "2026-12-07 10:00:00"), "c.csv")
+    _approve(client, world, third)
     new = db.execute(text("SELECT id, recurrence_of, status, report_id FROM issues ORDER BY id DESC LIMIT 1")).one()
     assert (new.recurrence_of, new.status, new.report_id) == (issue.id, "OPEN", third)
 
@@ -185,9 +194,39 @@ def test_recurrence_matches_same_type_across_rules(client, db, world):
     db.execute(text("INSERT INTO reports (upload_id, requested_by, status) VALUES (1, :u, 'DELIVERED')"), {"u": world["uploader"].id})
     db.execute(text("INSERT INTO issues (report_id, rule, title, product_or_type, department, status, action_note, action_result, resolved_at) VALUES (1, 'R3', '예전 이슈', 'T5', 'ops', 'RESOLVED', 'n', '예전 결과', now())"))
     db.commit()
-    _generate(client, world["uploader"], _defect_rows("T5", 5, "D"))
+    _, report_id = _generate(client, world["uploader"], _defect_rows("T5", 5, "D"))
+    _approve(client, world, report_id)
     row = db.execute(text("SELECT rule, recurrence_of FROM issues ORDER BY id DESC LIMIT 1")).one()
     assert tuple(row) == ("R2", 1)
+
+
+def test_recurrence_links_only_issues_from_earlier_periods(client, db, world):
+    """뒤 기간(W50)에서 해결된 같은 상품 이슈는 앞 기간(W48) 보고서의 재발로 보지 않는다(2026-12-02)."""
+    db.execute(text("INSERT INTO uploads (uploader_id, period_start, period_end, week_key, file_name, file_type, file_size, row_count) VALUES (:u, '2026-12-07', '2026-12-13', '2026-W50', 'x.csv', 'csv', 1, 1)"), {"u": world["uploader"].id})
+    db.execute(text("INSERT INTO reports (upload_id, requested_by, status) VALUES (1, :u, 'DELIVERED')"), {"u": world["uploader"].id})
+    db.execute(text("INSERT INTO issues (report_id, rule, title, product_or_type, department, status, action_note, action_result, resolved_at) VALUES (1, 'R2', '뒤 기간 이슈', 'T5', 'ops', 'RESOLVED', 'n', '결과', now())"))
+    db.commit()
+    _, report_id = _generate(client, world["uploader"], _defect_rows("T5", 5, "D"))  # 2026-11-23 = W48
+    _approve(client, world, report_id)
+    row = db.execute(text("SELECT report_id, recurrence_of FROM issues ORDER BY id DESC LIMIT 1")).one()
+    assert tuple(row) == (report_id, None)
+
+
+def test_old_reports_without_issue_fields_still_make_issues():
+    """제목·대상을 따로 저장하기 전 보고서는 판정 문구에서 읽는다(review_rules.judge 문구와 짝)."""
+    from app.services import issues as issue_service
+
+    reasons = [
+        {"rule": "R2", "detail": "무선 이어폰 T5 불량 문의 12건 (기준 5건 이상)"},
+        {"rule": "R3", "detail": "배송 문의 급증 (38→52건, +36.8%), 일평균 5.43→7.43건 (기준 30%·10건 이상)"},
+        {"rule": "R4", "detail": "작성자가 팀장 검토를 요청"},
+        "예전 형식",
+    ]
+    drafts = issue_service.drafts_from_reasons(reasons)
+    assert [(d.rule, d.title, d.product_or_type) for d in drafts] == [
+        ("R2", "무선 이어폰 T5 불량 문의 12건", "무선 이어폰 T5"),
+        ("R3", "배송 문의 급증 (38→52건, +36.8%)", "배송"),
+    ]
 
 
 def test_old_resolved_issues_drop_out_of_section_8(client, db, world, issue):

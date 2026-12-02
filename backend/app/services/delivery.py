@@ -20,6 +20,7 @@ from app.core.config import get_settings
 from app.models import Delivery, Issue, Recipient, Report, Upload, User
 from app.models.enums import DELIVERY_ERROR_MAX
 from app.services import guardrails, mailer, report_builder, security_log
+from app.services import issues as issue_service
 from app.services.issues import DEPARTMENT_LABEL
 from app.services.reports import GROUPS_BY_TRACK
 
@@ -186,11 +187,15 @@ def publish(db: Session, report_id: int, *, send_mail: bool = True) -> str | Non
     (수십 통이 한 번에 나가지 않게). 서비스의 요청 경로에서는 쓰지 않는다.
     """
     # 가드레일 ①: 상태가 맞을 때만 게시 시각을 찍는다. 승인 전 보고서는 여기서 걸러진다
-    db.execute(
+    first = db.execute(
         update(Report)
         .where(Report.id == report_id, Report.status.in_(PUBLISHABLE), Report.published_at.is_(None))
         .values(published_at=func.now())
     )
+    if first.rowcount == 1:
+        # 이슈는 처음 게시될 때 판정 사유(R2·R3)로 만든다. 게시 시각과 같은 트랜잭션(2026-12-02 팀장 결정:
+        # 검토 대기·반려·시험 보고서에서는 담당 부서 이슈가 생기지 않게)
+        issue_service.register_for_report(db, report_id)
     db.commit()
     report = db.get(Report, report_id)
     db.refresh(report)

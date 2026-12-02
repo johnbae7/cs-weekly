@@ -58,7 +58,7 @@ def test_full_flow_from_signup_to_withdrawal(client, db, outbox, monkeypatch):
     board = {i["id"]: i for i in client.get("/api/reports", headers=headers["writer"]).json()["items"]}
     assert (board[r47]["status"], board[r47]["track"], board[r47]["review_rules"]) == ("DELIVERED", "AUTO", [])
     assert (board[r48]["status"], board[r48]["track"], board[r48]["review_rules"]) == ("PENDING_APPROVAL", "REVIEW", ["R2", "R3"])
-    assert db.execute(text("SELECT count(*) FROM issues WHERE report_id = :r"), {"r": r48}).scalar_one() == 2
+    assert db.execute(text("SELECT count(*) FROM issues WHERE report_id = :r"), {"r": r48}).scalar_one() == 0  # 이슈는 게시 때 생긴다
     auto_mail = sorted(m["to"] for m in outbox if m["subject"].endswith("· 게시"))
     assert auto_mail == ["cs@example.com", "md@example.com"]  # 일반 주: 경영진 제외
     assert any(m["subject"].endswith("· 검토 요청") and m["to"] == "lead@example.com" for m in outbox)
@@ -69,6 +69,7 @@ def test_full_flow_from_signup_to_withdrawal(client, db, outbox, monkeypatch):
     assert client.post(f"/api/reports/{r48}/approve", json={"reasons_confirmed": True}, headers=lead_h).status_code == 200
     detail = client.get(f"/api/reports/{r48}", headers=lead_h).json()
     assert detail["status"] == "DELIVERED" and "T5 불량 원인을 제조사에 확인합니다." in detail["report_html"]
+    assert db.execute(text("SELECT count(*) FROM issues WHERE report_id = :r"), {"r": r48}).scalar_one() == 2  # 게시되며 R2·R3 이슈
     assert sorted(m["to"] for m in outbox) == ["ceo@example.com", "cs@example.com", "md@example.com"]  # 검토 필요 주: 경영진 포함
     assert "조치 담당 상품·물류" in outbox[0]["html"] and "/issues" in outbox[0]["html"]  # 담당 부서에 조치 입력 안내
     assert len(client.get(f"/api/reports/{r48}/deliveries", headers=lead_h).json()["items"]) == 3
