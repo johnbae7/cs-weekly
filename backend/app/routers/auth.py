@@ -1,7 +1,7 @@
 """인증·본인 계정: API-17 가입, API-01 로그인, API-28 탈퇴, Google 로그인 (S1-1, S1-3, S1-5)."""
 
 import time
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import RedirectResponse
@@ -55,13 +55,23 @@ def _session_cookie_args() -> dict:
     }
 
 
+def _front_origin() -> str:
+    """허용하는 화면 주소의 출처(scheme://host[:port]). APP_BASE_URL에서 만든다."""
+    parts = urlsplit(get_settings().app_base_url)
+    return f"{parts.scheme}://{parts.netloc}"
+
+
 def _login_response(user: User, response: Response | None = None, expires_at: int | None = None) -> LoginResponse:
-    """로그인 응답. response를 주면 새로고침용 세션 쿠키도 같은 만료로 심는다."""
+    """로그인 응답. response를 주면 새로고침용 세션 쿠키도 심는다.
+
+    쿠키에는 만료일(Max-Age·Expires)을 넣지 않는다: 브라우저를 닫으면 사라진다. 8시간 제한은 쿠키 안의
+    서명된 만료 시각(exp)으로 서버가 판정한다(접근 토큰과 같은 값).
+    """
     token = create_access_token(user.id, version=user.token_version, expires_at=expires_at)
     if response is not None:
         exp = expires_at or int(time.time()) + get_settings().jwt_expire_minutes * 60
         session = create_access_token(user.id, version=user.token_version, expires_at=exp, typ=SESSION)
-        response.set_cookie(SESSION_COOKIE, session, max_age=max(1, exp - int(time.time())), **_session_cookie_args())
+        response.set_cookie(SESSION_COOKIE, session, **_session_cookie_args())
     return LoginResponse(access_token=token, user=UserBrief.model_validate(user), has_password=bool(user.password_hash))
 
 
@@ -125,6 +135,11 @@ def restore_session(request: Request, response: Response, db: DbDep):
     처음 로그인의 만료 시각을 넘기지 않는다(쿠키를 새로 심지 않음). 로그아웃·비밀번호 변경·중지·삭제로
     토큰 버전이 오르면 쿠키도 더는 쓸 수 없다. 쿠키가 없거나 맞지 않으면 401(화면은 로그인 화면으로).
     """
+    # 다른 사이트에서 보낸 요청은 거부한다. 브라우저는 POST에 Origin을 붙인다(없거나 다르면 403)
+    origin = request.headers.get("origin")
+    if origin != _front_origin():
+        security_log.record(db, "session_restore", security_log.BLOCKED, reason="bad_origin")
+        raise AppError(403, "FORBIDDEN", "허용되지 않은 요청입니다.")
     cookie = request.cookies.get(SESSION_COOKIE)
     claims = read_session_token(cookie)
     user = db.get(User, claims[0]) if claims else None
