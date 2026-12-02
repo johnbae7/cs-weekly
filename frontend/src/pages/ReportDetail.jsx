@@ -9,7 +9,7 @@ import ReportView from "../components/ReportView.jsx";
 import ReviewPanel from "../components/ReviewPanel.jsx";
 import DeliveryTable from "../components/DeliveryTable.jsx";
 import ReadStatus from "../components/ReadStatus.jsx";
-import StatusBadge, { PublishConditions, RiskBadge, RULE_LABEL, TrackTag } from "../components/StatusBadge.jsx";
+import StatusBadge, { PublishConditions, RiskBadge, RULE_LABEL, RuleChips } from "../components/StatusBadge.jsx";
 import { POLL_INTERVAL_MS } from "../constants/status.js";
 
 const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : "");
@@ -81,6 +81,20 @@ export default function ReportDetail() {
   if (!report) return <p className="muted">불러오는 중…</p>;
 
   const compare = report.metrics_json?.compare;
+  const rules = [...new Set(report.review_reasons.map((r) => r.rule))];
+  const reviewing = role === "reviewer" && report.status === "PENDING_APPROVAL" && report.track === "REVIEW";
+  const reasonList = report.review_reasons.length > 0 && (
+    <div className={reviewing ? "card card-pad reasons" : "reasons fold-body"}>
+      <h2>검토가 필요한 이유</h2>
+      <ul>
+        {report.review_reasons.map((r, i) => (
+          <li key={i}>
+            <span className="badge plain warn">{RULE_LABEL[r.rule] ?? r.rule}</span> {r.detail}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
   return (
     <section>
       <div className="page-head">
@@ -98,12 +112,17 @@ export default function ReportDetail() {
               </span>
             )}
           </h1>
+          {/* 판정 한 줄 요약: 게시 방식·상태, 판정 사유 칩, 위험도. 자세한 조건은 아래 '게시 조건과 판정 사유'(접힘) */}
           <p className="meta">
             <StatusBadge status={report.status} track={report.track} />
-            <TrackTag track={report.track} />
+            {rules.length > 0 && (
+              <>
+                <span className="muted small">판정 사유</span>
+                <RuleChips rules={rules} />
+              </>
+            )}
             <span className="muted small">위험도</span>
             <RiskBadge score={report.risk_score} max={report.risk_max} threshold={report.risk_threshold} />
-
           </p>
         </div>
       </div>
@@ -127,34 +146,10 @@ export default function ReportDetail() {
         </div>
       )}
 
-      {report.track && (
-        <div className="card card-pad">
-          <PublishConditions
-            rules={[...new Set(report.review_reasons.map((r) => r.rule))]}
-            score={report.risk_score}
-            reason={(report.risk_reasons ?? []).find((r) => r && "s_r2" in r)?.reason}
-            max={report.risk_max}
-            threshold={report.risk_threshold}
-            track={report.track}
-            status={report.status}
-          />
-        </div>
-      )}
+      {/* 팀장이 검토할 차례이면 사유를 본문 위에 그대로 보여 준다(사유 확인 → 승인) */}
+      {reviewing && reasonList}
 
-      {report.review_reasons.length > 0 && (
-        <div className="card card-pad reasons">
-          <h2>검토가 필요한 이유</h2>
-          <ul>
-            {report.review_reasons.map((r, i) => (
-              <li key={i}>
-                <span className="badge plain warn">{RULE_LABEL[r.rule] ?? r.rule}</span> {r.detail}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {role === "reviewer" && report.status === "PENDING_APPROVAL" && report.track === "REVIEW" && (
+      {reviewing && (
         <ReviewPanel key={report.id} report={report} onChanged={load} />
       )}
       {report.status === "REJECTED" && (
@@ -174,15 +169,15 @@ export default function ReportDetail() {
         <p className="alert alert-warn">게시되었지만 일부 수신자에게 메일을 보내지 못했습니다.</p>
       )}
 
-      {compare && (
-        <div className="card card-pad section">
-          <CompareChart compare={compare} surge={report.r3_types} />
-        </div>
-      )}
-
       {report.report_html && (
         <div className="card section report-card">
           <ReportView html={report.report_html} />
+        </div>
+      )}
+
+      {compare && (
+        <div className="card card-pad section">
+          <CompareChart compare={compare} surge={report.r3_types} />
         </div>
       )}
 
@@ -190,6 +185,22 @@ export default function ReportDetail() {
         <div className="card card-pad section">
           <ReportTrend weeks={weeks} />
         </div>
+      )}
+
+      {report.track && (
+        <details className="card card-pad section fold">
+          <summary>게시 조건과 판정 사유</summary>
+          <PublishConditions
+            rules={rules}
+            score={report.risk_score}
+            reason={(report.risk_reasons ?? []).find((r) => r && "s_r2" in r)?.reason}
+            max={report.risk_max}
+            threshold={report.risk_threshold}
+            track={report.track}
+            status={report.status}
+          />
+          {!reviewing && reasonList}
+        </details>
       )}
 
       {role === "reviewer" && published && (

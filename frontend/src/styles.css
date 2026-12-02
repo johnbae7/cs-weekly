@@ -558,3 +558,11 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .view-main .card-pad { padding: 16px 14px; } /* 그래프 카드도 보고서 글과 같은 14px 안쪽 여백으로 맞춘다 */
 .view-main .section { margin-top: 16px; }
 .detail-links { display: inline-flex; gap: 14px; align-items: center; }
+
+/* 접어 두는 구역(상세의 게시 조건, 게시판 안내 등, 2026-12-03) */
+details.fold > summary { cursor: pointer; font-weight: 700; list-style: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: "▸"; display: inline-block; width: 1.1em; color: var(--muted); }
+details.fold[open] > summary::before { content: "▾"; }
+details.fold[open] > summary { margin-bottom: 14px; }
+.fold-body { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line); }
