@@ -588,3 +588,19 @@ details.fold.guide[open] > summary { margin-bottom: 10px; }
 .report-full { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--surface); padding-top: 10px; }
 .report-full .report-tools { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .report-full .report-frame { flex: 1; height: auto; width: 100%; max-width: 1100px; margin: 0 auto; }
+
+/* 휴대폰 폭 게시판: 보고서 하나를 2줄 카드로(2026-12-03). 1줄 기간·상태, 2줄 판정 사유·위험도 */
+@media (max-width: 760px) {
+  .table.board tr.clickable, .table.board tr.sub-row, .table.board tbody tr:not(.month-row):not(.week-toggle) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 12px 16px;
+  }
+  .table.board tbody td { width: auto; padding: 0; border: 0; }
+  .table.board td[data-label]::before { display: none; }
+  .table.board tbody td:first-child { grid-column: 1; grid-row: 1; }
+  .table.board td[data-label="상태"] { grid-column: 2; grid-row: 1; justify-self: end; }
+  .table.board td[data-label="판정 사유"] { grid-column: 1; grid-row: 2; }
+  .table.board td[data-label="위험도"] { grid-column: 2; grid-row: 2; justify-self: end; }
+  .table.board td.actions-cell { grid-column: 1 / -1; margin-top: 2px; }
+  .table.board td.actions-cell:empty { display: none; }
+  .table.board tr.sub-row { padding-left: 28px; }
+}

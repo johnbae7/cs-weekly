@@ -194,7 +194,7 @@ export default function Board() {
         </Empty>
       ) : (
         <div className="card table-wrap">
-          <table className="table">
+          <table className="table board">
             <thead>
               <tr><th>기간</th><th>상태</th><th>판정 사유</th><th>위험도</th><th className="actions-cell" /></tr>
             </thead>
