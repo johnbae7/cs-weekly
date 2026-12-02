@@ -336,7 +336,8 @@ def test_list_and_detail_are_scoped(client, db, uploader, llm):
     assert (listing["risk_max"], listing["risk_threshold"]) == (100, 80)
     items = listing["items"]
     assert items == [{
-        "id": 1, "period_start": "2026-11-23", "period_end": "2026-11-23", "status": "PENDING_APPROVAL",
+        "id": 1, "week_key": "2026-W48", "upload_id": 1, "period_start": "2026-11-23", "period_end": "2026-11-23",
+        "status": "PENDING_APPROVAL",
         "track": "REVIEW", "review_required": True, "risk_score": 0.0, "published_at": None, "is_read": False,
         "rejected_reason": None, "review_rules": ["R4"], "resubmit_of": None, "resubmitted_as": None,
     }]

@@ -34,6 +34,8 @@ class ReportAccepted(BaseModel):
 
 class ReportListItem(BaseModel):
     id: int
+    week_key: str  # 보고서 주(YYYY-Www)
+    upload_id: int | None = None  # 대상 업로드. 작성자 본인·검토자에게만(새 보고서 화면의 '보고서가 있는 주' 표시)
     period_start: date
     period_end: date
     status: str

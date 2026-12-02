@@ -5,6 +5,19 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict
 
 
+class CountItem(BaseModel):
+    name: str
+    count: int
+
+
+class UploadSummary(BaseModel):
+    """업로드 직후 확인용 요약. 개인정보와 문의 원문은 넣지 않는다(건수만)."""
+
+    error_rows: int = 0  # 오류가 한 행이라도 있으면 저장하지 않으므로 저장된 파일은 늘 0
+    by_type: list[CountItem]
+    by_channel: list[CountItem]
+
+
 class UploadCreated(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -17,6 +30,7 @@ class UploadCreated(BaseModel):
     period_end: date
     week_key: str
     overlap_warning: bool
+    summary: UploadSummary | None = None
 
 
 class UploadItem(BaseModel):

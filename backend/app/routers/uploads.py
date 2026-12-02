@@ -8,7 +8,8 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.permissions import DbDep, UserDep, check_access
 from app.models import Upload
-from app.schemas.uploads import ConsultPage, UploadCreated, UploadList
+from app.schemas.uploads import ConsultPage, UploadCreated, UploadList, UploadSummary
+from app.services import aggregator
 from app.services import uploads as upload_service
 from app.services.upload_parser import FileTooLarge, UploadInvalid, parse_upload
 
@@ -32,7 +33,10 @@ async def create_upload(user: UserDep, db: DbDep, file: Annotated[UploadFile, Fi
             400, "UPLOAD_INVALID", "파일에 오류가 있어 저장하지 않았습니다.",
             extra={"errors": exc.errors, "truncated": exc.truncated},
         ) from None
-    return upload_service.save_upload(db, user, parsed)
+    upload = upload_service.save_upload(db, user, parsed)
+    # 확인 요약: 유형·채널별 건수만(개인정보·문의 원문 없음). 원본 행 화면은 두지 않는다(2026-12-02 결정)
+    summary = UploadSummary(by_type=aggregator.by_type(db, upload.id), by_channel=aggregator.by_channel(db, upload.id))
+    return UploadCreated.model_validate(upload).model_copy(update={"summary": summary})
 
 
 @router.get("", response_model=UploadList, summary="API-14 업로드 목록")

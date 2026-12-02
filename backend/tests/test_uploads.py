@@ -70,6 +70,9 @@ def test_sample_files_are_saved(client, db, uploader, name, file_type, encoding)
     week = "2026-W47" if "W47" in name else "2026-W48"
     rows = 778 if "W47" in name else 806  # 주마다 건수가 다르다
     start, end = ("2026-11-16", "2026-11-22") if "W47" in name else ("2026-11-23", "2026-11-29")
+    summary = body.pop("summary")
+    assert set(summary) == {"error_rows", "by_type", "by_channel"} and summary["error_rows"] == 0
+    assert sum(i["count"] for i in summary["by_type"]) == rows == sum(i["count"] for i in summary["by_channel"])
     assert body == {
         "id": 1, "file_name": name, "file_type": file_type, "encoding": encoding, "row_count": rows,
         "period_start": start, "period_end": end, "week_key": week, "overlap_warning": False,
@@ -308,3 +311,21 @@ def test_future_dates_are_rejected(client, db, uploader, monkeypatch):
         (4, "접수일시: 아직 오지 않은 날짜입니다"), (5, "접수일시: 아직 오지 않은 날짜입니다"),
     ]
     assert upload(client, uploader, "ok.csv", csv_bytes(rows[:2])).status_code == 201
+
+
+def test_upload_summary_has_no_personal_data_or_consult_text(client, db, uploader):
+    """업로드 확인 요약(API-02 summary)은 건수만 준다. 고객명·연락처·주소·주문번호·문의 원문이 응답에 없다."""
+    row = {
+        **ROW, "고객명": "홍비밀", "전화번호": "010-7777-6666", "이메일": "secret@example.com", "주소": "서울시 비밀구",
+        "주문번호": "ORD-998877", "문의내용": "원문에만 있는 문장입니다", "처리내용": "처리 원문 문장",
+    }
+    res = upload(client, uploader, "pii.csv", csv_bytes([row, {**row, "상담ID": "C-2", "채널": "전화", "문의유형": "환불"}]))
+    assert res.status_code == 201
+    text_body = res.text
+    for secret in ("홍비밀", "010-7777-6666", "secret@example.com", "비밀구", "ORD-998877", "원문에만", "처리 원문", "상담원01"):
+        assert secret not in text_body
+    summary = res.json()["summary"]
+    assert {i["name"]: i["count"] for i in summary["by_type"]}["환불"] == 1
+    assert {i["name"]: i["count"] for i in summary["by_channel"]}["전화"] == 1
+    # 목록(API-14)에는 요약을 싣지 않는다(목록마다 다시 세지 않게)
+    assert "summary" not in client.get("/api/uploads", headers=auth(uploader)).json()["items"][0]

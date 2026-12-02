@@ -49,7 +49,7 @@ def list_reports(
 ) -> list[dict]:
     read = aliased(ReportRead)
     query = (
-        select(Report, Upload.period_start, Upload.period_end, read.id.is_not(None).label("is_read"))
+        select(Report, Upload.period_start, Upload.period_end, Upload.week_key, read.id.is_not(None).label("is_read"))
         .join(Upload, Upload.id == Report.upload_id)
         .outerjoin(read, and_(read.report_id == Report.id, read.user_id == user.id))
         .where(_visible(user))
@@ -76,14 +76,16 @@ def list_reports(
             resubmitted_as[old_id] = new_id
     return [
         {
-            "id": r.id, "period_start": start, "period_end": end, "status": r.status, "track": r.track,
+            "id": r.id, "week_key": week_key, "period_start": start, "period_end": end,
+            "upload_id": r.upload_id if user.role == "reviewer" or r.requested_by == user.id else None,
+            "status": r.status, "track": r.track,
             "review_required": r.track == "REVIEW", "risk_score": r.risk_score, "published_at": r.published_at,
             "is_read": bool(is_read), "rejected_reason": r.rejected_reason,
             "review_rules": list(dict.fromkeys(x["rule"] for x in (r.review_reasons or []) if isinstance(x, dict))),
             "resubmit_of": origin[r.id],
             "resubmitted_as": resubmitted_as.get(r.id),
         }
-        for r, start, end, is_read in rows
+        for r, start, end, week_key, is_read in rows
     ]
 
 

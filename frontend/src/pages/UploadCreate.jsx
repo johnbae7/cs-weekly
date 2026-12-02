@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client.js";
 import Empty from "../components/Empty.jsx";
+import { reportStatusLabel } from "../constants/status.js";
 
 const EXTRA_MAX = 200; // 추가 요청 글자 수(서버도 검사한다)
 const MAX_BYTES = 5 * 1024 * 1024; // 안내용. 최종 판정은 서버가 한다
@@ -140,10 +141,16 @@ export default function UploadCreate() {
               <div><dt>기간</dt><dd>{result.period_start} ~ {result.period_end}</dd></div>
               <div><dt>주차</dt><dd>{result.week_key}</dd></div>
               <div><dt>형식</dt><dd>{result.file_type.toUpperCase()}{result.encoding ? ` · ${result.encoding}` : ""}</dd></div>
+              <div><dt>오류</dt><dd>{(result.summary?.error_rows ?? 0).toLocaleString()}행</dd></div>
+              <div>
+                <dt>기간 겹침</dt>
+                <dd>{result.overlap_warning ? <span className="badge warn">겹침 있음</span> : <span className="badge ok">겹침 없음</span>}</dd>
+              </div>
             </dl>
             {result.overlap_warning && (
               <p className="alert alert-warn">이 기간과 겹치는 업로드가 이미 있습니다. 같은 파일을 두 번 올린 것은 아닌지 확인하십시오.</p>
             )}
+            {result.summary && <UploadSummary summary={result.summary} />}
           </div>
         )}
 
@@ -205,6 +212,44 @@ export default function UploadCreate() {
   );
 }
 
+// 업로드 확인 요약: 유형·채널별 건수만 보여 준다(개인정보·문의 원문은 서버가 보내지 않는다)
+function UploadSummary({ summary }) {
+  const block = (title, items) => (
+    <div>
+      <strong className="small">{title}</strong>
+      <ul className="count-list">
+        {items.map((i) => (
+          <li key={i.name} className={i.count ? "" : "muted"}>
+            <span>{i.name}</span>
+            <span className="num">{i.count.toLocaleString()}건</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  return (
+    <div className="upload-summary">
+      {block("문의 유형별", summary.by_type)}
+      {block("채널별", summary.by_channel)}
+    </div>
+  );
+}
+
+const monthLabel = (iso) => `${iso.slice(0, 4)}년 ${Number(iso.slice(5, 7))}월`;
+
+// 업로드를 기간이 시작하는 달로 묶는다. 최근 달·최근 주부터(게시판의 달별 묶음과 같은 모양)
+function byMonth(uploads) {
+  const groups = new Map();
+  [...uploads]
+    .sort((a, b) => (a.period_start < b.period_start ? 1 : a.period_start > b.period_start ? -1 : b.id - a.id))
+    .forEach((u) => {
+      const key = u.period_start.slice(0, 7);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(u);
+    });
+  return [...groups.entries()].map(([key, items]) => ({ label: monthLabel(key), items }));
+}
+
 // 직전 기간: 대상보다 먼저 끝난 업로드 중 가장 최근 것
 function previousOf(target, uploads) {
   return uploads
@@ -220,12 +265,27 @@ function GenerateForm({ uploads, preferredId, resubmit }) {
   const [requestReview, setRequestReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [reportOf, setReportOf] = useState({}); // 업로드 번호 → 그 업로드로 만든 가장 최근 보고서
 
-  // 방금 올린 파일이 있으면 그것을, 다시 작성이면 원래 대상을, 없으면 가장 최근 기간을 대상으로 잡는다
+  // 이미 보고서가 있는 주를 목록에 표시한다("W21 · #51 반려"). 작성자는 본인 보고서만 받는다
+  useEffect(() => {
+    api("/reports?sort=created_desc")
+      .then((data) => {
+        const map = {};
+        data.items.forEach((r) => {
+          if (r.upload_id && !(map[r.upload_id]?.id > r.id)) map[r.upload_id] = r;
+        });
+        setReportOf(map);
+      })
+      .catch(() => setReportOf({}));
+  }, [uploads.length]);
+
+  // 대상 기간은 비워 두고 직접 고르게 한다(엉뚱한 주로 만드는 실수 방지).
+  // 방금 올린 파일이 있으면 그것을, 다시 작성이면 원래 주를 미리 고른다
   useEffect(() => {
     if (uploads.length === 0) return;
     const original = resubmit && uploads.some((u) => u.id === resubmit.upload_id) ? resubmit.upload_id : null;
-    setTargetId((current) => String(preferredId ?? (current || original || uploads[0].id)));
+    setTargetId((current) => String(preferredId ?? (current || original || "")));
   }, [uploads, preferredId, resubmit]);
 
   // 다시 작성: 원래 대상 기간과 이전 추가 요청을 한 번 채우고 팀장 검토를 켠다
@@ -242,7 +302,7 @@ function GenerateForm({ uploads, preferredId, resubmit }) {
   const target = uploads.find((u) => String(u.id) === targetId);
   // 대상이 바뀌면 비교 기준 기본값을 직전 기간으로. 다시 작성의 원래 대상이면 이전 비교 기준을 쓴다
   useEffect(() => {
-    if (!target) return;
+    if (!target) return setCompareId("");
     if (resubmit && target.id === resubmit.upload_id) {
       setCompareId(resubmit.compare_upload_id ? String(resubmit.compare_upload_id) : "");
       return;
@@ -275,22 +335,34 @@ function GenerateForm({ uploads, preferredId, resubmit }) {
     }
   };
 
-  const label = (u) => `${u.week_key} (${period(u)}) · ${u.row_count.toLocaleString()}건 · ${u.file_name}`;
+  const label = (u) => {
+    const report = reportOf[u.id];
+    const mark = report ? ` · #${report.id} ${reportStatusLabel(report.status, report.track)}` : "";
+    return `${u.week_key.slice(5)} (${period(u)}) · ${u.row_count.toLocaleString()}건 · ${u.file_name}${mark}`;
+  };
+  const options = (list) =>
+    byMonth(list).map((g) => (
+      <optgroup key={g.label} label={g.label}>
+        {g.items.map((u) => <option key={u.id} value={u.id}>{label(u)}</option>)}
+      </optgroup>
+    ));
   return (
     <form className="card card-pad section" onSubmit={submit}>
       <h2>2. 보고서 만들기</h2>
       <div className="form-grid">
         <label className="field">
           <span>대상 기간</span>
-          <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
-            {uploads.map((u) => <option key={u.id} value={u.id}>{label(u)}</option>)}
+          <select value={targetId} onChange={(e) => setTargetId(e.target.value)} required>
+            <option value="">대상 기간을 고르십시오</option>
+            {options(uploads)}
           </select>
+          <small className="muted">이미 보고서가 있는 주에는 보고서 번호와 상태가 붙습니다.</small>
         </label>
         <label className="field">
           <span>비교 기준 <em>(기본: 직전 기간)</em></span>
-          <select value={compareId} onChange={(e) => setCompareId(e.target.value)}>
-            <option value="">비교하지 않음</option>
-            {uploads.filter((u) => String(u.id) !== targetId).map((u) => <option key={u.id} value={u.id}>{label(u)}</option>)}
+          <select value={compareId} onChange={(e) => setCompareId(e.target.value)} disabled={!target}>
+            <option value="">{target ? "비교하지 않음" : "대상 기간을 먼저 고르십시오"}</option>
+            {options(uploads.filter((u) => String(u.id) !== targetId))}
           </select>
           <small className="muted">직전 기간이 아닌 주를 고르면 숫자와 그래프만 비교하고(참고용), 문의 급증 판정은 하지 않습니다.</small>
         </label>

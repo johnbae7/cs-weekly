@@ -291,6 +291,11 @@ table.table { width: 100%; border-collapse: collapse; }
 .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 24px; margin: 0 0 16px; }
 .kv dt { font-size: 0.8rem; color: var(--muted); }
 .kv dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+/* 업로드 확인 요약: 유형·채널별 건수 두 칸 */
+.upload-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 24px; }
+.count-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.count-list li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid var(--line); font-size: 0.9rem; }
+.count-list li:first-child { border-top: 0; }
 @media (max-width: 760px) { .table .num { text-align: left; } }
 
 /* ── 그래프 ─────────────────────────────── */
