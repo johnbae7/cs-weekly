@@ -31,6 +31,8 @@ from app.routers import (
 )
 from app.services import generation, security_log
 
+# 앱의 INFO 로그(게시 결과, LLM 사용량 등)를 표준 출력으로 내보낸다(docs/contract.md: 로그는 표준 출력). 내용·개인정보는 남기지 않는다
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger(__name__)
 
 
