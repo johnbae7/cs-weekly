@@ -178,7 +178,7 @@ export default function ReportDetail() {
 
       {report.report_html && (
         <div className="card section report-card">
-          <ReportView html={report.report_html} />
+          <ReportView html={report.report_html} expandable />
         </div>
       )}
 
