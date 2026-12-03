@@ -104,6 +104,42 @@ def register_for_report(db: Session, report_id: int) -> int:
     return register(db, report_id, drafts_from_reasons(report.review_reasons if report else None))
 
 
+def result_reverted(status: str, action_result: str | None, history_actions: list[str]) -> bool:
+    """팀장이 해결을 되돌려 '조치 중'이 되었는데, 결과 칸에 되돌리기 전의 결과가 그대로 남아 있는가(표시용).
+
+    되돌린 뒤 담당 부서가 결과를 고쳤거나(RESULT_EDIT) 다시 해결했으면(RESOLVE) 새 결과로 본다.
+    """
+    if status != "IN_PROGRESS" or not action_result:
+        return False
+    last = next((a for a in reversed(history_actions) if a in ("REOPEN", "RESOLVE", "RESULT_EDIT")), None)
+    return last == "REOPEN"
+
+
+def _history_actions(db: Session, issue_ids: list[int]) -> dict[int, list[str]]:
+    out: dict[int, list[str]] = {}
+    if issue_ids:
+        rows = db.execute(
+            select(IssueHistory.issue_id, IssueHistory.action)
+            .where(IssueHistory.issue_id.in_(issue_ids))
+            .order_by(IssueHistory.issue_id, IssueHistory.id)
+        ).all()
+        for issue_id, action in rows:
+            out.setdefault(issue_id, []).append(action)
+    return out
+
+
+def mark_this_period(followup_rows: list[dict], drafts) -> None:
+    """이미 열린 이슈가 이번 보고서에서 다시 판정되면(같은 규칙·대상) 8절에 이번 기간의 숫자를 함께 적는다.
+
+    이슈는 새로 만들지 않으므로(register: 열린 이슈와 같은 대상은 건너뜀) 이 표시가 없으면 이번 숫자가 8절에 보이지 않는다.
+    """
+    current = {(d.rule, d.product_or_type): d.title for d in drafts or []}
+    for row in followup_rows:
+        title = current.get((row.get("rule"), row.get("product_or_type")))
+        if title and row.get("open"):
+            row["this_period"] = title
+
+
 def followups(db: Session) -> list[dict]:
     """다음 보고서 8절: 미해결 이슈와 최근 해결된 이슈의 상태·조치 결과·재발 여부 (T6-3-2).
 
@@ -116,15 +152,20 @@ def followups(db: Session) -> list[dict]:
         .where(Issue.status.in_(UNRESOLVED) | ((Issue.status == "RESOLVED") & (Issue.resolved_at >= recent)))
         .order_by(Issue.id)
     ).all()
+    actions = _history_actions(db, [i.id for i in rows])
     return [
         {
             "issue_id": i.id,
+            "rule": i.rule,
+            "product_or_type": i.product_or_type,
+            "open": i.status in UNRESOLVED,
             "title": i.title,
             "department": DEPARTMENT_LABEL.get(i.department, i.department),
             "status": STATUS_LABEL[i.status],
             "action_note": i.action_note,
             "action_result": i.action_result,
             "recurrence": i.recurrence_of is not None,
+            "result_reverted": result_reverted(i.status, i.action_result, actions.get(i.id, [])),
         }
         for i in rows
     ]
@@ -225,12 +266,14 @@ def list_issues(
     histories = _histories(db, [i["id"] for i in items])
     for item in items:
         item["history"] = histories.get(item["id"], [])
+        item["result_reverted"] = result_reverted(item["status"], item["action_result"], [h["action"] for h in item["history"]])
     return items
 
 
 def get_serialized(db: Session, issue_id: int) -> dict:
     item = _serialize(*db.execute(_query().where(Issue.id == issue_id)).one())
     item["history"] = _histories(db, [issue_id]).get(issue_id, [])
+    item["result_reverted"] = result_reverted(item["status"], item["action_result"], [h["action"] for h in item["history"]])
     return item
 
 

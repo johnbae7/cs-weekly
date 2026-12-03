@@ -162,8 +162,9 @@ def test_recurrence_links_to_resolved_issue_and_shows_in_section_8(client, db, w
     _, second = _generate(client, up, [{**ROW, "상담ID": "N-1", "접수일시": "2026-11-30 10:00:00"}], "b.csv")
     detail = client.get(f"/api/reports/{second}", headers=auth(up)).json()
     assert detail["metrics_json"]["followups"] == [{
-        "issue_id": issue.id, "title": "T5 불량 문의 5건", "department": "상품·물류", "status": "조치 중",
-        "action_note": "원인 확인", "action_result": None, "recurrence": False,
+        "issue_id": issue.id, "rule": "R2", "product_or_type": "T5", "open": True,
+        "title": "T5 불량 문의 5건", "department": "상품·물류", "status": "조치 중",
+        "action_note": "원인 확인", "action_result": None, "recurrence": False, "result_reverted": False,
     }]
     assert "T5 불량 문의 5건" in detail["report_html"] and "조치 중" in detail["report_html"]
     assert db.execute(text("SELECT count(*) FROM issues")).scalar_one() == 1
@@ -299,6 +300,42 @@ def test_reviewer_sees_department_accounts_and_proxy_entry(client, db, world, is
     assert res.json()["updated_by_role"] == "recipient"
     res = client.patch(f"/api/issues/{issue.id}", json={"action_note": "팀장이 대신 보완"}, headers=auth(world["reviewer"]))
     assert res.json()["updated_by_role"] == "reviewer"
+
+
+def test_reverted_result_and_this_period_are_marked(client, db, world, issue):
+    """팀장이 되돌린 이슈의 결과 칸은 '이전 결과(팀장이 되돌림)'로, 열린 이슈가 이번에도 판정되면 이번 숫자를 8절에 함께 보인다."""
+    ops, lead, up = world["ops1"], world["reviewer"], world["uploader"]
+    _patch(client, ops, issue.id, status="IN_PROGRESS", action_note="원인 확인")
+    _patch(client, ops, issue.id, status="RESOLVED", action_result="교환 5건 완료")
+    item = _patch(client, lead, issue.id, status="IN_PROGRESS", note="2건 남음").json()
+    assert item["result_reverted"] is True
+    assert client.get("/api/issues", headers=auth(ops)).json()["items"][0]["result_reverted"] is True
+
+    # 같은 상품이 다음 기간에도 판정된다: 열린 이슈가 있어 새 이슈는 생기지 않고 8절에 이번 숫자가 붙는다
+    _, second = _generate(client, up, _defect_rows("T5", 6, "R", "2026-11-30 10:00:00"), "b.csv")
+    detail = client.get(f"/api/reports/{second}", headers=auth(up)).json()
+    row = detail["metrics_json"]["followups"][0]
+    assert (row["result_reverted"], row["this_period"]) == (True, "T5 불량 문의 6건")
+    html = detail["report_html"]
+    assert "이번 기간에도 해당: T5 불량 문의 6건" in html and "이전 결과(팀장이 되돌림):</span> 교환 5건 완료" in html
+    _approve(client, world, second)
+    assert db.execute(text("SELECT count(*) FROM issues")).scalar_one() == 1
+
+    # 되돌린 뒤 담당 부서가 결과를 고치면 새 결과로 본다(표시 없음)
+    assert _patch(client, ops, issue.id, action_result="남은 2건 교환 중").json()["result_reverted"] is False
+
+
+def test_this_period_is_not_marked_for_resolved_or_other_subjects():
+    from app.services.issues import mark_this_period
+    from app.services.review_rules import IssueDraft
+
+    rows = [
+        {"rule": "R2", "product_or_type": "T5", "open": False},  # 해결된 이슈: 재발로 새 이슈가 생기므로 표시하지 않는다
+        {"rule": "R2", "product_or_type": "S2", "open": True},
+        {"rule": "R3", "product_or_type": "T5", "open": True},  # 규칙이 다르면 다른 이슈
+    ]
+    mark_this_period(rows, [IssueDraft("R2", "T5 불량 문의 6건", "T5")])
+    assert all("this_period" not in r for r in rows)
 
 
 # ---------------------------------------------------------------- 조치 이력 (issue_history, 0007)

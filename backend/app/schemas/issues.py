@@ -34,6 +34,7 @@ class IssueOut(BaseModel):
     updated_by_role: str | None = None  # reviewer면 팀장이 담당 부서 대신 입력·변경한 것
     previous_title: str | None = None
     previous_action_result: str | None = None
+    result_reverted: bool = False  # 팀장이 되돌려 '조치 중'인데 결과 칸이 되돌리기 전 결과 그대로(표시용)
     history: list[IssueHistoryOut] = Field(default_factory=list)  # 조치 이력(시간순, 0007 이후 변경만)
 
 

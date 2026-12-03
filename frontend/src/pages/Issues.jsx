@@ -209,6 +209,9 @@ function IssueCard({ issue, role, accounts, onChanged }) {
         </p>
       )}
       {issue.note && !reviewer && <p className="alert alert-warn">팀장 메모: {issue.note}</p>}
+      {issue.result_reverted && (
+        <p className="muted small">이전 결과(팀장이 되돌림): {issue.action_result}</p>
+      )}
 
       {reviewer && issue.status !== "RESOLVED" && !proxy && (
         <div className="waiting">

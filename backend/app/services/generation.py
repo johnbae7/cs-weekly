@@ -239,6 +239,7 @@ def _generate(
         compare=judge_compare,
         injection_found=bool(checked.injection_consult_ids or checked.extra_request_blocked),
     )
+    issue_service.mark_this_period(metrics["followups"], decision.issues)  # 8절: 열린 이슈가 이번에도 판정되면 이번 숫자 표시
     # 이슈는 여기서 만들지 않는다. 보고서가 게시될 때(팀장 승인 또는 자동 게시) delivery.publish가 판정 사유로 만든다
     # (검토 대기·반려·시험 보고서에서는 부서 이슈가 생기지 않게, 2026-12-02 팀장 결정)
     result = db.execute(

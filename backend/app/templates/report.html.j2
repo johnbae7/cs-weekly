@@ -110,7 +110,7 @@
 <h2><span>8</span>지난 이슈 후속 상태</h2>
 {% if m.followups %}
 <table><thead><tr><th>이슈</th><th>담당</th><th>상태</th><th>조치 결과</th></tr></thead><tbody>
-{% for f in m.followups %}<tr><td>{{ f.title }}{% if f.recurrence %} <strong>(재발)</strong>{% endif %}</td><td>{{ f.department }}</td><td>{{ f.status }}</td><td>{{ f.action_result or f.action_note or '–' }}</td></tr>{% endfor %}
+{% for f in m.followups %}<tr><td>{{ f.title }}{% if f.recurrence %} <strong>(재발)</strong>{% endif %}{% if f.get('this_period') %}<br><span class="muted">이번 기간에도 해당: {{ f.get('this_period') }}</span>{% endif %}</td><td>{{ f.department }}</td><td>{{ f.status }}</td><td>{% if f.get('result_reverted') %}<span class="muted">이전 결과(팀장이 되돌림):</span> {% endif %}{{ f.action_result or f.action_note or '–' }}</td></tr>{% endfor %}
 </tbody></table>
 {% else %}<p class="muted">이어지는 이슈가 없습니다.</p>{% endif %}
 {% if publish_note %}<p class="publish-note">{{ publish_note }}</p>{% endif %}
