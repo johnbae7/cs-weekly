@@ -111,6 +111,7 @@ npm run build               # 배포용 빌드 확인
 
 시드 계정은 모두 `SEED_PASSWORD`를 씁니다. 처음 쓰는 방법은 로그인 뒤 왼쪽 사이드바(휴대폰은 [메뉴])의 "사용 방법"에 있습니다.
 휴대폰에서 수신자가 로그인하면 열람 화면(`/view`)이 먼저 열립니다. PC는 CS보고게시판입니다.
+게시판은 기본으로 최근 3개월만 보이고 '이전 달 더 보기'로 더 엽니다. `LLM_PROVIDER_ORDER=mock`으로 만든 보고서에는 '시험용 문장' 표시가 붙습니다.
 
 | 이메일 | 역할 |
 |---|---|
@@ -141,6 +142,8 @@ npm run build
 - 판정 기대값(R2·R3·트랙): `tests/test_review_rules.py`
 - `docs/prd.md` 12.2 수동 확인 10개 가운데 7개를 API로 따라가는 시험: `tests/test_scenarios.py`
 - 시험 기록(날짜·커밋별 결과, 아직 확인하지 않은 것): `docs/prd.md` 12.4
+- 12.2 수동 확인 10개는 2026-12-03에 시연용 DB(`cs_weekly_demo`)에서 1280px·375px로 모두 확인했습니다. 시연용 DB 만드는 순서는 `docs/prd.md` 11장
+- 인프라·보안 담당에게 전하는 메모: `docs/memo-infra.md`, `docs/memo-security.md`
 
 ## 가상 데이터
 
