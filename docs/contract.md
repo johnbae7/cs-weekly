@@ -45,7 +45,7 @@
 - **화면과 API는 같은 도메인(같은 출처)이어야 합니다.** `/`와 `/api`를 한 호스트에서 경로로 나눕니다. 이유: ① 새로고침용 세션 쿠키(`cs_session`)가 `SameSite=Strict`, 경로 `/api/auth/session`이고 ② 세션 되살리기 요청의 `Origin`을 `APP_BASE_URL`의 출처와 비교하며 ③ 앱에 CORS 설정이 없습니다. `APP_BASE_URL`은 그 공개 주소(`https://…`)로 둡니다. `https`이면 쿠키에 `Secure`가 붙습니다.
 - 접속 IP는 `X-Forwarded-For`의 **마지막 값**을 씁니다(로그인·가입 횟수 제한, 보안 기록의 접속 IP). Ingress Controller가 이 헤더 끝에 실제 접속 주소를 붙여야 합니다.
   - 인프라 담당 동의(2026-12-03): Ingress Controller는 **SNAT 없이** 구성해 실제 접속 주소가 남게 합니다. 배포 뒤 `security_events.ip`에 실제 접속 주소가 찍히는지 확인합니다(노드·Pod 주소만 찍히면 구성을 다시 봄).
-  - Traefik 앞(LoadBalancer·Service)에서 SNAT가 일어나면 모든 요청이 같은 주소(노드 주소)로 보여 **모든 사용자가 로그인·가입 횟수 제한을 함께 씁니다**(한 사람이 틀리면 다른 사람도 막힘). **1차 배포 점검 항목: `security_events.ip`에 실제 사용자 IP가 찍히는지.** 해결 방식(예: Traefik Service의 `externalTrafficPolicy: Local`)은 인프라 담당 결정 사항입니다(질문: `docs/memo-infra.md` 11번).
+  - **인프라 담당 확인 완료(2026-12-03):** Traefik에서 실제 접속 IP가 앱까지 전달되고, 가짜 `X-Forwarded-For` 헤더는 Traefik이 버립니다. SNAT가 일어나면 모든 사용자가 로그인·가입 횟수 제한을 함께 쓰게 되므로, **1차 배포 점검 항목 '`security_events.ip`에 실제 사용자 IP가 찍히는지'는 앱 쪽 확인으로 유지**합니다.
 - **요청 횟수 제한은 이중으로** 겁니다: 앱(Pod 메모리, 4절 요청 제한)과 Ingress Controller(Traefik `RateLimit` 미들웨어, IP별)를 `/api/auth/login`, `/api/auth/signup`, `/api/auth/password/forgot`에 함께 적용합니다. Traefik 쪽 값은 Ingress 설치 때 정합니다(인프라 담당).
 - **업로드 최대 크기** (업로드 API 구현 때 다시 확인)
 
@@ -233,3 +233,4 @@ replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 �
 | 2026-12-03 | 4절에 `MAIL_AUTH_PROVIDER` 추가(인증 메일만 따로 보내는 방식, 비면 `MAIL_PROVIDER`. 배포는 비워 둠). 인프라 담당 리뷰 전 | 팀장 |
 | 2026-12-03 | 인프라 담당 검토 의견 반영: B-11 A안 확정(이미지에 `scripts/`, Dockerfile은 인프라 담당 PR), 8절 순서에 `python -m scripts.apply_roles`(psql 없이), Ingress Controller(Traefik 예정), `X-Forwarded-For` 마지막 값 동의(SNAT 없이, 배포 뒤 `security_events`로 확인), Traefik RateLimit 이중 적용(값은 Ingress 설치 때), 1차 배포 `APP_BASE_URL=http://<고정 IP>`·`GOOGLE_*` 비움, Secret 서버용·마이그레이션 Job용 분리, ConfigMap 필수값 | 팀장 |
 | 2026-12-03 | PR #4 보완(인프라 담당 검토 대상): 8절 `apply_roles` 실행 계정 조건(CREATEROLE·ADMIN), 비밀번호 SCRAM 값으로 전송, PostgreSQL 15 미만 `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, Dockerfile PR 뒤에만 동작, 3절 SNAT 시 횟수 제한 공유와 1차 배포 점검 항목 | 팀장 |
+| 2026-12-03 | 인프라 담당 공유 반영: X-Forwarded-For 확인 완료(3절), 클러스터 구성·4주차 포트 점검 목록·배포 방식 질문(memo-infra 11·12번) | 팀장 |

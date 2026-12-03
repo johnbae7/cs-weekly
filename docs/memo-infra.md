@@ -106,7 +106,43 @@ backend 이미지에는 `app/`·`alembic.ini`·`migrations/`만 들어갑니다.
 |---|---|---|
 | 11-1 | `apply_roles` Job을 **어느 DB 계정**으로 돌릴까요? (RDS 마스터 계정 / 별도 소유자 계정) | 실행 계정은 테이블 소유자이면서 `cs_app`을 만들고 비밀번호를 바꿀 수 있어야 합니다(`CREATEROLE`, PostgreSQL 16 이상은 `cs_app`에 대한 `ADMIN` → `cs_app`을 만든 계정 또는 마스터 계정). 권한이 없으면 오류(42501)와 안내만 출력하고 아무것도 바꾸지 않습니다. contract.md 8절 |
 | 11-2 | RDS PostgreSQL **버전**은 몇인가요? | 15 미만이면 `public` 스키마 CREATE 권한이 PUBLIC에 남아 `REVOKE CREATE ON SCHEMA public FROM PUBLIC;`을 한 번 실행해야 합니다. 16 이상이면 11-1의 ADMIN 조건이 적용됩니다 |
-| 11-3 | Traefik 앞 SNAT를 **어떻게 막을까요?** (예: Traefik Service `externalTrafficPolicy: Local`) | SNAT가 일어나면 모든 요청이 같은 IP로 보여 로그인·가입 횟수 제한을 모든 사용자가 함께 씁니다. **1차 배포 점검 항목: `security_events.ip`에 실제 사용자 IP가 찍히는지.** contract.md 3절 |
+| 11-3 | ~~Traefik 앞 SNAT를 어떻게 막을까요?~~ → **해결됨(2026-12-03 인프라 담당 확인)**: Traefik에서 실제 접속 IP가 앱까지 전달되고, 가짜 `X-Forwarded-For` 헤더는 Traefik이 버림 | **요청:** 확인 방법(보낸 요청·명령)과 결과(`security_events.ip` 값 예시, 가짜 헤더를 넣은 요청의 기록 값)를 문서로 남겨 주십시오(4주차 보안 검증 증거용). 1차 배포 점검 항목 '`security_events.ip`에 실제 사용자 IP가 찍히는지'는 앱 쪽 확인으로 유지합니다. contract.md 3절 |
 | 11-4 | (확인) Dockerfile PR(B-11, 이미지에 `scripts/`)을 언제 올리나요? | `apply_roles` Job은 그 PR이 반영된 이미지에서만 동작합니다. 그 전에는 빈 DB 순서 2번을 실행할 수 없습니다 |
+| 11-5 | 이미지 빌드 뒤 **클러스터에 반영하는 방식**을 정해 주십시오. (예: 사람이 SSM으로 실행 / Actions에서 AWS 권한으로 SSM 실행 / 클러스터가 이미지를 가져오는 방식) | 6443(API 서버)이 외부에 닫혀 있어 GitHub Actions에서 직접 `kubectl`로 배포할 수 없습니다. **12/16 통합 일정에 영향**이 있습니다 |
+| 11-6 | 노드 간 보안 그룹 '전체 허용'이 **보안 그룹 자기 참조(노드끼리만)** 방식인지, **외부(0.0.0.0/0)에 열린 포트가 80뿐인지** 확인해 주십시오 | 4주차에 kubeadm·Calico 필요 포트 기준으로 좁힐 예정(12번). 그 전까지 외부 노출 범위를 확인해 둡니다 |
+| 11-7 | kubelet-serving CSR **승인 기준**을 인계 문서에 기록해 주십시오: 요청자가 `system:node:<노드명>`이고 인증서 안 노드명(CN·SAN)과 같은지, 서명자(`signerName`)가 `kubernetes.io/kubelet-serving`인지 | metrics-server가 kubelet 인증서를 검증하므로(`--kubelet-insecure-tls` 미사용) CSR을 수동 승인합니다. 기준 없이 승인하면 다른 노드 이름의 인증서가 발급될 수 있습니다 |
 
 - 참고: `apply_roles --password-env`는 비밀번호를 평문으로 보내지 않고 SCRAM-SHA-256 값을 만들어 보냅니다(DB 서버 문장 로그에 평문이 남지 않음). 비밀번호는 ASCII로 정합니다.
+
+## 12. 클러스터 구성 (2026-12-03 인프라 담당 공유)
+
+| 항목 | 내용 |
+|---|---|
+| 클러스터 | kubeadm, 노드 3대, CNI는 Calico |
+| 노드 접속 | SSM Session Manager. 22(SSH)·6443(API 서버)은 외부에 열지 않음. `kubectl`은 SSM 포트 포워딩으로 사용 |
+| metrics-server | `serverTLSBootstrap`으로 kubelet 인증서 검증 유지(`--kubelet-insecure-tls` 미사용). kubelet-serving CSR은 내용 확인 뒤 수동 승인(기준은 11-7) |
+| Traefik | 실제 접속 IP가 앱까지 전달되는 것과, 가짜 `X-Forwarded-For` 헤더를 Traefik이 버리는 것을 확인함(11-3) |
+| 노드 간 보안 그룹 | 현재 전체 허용. 4주차 보안 점검 때 kubeadm·Calico 필요 포트 기준으로 좁힐 예정(11-6) |
+
+**4주차 보안 그룹 축소 때 확인할 포트**
+
+| 포트·프로토콜 | 용도 | 허용 범위 |
+|---|---|---|
+| 6443/TCP | Kubernetes API 서버 | 노드 간(외부는 닫음, `kubectl`은 SSM 포트 포워딩) |
+| 10250/TCP | kubelet(metrics-server 포함) | 노드 간 |
+| 2379–2380/TCP | etcd | 컨트롤 플레인만 |
+| 10257/TCP, 10259/TCP | controller-manager, scheduler | 컨트롤 플레인(노드 간) |
+| 179/TCP | Calico BGP | 노드 간 |
+| IP-in-IP(프로토콜 4) **또는** 4789/UDP(VXLAN) | Calico 캡슐화 — 실제로 쓰는 것 하나만 | 노드 간 |
+| 5473/TCP | Calico Typha(쓰는 경우만) | 노드 간 |
+| 30000–32767/TCP | NodePort(쓰는 경우만) | 필요한 범위만 |
+| 80/TCP | 앱 공개(https 전환 뒤 443/TCP) | 외부(0.0.0.0/0)는 이것만 |
+
+**포트를 좁힌 직후 시험 순서**
+
+1. 노드 상태: `kubectl get nodes`가 모두 `Ready`, `kubectl get pods -A`에 `calico-node`·`coredns`가 `Running`이고 재시작 수가 늘지 않는지
+2. 파드 간 통신: 서로 다른 노드에 뜬 파드끼리 통신되는지(예: 임시 파드에서 다른 노드의 백엔드 Service로 `/health` 요청), DNS 이름 조회가 되는지
+3. 지표: `kubectl top nodes`, `kubectl top pods -A`가 값을 내는지(metrics-server → kubelet 10250)
+4. 앱 접속: 외부에서 `http://<고정 IP>/`(화면)와 `/health/ready`가 200인지, 로그인 뒤 `security_events.ip`에 실제 접속 IP가 찍히는지
+5. 외부 차단: 외부에서 22·6443·10250 등 80 외 포트가 닫혀 있는지
+6. 문제가 생기면 바로 되돌릴 수 있게, 좁히기 전 보안 그룹 규칙을 기록해 둡니다
