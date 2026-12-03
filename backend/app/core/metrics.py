@@ -1,4 +1,4 @@
-"""Prometheus 지표 정의. 이름·라벨은 docs/contract.md 5절과 같아야 합니다 (바꾸면 박준우 리뷰).
+"""Prometheus 지표 정의. 이름·라벨은 docs/contract.md 5절과 같아야 합니다 (바꾸면 인프라 담당 리뷰).
 
 route 라벨에는 실제 주소가 아니라 경로 틀(/api/reports/{report_id})을 넣습니다.
 """

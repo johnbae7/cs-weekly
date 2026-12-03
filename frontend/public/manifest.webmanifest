@@ -1,0 +1,16 @@
+{
+  "name": "CS처리 위클리",
+  "short_name": "CS처리 위클리",
+  "description": "쇼핑몰 CS 주간 보고서: 업로드, 검토·승인, 열람, 이슈 조치",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#0f6e66",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

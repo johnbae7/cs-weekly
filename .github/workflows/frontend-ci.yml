@@ -1,7 +1,8 @@
-# 프론트엔드 PR 검사: frontend/ 를 바꾼 PR에서만 실행
+# 프론트엔드 검사: frontend/ 를 바꾼 PR과 main push에서 실행 (화면 시험 npm test는 2026-12-03 추가)
 name: frontend-ci
 
 on:
+  workflow_dispatch: # Actions 탭이나 gh workflow run으로 직접 실행(2026-12-03)
   pull_request:
     paths:
       - "frontend/**"
@@ -10,6 +11,7 @@ on:
     branches: [main]
     paths:
       - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
 
 jobs:
   build:
@@ -25,4 +27,5 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm test
       - run: npm run build

@@ -4,7 +4,7 @@
 
 ---
 
-## 0. 저장소 관리자가 처음 한 번 할 일 (김선)
+## 0. 저장소 관리자가 처음 한 번 할 일 (팀장)
 
 1. GitHub 조직 `johnbae7`에 저장소 `cs-weekly` 생성 (빈 저장소, README 없이)
 2. 이 폴더를 올리기
@@ -116,10 +116,10 @@ PR 설명의 「다른 분야에 알릴 것」에 적고, 해당 담당자를 �
 
 | 바꾸는 것 | 알릴 사람 |
 |---|---|
-| API 경로·응답 필드 | 김선(프론트), 김찬규(공격 시나리오 상태코드) |
-| 메일 템플릿 변수 이름 | 김선 ↔ 유시웅 |
-| 환경 변수 추가·이름 변경 | 박준우 (인프라 저장소의 ConfigMap·Secret) |
-| `docs/contract.md`, `/health`·`/health/ready`·`/metrics`, 포트, Dockerfile, 마이그레이션 | 박준우 (리뷰어 필수 지정) |
-| 가드레일 패턴 (`guardrails.py`) | 김찬규 ↔ 유시웅 |
-| security_events 필드, 지표 이름 | 박준우 (Grafana 패널) |
+| API 경로·응답 필드 | 팀장(프론트), 보안 담당(공격 시나리오 상태코드) |
+| 메일 템플릿 변수 이름 | 팀장 ↔ 백엔드 담당 |
+| 환경 변수 추가·이름 변경 | 인프라 담당 (인프라 저장소의 ConfigMap·Secret) |
+| `docs/contract.md`, `/health`·`/health/ready`·`/metrics`, 포트, Dockerfile, 마이그레이션 | 인프라 담당 (리뷰어 필수 지정) |
+| 가드레일 패턴 (`guardrails.py`) | 보안 담당 ↔ 백엔드 담당 |
+| security_events 필드, 지표 이름 | 인프라 담당 (Grafana 패널) |
 | 상태 이름·역할 키 | 전원 |

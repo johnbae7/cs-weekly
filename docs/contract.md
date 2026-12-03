@@ -1,15 +1,17 @@
 # 앱 ↔ 인프라 약속값
 
 인프라 배포가 이 문서의 값에 맞춰 설정됩니다.
-**이 문서를 바꾸는 PR은 박준우 님을 리뷰어로 지정**합니다 (`.github/CODEOWNERS`).
+**이 문서를 바꾸는 PR은 인프라 담당을 리뷰어로 지정**합니다 (`.github/CODEOWNERS`).
 바꾸는 순서: 이 문서 → 앱 코드 → 인프라 저장소 설정.
+
+> 2026-12-03 개정본은 로컬에서 코드에 맞춰 고친 것입니다. **팀 저장소에 반영할 때는 인프라 담당 리뷰를 받아야 합니다**(아직 받지 않음). 변경 기록의 작성 칸은 팀 저장소 원래 표기대로 역할 이름으로 씁니다.
 
 ## 1. 저장소 역할
 
 | 저장소 | 담는 것 | 담당 |
 |---|---|---|
-| 앱 저장소 (이 저장소) | 백엔드·프론트 코드, Dockerfile, 이미지 빌드·레지스트리 업로드 워크플로(`.github/workflows/`) | 김선·유시웅 (빌드 워크플로는 박준우) |
-| 인프라 저장소 (별도) | Kubernetes 배포 설정, 모니터링·알림 설정, 운영 문서 | 박준우 |
+| 앱 저장소 (이 저장소) | 백엔드·프론트 코드, Dockerfile, 이미지 빌드·레지스트리 업로드 워크플로(`.github/workflows/`) | 팀장·백엔드 담당 (빌드 워크플로는 인프라 담당) |
+| 인프라 저장소 (별도) | Kubernetes 배포 설정, 모니터링·알림 설정, 운영 문서 | 인프라 담당 |
 
 흐름: 앱 저장소에 push → 앱 저장소 워크플로가 이미지 빌드 → 레지스트리 업로드 → 인프라 저장소 설정으로 배포
 
@@ -23,6 +25,8 @@
 - 두 포트 모두 1024 이상입니다.
 - 실행 사용자를 숫자 UID로 지정해, Kubernetes `runAsNonRoot: true` 검사를 통과할 수 있게 했습니다.
 - 이미지는 `linux/arm64`로 빌드합니다(노드가 ARM, AWS Graviton). 새 라이브러리를 추가할 때 ARM(aarch64) 지원 여부를 확인해 주세요.
+  - 2026-12-03 점검(빌드는 하지 않음): `backend/requirements.txt`의 라이브러리는 모두 aarch64 휠이 있습니다(psycopg[binary], pandas, bcrypt, cryptography, uvicorn[standard], anthropic 포함). 프론트 `package-lock.json`에 esbuild·rollup의 linux-arm64-musl 패키지가 들어 있어 `node:24-alpine`(arm64)에서 `npm ci`가 됩니다. GitHub의 기본 실행기는 x86이므로 arm64 이미지는 buildx(QEMU) 또는 ARM 실행기로 빌드해야 합니다.
+- backend 이미지에는 `app/`, `alembic.ini`, `migrations/`만 들어갑니다. `scripts/`(db_roles.sql, seed, purge_pii, admin_sql_log 등)와 `tests/`는 들어가지 않습니다. 배포 환경에서 스크립트를 어떻게 돌릴지는 정하지 않았습니다(B-11, 8절).
 
 ## 3. 경로
 
@@ -37,6 +41,8 @@
 
 - 프론트는 백엔드를 **상대 경로 `/api`**로만 호출합니다. 도메인이나 포트를 코드에 쓰지 않습니다.
 - 개발 중에는 Vite 프록시가, 배포 후에는 Ingress가 `/api`를 백엔드로 보냅니다.
+- **화면과 API는 같은 도메인(같은 출처)이어야 합니다.** `/`와 `/api`를 한 호스트에서 경로로 나눕니다. 이유: ① 새로고침용 세션 쿠키(`cs_session`)가 `SameSite=Strict`, 경로 `/api/auth/session`이고 ② 세션 되살리기 요청의 `Origin`을 `APP_BASE_URL`의 출처와 비교하며 ③ 앱에 CORS 설정이 없습니다. `APP_BASE_URL`은 그 공개 주소(`https://…`)로 둡니다. `https`이면 쿠키에 `Secure`가 붙습니다.
+- 접속 IP는 `X-Forwarded-For`의 **마지막 값**을 씁니다(로그인·가입 횟수 제한, 보안 기록의 접속 IP). Ingress가 이 헤더 끝에 실제 접속 주소를 붙여야 합니다.
 - **업로드 최대 크기** (업로드 API 구현 때 다시 확인)
 
   | 항목 | 값 |
@@ -50,25 +56,77 @@
 ## 4. 환경 변수 (backend)
 
 🔒 = 비밀값 → Kubernetes Secret·GitHub Secrets에만 둡니다. 저장소·로그·이미지에 넣지 않습니다.
-나머지는 ConfigMap에 둡니다.
+나머지는 ConfigMap에 둡니다. 키 전체 목록은 저장소 루트 `.env.example`, 기본값은 `backend/app/core/config.py`가 기준입니다(시험 `test_env_example_lists_every_setting`이 둘이 같은지 확인).
 
-| 변수 | 비밀값 | 예시·기본값 | 설명 |
+**DB·인증**
+
+| 변수 | 비밀값 | 기본값 | 설명 |
 |---|---|---|---|
-| `DATABASE_URL` | 🔒 | `postgresql+psycopg://<user>:<pw>@<host>:5432/<db>` | DB 연결 문자열 (비밀번호 포함). 개발 Supabase, 배포 RDS 앱 전용 계정. 연결 시간 제한 3초 |
-| `JWT_SECRET` | 🔒 | (임의의 긴 문자열) | 로그인 토큰 서명 키. 비어 있거나 `changeme`이면 앱이 시작되지 않음 |
-| `ANTHROPIC_API_KEY` | 🔒 | | Claude API 키 |
-| `GEMINI_API_KEY` | 🔒 | | Gemini API 키 |
-| `GROQ_API_KEY` | 🔒 | | Groq API 키 |
-| `SMTP_USER`, `SMTP_PASSWORD` | 🔒 | | Gmail 계정과 앱 비밀번호 (Gmail SMTP) |
-| `LLM_PROVIDER_ORDER` | | `claude,gemini,groq` | LLM 실패 전환 순서 |
-| `CLAUDE_MODEL`, `GEMINI_MODEL`, `GROQ_MODEL` | | (Q-5 결정) | 업체별 모델 이름 |
-| `LLM_TIMEOUT` | | `60` | LLM 호출 시간 제한(초) |
-| `MAIL_PROVIDER` | | `smtp` | `smtp`(Gmail SMTP, 11/26 결정) 또는 `ses` |
-| `MAIL_FROM` | | | 발신 주소. Gmail SMTP는 `SMTP_USER`와 같은 Gmail 주소 |
-| `AWS_REGION` | | `ap-northeast-2` | SES·RDS 리전 |
-| `APP_BASE_URL` | | (Ingress 주소) | 메일 맨 아래 서비스 링크 |
+| `DATABASE_URL` | 🔒 | | 앱 계정 `cs_app`(SELECT·INSERT·UPDATE만) 연결 문자열. 서버 실행에 사용. 연결 시간 제한 3초. RDS는 끝에 `?sslmode=require` |
+| `MIGRATION_DATABASE_URL` | 🔒 | (비면 `DATABASE_URL`) | 소유자 계정 연결 문자열. 마이그레이션·`db_roles.sql`·스크립트에만 사용. 서버 Pod에는 넣지 않고 마이그레이션 Job에만 넣는 것을 권함 |
+| `JWT_SECRET` | 🔒 | | 로그인 토큰 서명 키. 비어 있거나 `changeme`이면 앱이 시작되지 않음 |
+| `SESSION_SECRET` | 🔒 | (비면 `JWT_SECRET`) | 새로고침용 세션 쿠키 서명 키. 따로 두면 쿠키만 한꺼번에 무효로 할 수 있음. 배포에서는 따로 넣기를 권함 |
+| `JWT_EXPIRE_MINUTES` | | `480` | 로그인 유지 시간(분) |
+| `PASSWORD_MIN_LENGTH` | | `10` | 비밀번호 최소 길이 |
+| `LOGIN_MAX_FAILURES`, `LOGIN_LOCK_MINUTES` | | `5`, `15` | 연속 실패 시 계정 잠금(0이면 잠그지 않음) |
+| `MFA_REVIEWER_ENABLED`, `MFA_CODE_MINUTES`, `MFA_MAX_ATTEMPTS` | | `true`, `5`, `5` | 팀장 2단계 인증(메일 6자리 코드) |
+| `PASSWORD_RESET_MINUTES` | | `30` | 비밀번호 재설정 링크 유효 시간(분) |
+| `GOOGLE_CLIENT_ID` | | | Google 로그인. ID·비밀값이 비면 기능 꺼짐. 리디렉션 URI `{APP_BASE_URL}/api/auth/google/callback` |
+| `GOOGLE_CLIENT_SECRET` | 🔒 | | Google 로그인 클라이언트 비밀값 |
+| `GOOGLE_ALLOWED_DOMAINS` | | | 허용 이메일 도메인(쉼표). 비면 모든 Google 계정 |
+| `API_DOCS_ENABLED` | | `true` | **운영은 `false`**(Swagger `/docs`·`/redoc`·`/openapi.json` 닫기) |
+| `API_PREFIX` | | `/api` | 업무 API 접두사. 바꾸지 않음 |
 
-- 메일은 Gmail SMTP로 보냅니다. 인프라는 `SMTP_USER`·`SMTP_PASSWORD`를 Secret으로 넣고, SES용 IAM 권한은 만들지 않습니다.
+**요청 제한** (Pod 메모리에서 셈. Pod가 2개면 Pod마다 따로 셈)
+
+| 변수 | 기본값 | 설명 |
+|---|---|---|
+| `RATE_LIMIT_LOGIN_PER_MINUTE` | `30` | 같은 IP 로그인 시도/분(0이면 끔) |
+| `RATE_LIMIT_SIGNUP_PER_HOUR` | `5` | 같은 IP 가입 요청/시간 |
+| `GENERATION_MAX_CONCURRENT_PER_USER` | `2` | 작성자 1명이 동시에 생성 중일 수 있는 보고서 수 |
+| `GENERATION_MAX_PER_HOUR` | `20` | 작성자 1명의 시간당 생성 요청 |
+| `REMIND_MIN_INTERVAL_SECONDS` | `600` | 같은 보고서 재알림·재전달 최소 간격 |
+| `UPLOAD_MAX_BYTES`, `UPLOAD_MAX_ROWS` | `5242880`, `5000` | 업로드 제한(3절 표와 같음) |
+
+**LLM** (Groq는 2026-12-03 순서에서 제외. 주 800건 입력을 받지 못함. 코드는 남아 있음)
+
+| 변수 | 비밀값 | 기본값 | 설명 |
+|---|---|---|---|
+| `LLM_PROVIDER_ORDER` | | `claude,gemini` | LLM 실패 전환 순서(AD-1). `mock`은 로컬 화면 확인용, 배포에 쓰지 않음 |
+| `CLAUDE_MODEL`, `GEMINI_MODEL` | | (Q-5) | 업체별 모델 이름 |
+| `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | 🔒 | | 업체별 키. 비어 있는 업체는 건너뜀 |
+| `GROQ_MODEL`, `GROQ_API_KEY` | (키는 🔒) | | 사용 안 함. 넣지 않아도 됨 |
+| `LLM_TIMEOUT` | | `60` | 업체당 호출 시간 제한(초) |
+| `LLM_MAX_ROWS` | | `400` | LLM에 보내는 상담 행 수 상한 |
+
+**메일**
+
+| 변수 | 비밀값 | 기본값 | 설명 |
+|---|---|---|---|
+| `MAIL_PROVIDER` | | `smtp` | 배포는 `smtp`(Gmail SMTP, 11/26 결정). `console`은 보내지 않고 2단계 인증 코드·재설정 링크를 로그에 남기므로 **배포에서 쓰지 않음**(개발 서버 기본) |
+| `MAIL_AUTH_PROVIDER` | | (비면 `MAIL_PROVIDER`) | 인증 메일(검토자 2단계 인증 코드·비밀번호 재설정 링크)만 따로 정하는 방식. **배포는 비워 둠**(또는 `smtp`). 개발 서버에서 보고서 메일은 console로 두고 인증 코드만 받을 때 `smtp`. `console`이면 코드가 로그에 남으므로 배포에서 쓰지 않음 |
+| `MAIL_FROM` | | | 발신 주소. `SMTP_USER`와 같은 Gmail 주소 |
+| `SMTP_USER`, `SMTP_PASSWORD` | 🔒 | | Gmail 계정과 앱 비밀번호 |
+| `MAIL_ALLOWED_DOMAINS` | | | 수신자 목록에 넣을 수 있는 도메인(쉼표). 비면 제한 없음 |
+| `NOTIFY_REQUESTER_ENABLED` | | `true` | 작성자에게 게시·반려·생성 실패 알림 메일 |
+| `AWS_REGION` | | `ap-northeast-2` | AWS 리전(RDS·SES). 지금 앱 코드는 읽지 않음(SES 발송 미구현, RDS는 연결 문자열로 접속). 팀 저장소 약속값(11/25)에서 이어 옴 |
+| `APP_BASE_URL` | | `http://localhost:5173` | 공개 주소(Ingress). 메일 링크, 세션 쿠키 `Secure`, `Origin` 검사, Google 리디렉션에 씀(3절 같은 도메인 조건) |
+
+**판정·운영**
+
+| 변수 | 기본값 | 설명 |
+|---|---|---|
+| `GENERATION_MAX_SECONDS`, `GENERATION_SWEEP_SECONDS` | `300`, `60` | 끊긴 보고서 정리(AD-2, 9절) |
+| `R2_MIN_COUNT`, `R3_INCREASE_RATE`, `R3_MIN_COUNT` | `5`, `30`, `10` | 판정 기준(Q-6) |
+| `RISK_SCORE_THRESHOLD`, `AUTO_PUBLISH_ENABLED` | `80`, `true` | 위험도 기준(Q-15), 2트랙 자동 게시 |
+| `ISSUE_DEPARTMENT_DEFAULT`, `ISSUE_DEPARTMENT_OVERRIDES` | `ops`, | 이슈 담당 부서 |
+| `SHOW_PII_IN_RAW_ROWS` | `false` | 원본 행 조회에서 개인정보 표시. 운영은 `false` |
+| `PII_RETENTION_DAYS` | `0` | 상담 개인정보 보관 기간(일). 0이면 정리 안 함. 정리는 앱이 아니라 `scripts/purge_pii.py`(소유자 계정)가 함 |
+
+**배포에 넣지 않는 변수**: `TEST_DATABASE_URL`·`TEST_MIGRATION_DATABASE_URL`(pytest 전용, 로컬 DB만 허용), `SEED_PASSWORD`(로컬·개발 시드 전용).
+
+- 개발 DB는 각자 로컬 PostgreSQL입니다(공용 Supabase에 연결하지 않음). 배포는 RDS이고 시점은 미정입니다. 옮길 때 앱은 `DATABASE_URL`·`MIGRATION_DATABASE_URL`만 바꿉니다.
+- 메일은 Gmail SMTP로 보냅니다. 인프라는 `SMTP_USER`·`SMTP_PASSWORD`를 Secret으로 넣고, SES용 IAM 권한은 만들지 않습니다. 코드에 SES 발송은 아직 없습니다.
 - 나중에 SES로 바꾸면 권한은 **IAM 역할**로 부여합니다. `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`는 쓰지 않습니다.
 - frontend 컨테이너는 환경 변수가 없습니다 (빌드 결과 정적 파일만).
 
@@ -103,7 +161,7 @@
 - **backend:** uvicorn이 SIGTERM을 받으면 새 요청을 받지 않고, 처리 중인 요청을 마친 뒤 종료합니다. 최대 20초를 기다립니다(`--timeout-graceful-shutdown 20`).
   → Kubernetes `terminationGracePeriodSeconds`는 30초 이상으로 둡니다.
 - **생성 중이던 보고서:** 백그라운드 작업이 종료로 끊기면 `GENERATION_FAILED`로 바뀝니다(AD-2, 판정 방법은 9절). 작성자가 다시 생성합니다.
-  - 보고서 생성은 최대 약 180초(`LLM_TIMEOUT` 60초 × 업체 3곳)가 걸릴 수 있고 종료 대기는 20초라, **배포 순간 생성 중이던 보고서는 대부분 실패로 바뀝니다.**
+  - 보고서 생성은 최대 약 120초(`LLM_TIMEOUT` 60초 × 업체 2곳)가 걸릴 수 있고(실제 Claude로 주 780~806건은 약 15초) 종료 대기는 20초라, **배포 순간 생성 중이던 보고서는 대부분 실패로 바뀝니다.**
   - 배포·롤백을 빠르게 하려고 이 손실을 받아들입니다. 화면에서 실패 표시와 다시 생성을 쉽게 할 수 있게 합니다.
 - **frontend:** nginx 이미지의 기본 정상 종료 신호로 처리 중 연결을 마칩니다.
 
@@ -111,12 +169,23 @@
 
 | 항목 | 값 |
 |---|---|
-| 도구 | Alembic |
+| 도구 | Alembic (현재 0001~0009) |
 | 실행 명령 | `alembic upgrade head` |
-| 실행 위치 | backend 이미지 안 `/app` 폴더 (`DATABASE_URL` 필요) |
+| 실행 위치 | backend 이미지 안 `/app` 폴더 (`MIGRATION_DATABASE_URL` 소유자 계정 필요. 비면 `DATABASE_URL`) |
 | 실행 시점 | 새 버전을 배포하기 전 1회. 같은 backend 이미지로 Kubernetes Job 또는 initContainer에서 실행 |
-| 개발 중 | 로컬 `backend/` 폴더에서 같은 명령으로 개발 Supabase에 적용 |
-| 새 마이그레이션 만들기 (유시웅) | `alembic revision --autogenerate -m "설명"` |
+| 개발 중 | 로컬 `backend/` 폴더에서 같은 명령으로 로컬 PostgreSQL에 적용(적용 전 `pg_dump` 백업) |
+| 새 마이그레이션 만들기 (백엔드 담당) | `alembic revision --autogenerate -m "설명"` |
+
+**빈 DB를 처음 만드는 순서** (2026-12-03 임시 DB와 시연용 DB에서 확인, 슈퍼유저가 아닌 소유자 계정으로도 통과)
+
+1. 소유자 계정으로 `alembic upgrade head` (0001~0009)
+2. 소유자 계정으로 `psql "<소유자 연결 문자열>" -v ON_ERROR_STOP=1 -f backend/scripts/db_roles.sql` → 앱 계정 `cs_app` 생성·권한. 비밀번호는 파일에 없으므로 `\password cs_app`으로 따로 정하고 `DATABASE_URL`에 넣음
+3. 첫 팀장 계정(제안, 팀 결정 전): 배포 DB에는 시드를 돌리지 않습니다. 가입 화면으로 계정을 만든 뒤 소유자 계정으로 역할·상태를 팀장(`reviewer`, `ACTIVE`)으로 바꾸고 `python -m scripts.admin_sql_log --what "…" --table users --rows 1 --allow-remote`로 기록합니다. 팀장 권한을 바로 만드는 스크립트는 두지 않습니다(prd.md 비상 복구). 비밀번호를 잊으면 `python -m scripts.set_password --account <이메일>`. 평소 팀장은 2명을 둡니다
+4. 서버 시작(`DATABASE_URL`은 `cs_app`)
+
+- 테이블을 새로 만드는 마이그레이션이 생기면 2번을 다시 실행합니다(여러 번 실행해도 결과가 같음).
+- 스크립트(`seed`·`load_samples`·`backfill_reports`·`purge_pii`·`admin_sql_log`)는 DB 주소가 로컬이 아니면 멈추고 `--allow-remote`를 줄 때만 실행합니다. pytest는 로컬 시험 DB만 허용합니다.
+- **`scripts/`는 이미지에 없습니다(B-11).** 2·3번과 `purge_pii` 주기 실행을 클러스터에서 할지, 운영자 PC에서 터널로 할지 정해야 합니다(선택지는 `docs/memo-infra.md`).
 
 ## 9. 배포 방식 (인프라)
 
@@ -130,7 +199,7 @@
 **backend 프로세스는 항상 여러 개가 동시에 떠 있다고 보고 만듭니다.**
 replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 함께 떠 있습니다. Pod 수를 늘리거나 Pod가 재시작될 때도 마찬가지입니다.
 
-**AD-2 (끊긴 보고서 정리) 판정 방법** (방향 합의, 다음 팀 회의에서 확정)
+**AD-2 (끊긴 보고서 정리) 판정 방법** (아래 1~3대로 구현됨: `GENERATION_MAX_SECONDS` 300초, `GENERATION_SWEEP_SECONDS` 60초마다)
 - "시작할 때 `GENERATING`을 전부 실패 처리"하면, 다른 Pod가 정상적으로 생성 중인 보고서까지 `GENERATION_FAILED`가 됩니다. 그 Pod는 생성을 계속하고, 끝나면 `PENDING_APPROVAL`로 덮어써 상태가 거꾸로 바뀝니다.
 - 그래서 아래처럼 판정합니다. 구체적인 구현은 백엔드에서 정합니다.
   1. 생성 시작 시각을 저장하고, **최대 생성 시간을 넘긴 `GENERATING`만** 실패 처리 (예: 5분)
@@ -141,7 +210,9 @@ replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 �
 
 | 날짜 | 변경 | 작성 |
 |---|---|---|
-| 2026-11-25 | 최초 작성 (박준우 요청 반영: health 분리, 비밀값 표시, 지표, 상대 경로, 로그·비루트·포트, SIGTERM, 마이그레이션) | 김선 |
-| 2026-11-25 | 박준우 리뷰 반영: Node 24, nginx 1.30, DB 연결 시간 제한 3초, JWT_SECRET 검사, Pod당 프로세스 1개, SES는 IAM 역할 | 김선 |
-| 2026-11-30 | 이미지 플랫폼 `linux/arm64` 명시. 인프라 배포 방식(9절) 추가: Ingress, Pod 2개, 롤링 업데이트, AD-2 판정 방법. 메일 Gmail SMTP 반영, 생성 시간과 종료 대기 차이 명시, 업로드 최대 크기 자리 추가 | 박준우 |
-| 2026-11-30 | 김선 리뷰 반영: 업로드 최대 크기(앱 5MB·5,000행, Ingress 10MB), `MAIL_FROM`은 `SMTP_USER`와 같은 주소, 종료 대기 20초 유지 확정, AD-2는 팀 회의에서 확정 | 박준우 |
+| 2026-11-25 | 최초 작성 (인프라 담당 요청 반영: health 분리, 비밀값 표시, 지표, 상대 경로, 로그·비루트·포트, SIGTERM, 마이그레이션) | 팀장 |
+| 2026-11-25 | 인프라 담당 리뷰 반영: Node 24, nginx 1.30, DB 연결 시간 제한 3초, JWT_SECRET 검사, Pod당 프로세스 1개, SES는 IAM 역할 | 팀장 |
+| 2026-11-30 | 이미지 플랫폼 `linux/arm64` 명시. 인프라 배포 방식(9절) 추가: Ingress, Pod 2개, 롤링 업데이트, AD-2 판정 방법. 메일 Gmail SMTP 반영, 생성 시간과 종료 대기 차이 명시, 업로드 최대 크기 자리 추가 | 인프라 담당 |
+| 2026-11-30 | 팀장 리뷰 반영: 업로드 최대 크기(앱 5MB·5,000행, Ingress 10MB), `MAIL_FROM`은 `SMTP_USER`와 같은 주소, 종료 대기 20초 유지 확정, AD-2는 팀 회의에서 확정 | 인프라 담당 |
+| 2026-12-03 | 코드에 맞춰 개정(인프라 담당 리뷰 전, 팀 저장소 반영 때 리뷰 필요): 4절 환경 변수 전체(`MIGRATION_DATABASE_URL`·`SESSION_SECRET`·`PII_RETENTION_DAYS` 등), Groq 제외·`LLM_PROVIDER_ORDER` 기본 `claude,gemini`, 개발 DB는 로컬 PostgreSQL, 3절 같은 도메인 조건·`X-Forwarded-For`, 8절 마이그레이션 0009와 마이그레이션 → `db_roles.sql` → 첫 팀장 계정 순서, `scripts/`가 이미지에 없음(B-11), 2절 ARM 점검 결과, 7절 생성 최대 시간 120초, AD-2 구현 반영 | 팀장 |
+| 2026-12-03 | 4절에 `MAIL_AUTH_PROVIDER` 추가(인증 메일만 따로 보내는 방식, 비면 `MAIL_PROVIDER`. 배포는 비워 둠). 인프라 담당 리뷰 전 | 팀장 |

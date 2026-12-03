@@ -2,7 +2,7 @@
 
 - /health       : 생존 여부만. DB를 보지 않음 → Kubernetes liveness probe
 - /health/ready : DB 연결 포함 → Kubernetes readiness probe
-분리 여부는 박준우 님 최종 확인 대기 (시트에는 분리안 반영).
+분리 여부는 인프라 담당 최종 확인 대기 (시트에는 분리안 반영).
 """
 
 from fastapi import APIRouter, Response, status

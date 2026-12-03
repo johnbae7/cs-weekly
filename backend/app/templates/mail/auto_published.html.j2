@@ -1,0 +1,6 @@
+{#- 2트랙: 팀장에게 보내는 자동 게시 알림 메일 (T4-5-1) -#}
+{% extends "mail/_layout.html.j2" %}
+{% block body %}
+<p style="margin:0 0 12px;">검토 필요 조건에 해당하지 않아 승인 없이 게시되었습니다.</p>
+{% include "mail/_summary.html.j2" %}
+{% endblock %}

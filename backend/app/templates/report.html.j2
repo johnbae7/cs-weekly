@@ -1,0 +1,118 @@
+{#- 보고서 본문 8개 절 (docs/prd.md 7.2). 화면은 이 HTML을 iframe sandbox(srcdoc)로 보여 준다.
+    autoescape가 켜져 있다. |safe를 쓰지 않는다. 스크립트·외부 자원을 넣지 않는다. 그래프는 화면이 따로 그린다. -#}
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS 주간 보고서 {{ m.period.week_key }}</title>
+<style>
+  body { margin: 0; padding: 4px 2px 24px; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; font-size: 15px; line-height: 1.6; color: #111827; background: #fff; }
+  h2 { font-size: 1.02rem; margin: 28px 0 10px; padding-bottom: 6px; border-bottom: 1px solid #e6e8ec; }
+  h2 span { color: #0f6e66; margin-right: 6px; }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 0; padding-left: 20px; }
+  li { margin-bottom: 6px; }
+  .muted { color: #6b7280; font-size: 0.87rem; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  /* 핵심 지표 칸: 서로 다른 지표가 한 칸씩이라 가운데 정렬(2026-12-03). 괄호 속 세부는 줄이 바뀌어도 한 덩어리로 넘긴다 */
+  .kpi { border: 1px solid #e6e8ec; border-radius: 10px; padding: 12px 14px; text-align: center; }
+  .kpi b { display: block; font-size: 1.35rem; letter-spacing: -0.02em; }
+  .kpi span { color: #6b7280; font-size: 0.82rem; }
+  .kpi .kpi-sub { display: inline-block; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+  th { text-align: left; font-size: 0.8rem; color: #6b7280; font-weight: 600; padding: 8px 10px; background: #fafbfc; border-bottom: 1px solid #e6e8ec; }
+  td { padding: 8px 10px; border-bottom: 1px solid #eef0f3; }
+  .num { text-align: right; white-space: nowrap; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 24px; }
+  .ids { color: #6b7280; font-size: 0.82rem; }
+  .up { color: #b42318; } .down { color: #17663a; }
+  .ai-note { margin: 0 0 4px; padding: 8px 12px; border-radius: 8px; background: #f3f6f8; color: #374151; font-size: 0.87rem; }
+  .ai-note strong { color: #0f6e66; margin-left: 6px; }
+  .publish-note { margin-top: 28px; padding-top: 10px; border-top: 1px solid #e6e8ec; color: #374151; font-size: 0.87rem; }
+  .scroll-x { overflow-x: auto; }
+  /* 휴대폰 폭(열람 화면): 표 칸 여백을 줄여 6칸 비교표도 가로로 넘치지 않게 한다 */
+  @media (max-width: 420px) { th, td { padding: 7px 5px; } th { font-size: 0.74rem; } td { font-size: 0.9rem; } .daily { white-space: normal; } }
+  /* 핵심 지표 4칸이 한 줄에 다 들어가지 않는 폭(약 600px 미만)에서는 2×2로 놓는다(3+1로 나뉘지 않게). PC 상세 폭에서는 그대로 4칸 */
+  @media (max-width: 600px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* 휴대폰 폭: 괄호 속 세부가 한 줄에 들어가게 칸 좌우 여백과 글자를 조금 줄인다(줄이 '보류'와 '44' 사이에서 끊기지 않게) */
+  @media (max-width: 420px) { .kpi { padding-left: 6px; padding-right: 6px; } .kpi .kpi-sub { white-space: nowrap; font-size: 0.76rem; } }
+</style>
+</head>
+<body>
+{%- macro signed(n, unit="") -%}
+  {%- if n is none -%}–{%- else -%}<span class="{{ 'up' if n > 0 else ('down' if n < 0 else '') }}">{{ '+' if n > 0 else '' }}{{ n }}{{ unit }}</span>{%- endif -%}
+{%- endmacro %}
+
+<p class="ai-note">{{ ai_notice }}{% if edited_notice %}<strong>{{ edited_notice }}</strong>{% endif %}</p>
+
+<h2><span>1</span>이번 기간 요약</h2>
+{% for line in s.summary.split('\n') if line.strip() %}<p>{{ line }}</p>{% else %}<p class="muted">요약이 없습니다.</p>{% endfor %}
+
+<h2><span>2</span>핵심 지표</h2>
+<div class="kpis">
+  <div class="kpi"><b>{{ m.kpi.total }}</b><span>총 문의(건)</span></div>
+  <div class="kpi"><b>{{ m.kpi.completion_rate if m.kpi.completion_rate is not none else '–' }}%</b><span>완료율</span></div>
+  <div class="kpi"><b>{{ m.kpi.pending }}</b><span>미처리<span class="kpi-sub">(처리중 {{ m.kpi.in_progress }} · 보류 {{ m.kpi.on_hold }})</span></span></div>
+  <div class="kpi"><b>{{ m.kpi.avg_satisfaction if m.kpi.avg_satisfaction is not none else '–' }}</b><span>평균 만족도<span class="kpi-sub">(응답 {{ m.kpi.satisfaction_count }}건)</span></span></div>
+</div>
+
+<h2><span>3</span>유형별·채널별 건수</h2>
+<div class="cols">
+  <table><thead><tr><th>문의 유형</th><th class="num">건수</th></tr></thead><tbody>
+  {% for row in m.by_type %}<tr><td>{{ row.name }}</td><td class="num">{{ row.count }}</td></tr>{% endfor %}
+  </tbody></table>
+  <table><thead><tr><th>채널</th><th class="num">건수</th></tr></thead><tbody>
+  {% for row in m.by_channel %}<tr><td>{{ row.name }}</td><td class="num">{{ row.count }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+
+<h2><span>4</span>주요 불만 TOP3</h2>
+{% if s.complaints %}
+<ol>
+  {% for c in s.complaints %}
+  <li><strong>{{ c.title }}</strong> {{ c.detail }}
+    {% if c.evidence_ids %}<div class="ids">근거 상담ID: {{ c.evidence_ids | join(', ') }}</div>{% endif %}</li>
+  {% endfor %}
+</ol>
+{% else %}<p class="muted">내용이 없습니다.</p>{% endif %}
+
+<h2><span>5</span>상품별 문의 TOP5</h2>
+{% if m.top_products %}
+<table><thead><tr><th>순위</th><th>상품</th><th class="num">건수</th></tr></thead><tbody>
+{% for row in m.top_products %}<tr><td>{{ loop.index }}</td><td>{{ row.product }}</td><td class="num">{{ row.count }}</td></tr>{% endfor %}
+</tbody></table>
+{% else %}<p class="muted">상품이 지정된 문의가 없습니다.</p>{% endif %}
+
+<h2><span>6</span>다음 확인 사항·위험도</h2>
+{% if s.next_actions %}<ul>{% for a in s.next_actions %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}
+<p style="margin-top:10px"><strong>위험도</strong> {{ risk_score | score if risk_score is not none else '점수 없음' }}{% if risk_score is not none %} / 100점{% endif %}</p>
+{#- 근거: 코드가 계산한 문자열(2026-12-01 이후). 이전 보고서는 AI 근거(상담ID 포함)가 남아 있다 -#}
+{% if risk_reasons %}<ul>{% for r in risk_reasons %}<li>{{ r.get('reason') }}{% if r.get('consult_id') %} <span class="ids">({{ r.get('consult_id') }})</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+
+<h2><span>7</span>기간 비교</h2>
+{% if m.compare %}
+{% set c = m.compare %}
+<p class="muted">비교 기준 {{ c.previous.week_key }} ({{ c.previous.period_start }} ~ {{ c.previous.period_end }}, {{ c.previous.days }}일)
+  → 이번 {{ c.current.week_key }} ({{ c.current.period_start }} ~ {{ c.current.period_end }}, {{ c.current.days }}일){% if not c.same_length %}. 기간 길이가 달라 일평균으로 비교합니다.{% endif %}</p>
+{% if c.get('reference_only') %}<p style="color:#6b7280;font-size:13px;margin:4px 0 0;">참고용 비교입니다. 직전 기간이 아니어서 문의 급증 판정(R3)에는 쓰지 않았습니다.</p>{% endif %}
+{% if s.comparison_text %}<p>{{ s.comparison_text }}</p>{% endif %}
+<div class="scroll-x"><table><thead><tr><th>문의 유형</th><th class="num">이전</th><th class="num">이번</th><th class="num">증감</th><th class="num daily">일평균(이전→이번)</th><th class="num">증가율</th></tr></thead><tbody>
+{% for row in c.by_type %}
+<tr><td>{{ row.name }}</td><td class="num">{{ row.prev }}</td><td class="num">{{ row.curr }}</td><td class="num">{{ signed(row.delta) }}</td>
+  <td class="num daily">{{ row.prev_daily }} → {{ row.curr_daily }}</td><td class="num">{{ signed(row.rate_pct, '%') }}</td></tr>
+{% endfor %}
+<tr><td><strong>전체</strong></td><td class="num">{{ c.total.prev }}</td><td class="num">{{ c.total.curr }}</td><td class="num">{{ signed(c.total.delta) }}</td>
+  <td class="num daily">{{ c.total.prev_daily }} → {{ c.total.curr_daily }}</td><td class="num">{{ signed(c.total.rate_pct, '%') }}</td></tr>
+</tbody></table></div>
+{% else %}<p class="muted">비교 기준을 고르지 않아 기간 비교가 없습니다.</p>{% endif %}
+
+<h2><span>8</span>지난 이슈 후속 상태</h2>
+{% if m.followups %}
+<table><thead><tr><th>이슈</th><th>담당</th><th>상태</th><th>조치 결과</th></tr></thead><tbody>
+{% for f in m.followups %}<tr><td>{{ f.title }}{% if f.recurrence %} <strong>(재발)</strong>{% endif %}{% if f.get('this_period') %}<br><span class="muted">이번 기간에도 해당: {{ f.get('this_period') }}</span>{% endif %}</td><td>{{ f.department }}</td><td>{{ f.status }}</td><td>{% if f.get('result_reverted') %}<span class="muted">이전 결과(팀장이 되돌림):</span> {% endif %}{{ f.action_result or f.action_note or '–' }}</td></tr>{% endfor %}
+</tbody></table>
+{% else %}<p class="muted">이어지는 이슈가 없습니다.</p>{% endif %}
+{% if publish_note %}<p class="publish-note">{{ publish_note }}</p>{% endif %}
+</body>
+</html>

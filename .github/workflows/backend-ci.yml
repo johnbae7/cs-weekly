@@ -1,19 +1,46 @@
-# 백엔드 PR 검사: backend/ 를 바꾼 PR에서만 실행
+# 백엔드 검사: backend/ 를 바꾼 PR과 main push에서 실행
+# DB 시험도 CI에서 돈다(2026-12-03). 작업마다 새로 뜨는 PostgreSQL 서비스 컨테이너를 쓰고 끝나면 사라진다.
+# - 주소는 localhost라 pytest의 '로컬 DB만' 안전장치를 통과한다(시험은 테이블을 매번 비운다)
+# - 계정 2개는 로컬과 같다: 소유자(마이그레이션·정리) + 앱 계정 cs_app(API 시험). 권한은 conftest가 scripts/db_roles.sql로 준다
+# - 비밀번호 "ci"는 이 일회용 컨테이너 전용이다. 실제 DB·운영 값이 아니다. JWT_SECRET은 실행할 때마다 새로 만든다
 name: backend-ci
 
 on:
+  workflow_dispatch: # Actions 탭이나 gh workflow run으로 직접 실행(2026-12-03)
   pull_request:
     paths:
       - "backend/**"
+      - "data/**"
+      - ".env.example"
       - ".github/workflows/backend-ci.yml"
   push:
     branches: [main]
     paths:
       - "backend/**"
+      - "data/**"
+      - ".env.example"
+      - ".github/workflows/backend-ci.yml"
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: cs_owner
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: cs_weekly_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cs_owner -d cs_weekly_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://cs_owner:ci@localhost:5432/cs_weekly_test
+      TEST_DATABASE_URL: postgresql+psycopg://cs_app:ci@localhost:5432/cs_weekly_test
     defaults:
       run:
         working-directory: backend
@@ -29,5 +56,13 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - name: Lint
         run: ruff check .
+      - name: Prepare test DB account
+        # 앱 계정을 비밀번호와 함께 먼저 만든다. 권한은 pytest가 마이그레이션 뒤 db_roles.sql로 준다
+        env:
+          PGPASSWORD: ci
+        run: |
+          psql -h localhost -U cs_owner -d cs_weekly_test -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE cs_app LOGIN PASSWORD 'ci' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT"
+          echo "JWT_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$GITHUB_ENV"
       - name: Test
         run: pytest -q

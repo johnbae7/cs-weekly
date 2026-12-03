@@ -19,6 +19,20 @@ def normalize_db_url(url: str) -> str:
     return url
 
 
+LOCAL_DB_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def is_local_db_url(url: str) -> bool:
+    """DB 주소가 이 PC(로컬)인지. 호스트가 없으면(유닉스 소켓) 로컬로 본다.
+
+    시험·시드·일괄 스크립트가 공용 DB(RDS 등)를 실수로 건드리지 않게 막는 데 쓴다(2026-12-03).
+    """
+    from sqlalchemy.engine import make_url
+
+    host = make_url(normalize_db_url(url)).host
+    return host is None or host.startswith("/") or host.lower() in LOCAL_DB_HOSTS
+
+
 # DB가 응답하지 않을 때 /health/ready 등이 오래 멈추지 않도록 연결 시간 제한(초)
 DB_CONNECT_TIMEOUT = 3
 

@@ -1,4 +1,4 @@
-# backend/ — 풀스택 백엔드 (담당: 유시웅)
+# backend/ — 풀스택 백엔드 (담당: 백엔드 담당)
 
 루트 `CLAUDE.md`를 먼저 읽은 뒤 이 파일을 따릅니다.
 
@@ -17,11 +17,11 @@
 | W3-01 | SQL 집계 + LLM 요약·보고서 생성 | F-4 |
 | W3-02 | 검토 필요 판정 R1~R4, 승인 요청 메일 | F-5 |
 | W3-03 | 승인·반려, 메일 발송, 전달 이력, 재전달 | F-5 |
-| W3-10 | 가드레일 (김찬규와 공동, `services/guardrails.py`) | S-5 |
+| W3-10 | 가드레일 (보안 담당과 공동, `services/guardrails.py`) | S-5 |
 | W4-02 | 핵심 API 테스트 | F-11 |
 | W4-03 | 보안 리포트 취약점 1건 이상 개선·재검증 | F-10 |
 
-`app/templates/mail/`은 김선 담당(W3-04)입니다. 템플릿에 넘기는 변수 이름을 바꾸면 김선에게 알립니다.
+`app/templates/mail/`은 팀장 담당(W3-04)입니다. 템플릿에 넘기는 변수 이름을 바꾸면 팀장에게 알립니다.
 
 ## 2. 폴더 구조 (시트 「풀스택아키텍처」 백엔드 모듈 구성과 동일)
 
@@ -45,14 +45,14 @@ backend/
 │   │   ├── upload_parser.py CSV 인코딩 판별(UTF-8·BOM·CP949), 엑셀 첫 시트, 15개 열 검증, = 시작 셀은 문자열
 │   │   ├── aggregator.py    숫자 절(2·3·5) SQL 집계
 │   │   ├── llm_client.py    Claude → Gemini → Groq 실패 전환, 업체당 1회 시도, 시간 제한
-│   │   ├── guardrails.py    입력·출력·전달 가드레일 (김찬규 공동)
+│   │   ├── guardrails.py    입력·출력·전달 가드레일 (보안 담당 공동)
 │   │   ├── review_rules.py  R1~R4 판정, 사유 저장
 │   │   ├── report_builder.py Jinja2 HTML(autoescape), 메일·화면 같은 템플릿
 │   │   ├── mailer.py        SES 또는 SMTP 발송, deliveries 기록
 │   │   └── security_log.py  security_events 저장, 지표 카운터 증가
 │   ├── models/              SQLAlchemy 모델 (테이블 6개)
 │   ├── schemas/             Pydantic 요청·응답 형식
-│   └── templates/mail/      메일 HTML (김선)
+│   └── templates/mail/      메일 HTML (팀장)
 ├── scripts/                 seed.py, generate_consults.py
 ├── tests/                   pytest
 ├── Dockerfile
@@ -86,7 +86,7 @@ backend/
 - **개발 Supabase 테이블도 RLS를 켭니다**(정책 없이). 켜지 않으면 anon 키로 Data API에서 테이블이 보입니다.
 - **권한 검사는 `core/permissions.py`의 함수 하나로만.** 라우터마다 따로 만들지 않습니다. 실패 시 `security_log`에 기록합니다.
 - **숫자 절(2·3·5)은 SQL 집계값만.** LLM 출력에서 숫자를 가져오지 않습니다. PATCH는 문장 절(1·4·6)만 받습니다.
-- **LLM 실패 전환.** `LLM_PROVIDER_ORDER` 순서(claude → gemini → groq)로 업체당 1회 시도, 시간 제한 초과·오류 시 다음 업체. 키가 비어 있는 업체는 건너뜀. 3곳 모두 실패하면 `GENERATION_FAILED`(E-2). 어느 업체가 답했는지 로그·지표에 남김(박준우 W3-06 패널).
+- **LLM 실패 전환.** `LLM_PROVIDER_ORDER` 순서(claude → gemini → groq)로 업체당 1회 시도, 시간 제한 초과·오류 시 다음 업체. 키가 비어 있는 업체는 건너뜀. 3곳 모두 실패하면 `GENERATION_FAILED`(E-2). 어느 업체가 답했는지 로그·지표에 남김(인프라 담당 W3-06 패널).
 - **업체가 바뀌어도 같은 출력 형식.** 세 업체 모두 같은 프롬프트·같은 출력 형식(JSON)을 쓰고, 형식이 깨진 응답은 실패로 보고 다음 업체로 넘깁니다.
 - **LLM 호출 전 마스킹.** LLM에는 문의유형·상품명·문의내용·처리내용만 보냅니다. 고객명·전화·이메일·주소·주문번호·상담원은 보내지 않습니다.
 - **프롬프트에서 상담 내용은 구분자 안의 데이터로만.** 지시문과 섞지 않습니다.
