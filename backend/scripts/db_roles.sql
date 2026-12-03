@@ -5,11 +5,12 @@
 --   앱 계정 cs_app: 서버 실행과 API 시험에 쓴다 (DATABASE_URL)
 --
 -- 실행: 소유자 계정으로, `alembic upgrade head` 뒤에 실행한다. 여러 번 실행해도 결과가 같다.
---   psql "<소유자 연결 문자열>" -v ON_ERROR_STOP=1 -f scripts/db_roles.sql
+--   python -m scripts.apply_roles            (psql 없이, MIGRATION_DATABASE_URL. 배포 Job에서 쓰는 방법)
+--   psql "<소유자 연결 문자열>" -v ON_ERROR_STOP=1 -f scripts/db_roles.sql   (psql이 있으면 이것도 같음)
 -- 테이블을 새로 만드는 마이그레이션을 추가하면 이 파일의 목록에도 추가하고 다시 실행한다.
 --
 -- 비밀번호는 이 파일에 쓰지 않는다. 계정을 만든 뒤 따로 정한다.
---   psql에서: \password cs_app
+--   python -m scripts.apply_roles --password-env <비밀번호가 든 환경 변수 이름>   또는 psql에서: \password cs_app
 
 -- 1) 계정이 없으면 만든다(비밀번호 없음 → 비밀번호를 정하기 전에는 접속할 수 없다)
 DO $$

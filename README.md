@@ -52,7 +52,7 @@ createdb cs_weekly_test       # pytest 전용 DB (시험할 때마다 비워집�
 ```bash
 cd backend
 alembic upgrade head                                              # 1) 테이블 (소유자 계정)
-psql "<소유자 연결 문자열>" -v ON_ERROR_STOP=1 -f scripts/db_roles.sql   # 2) 앱 계정 cs_app 권한 (비밀번호는 psql에서 \password cs_app)
+python -m scripts.apply_roles --password-env CS_APP_PASSWORD     # 2) 앱 계정 cs_app 권한 (psql 없이. 처음이면 --password-env로 비밀번호)
 python -m scripts.seed                                            # 3) 시드 계정 6개·수신자 3개
 python -m scripts.load_samples                                    # 4) 가상 상담 데이터 (아직 오지 않은 주는 넣지 않음)
 python -m scripts.backfill_reports --approve --mock-only          # 5) (선택) 지난 주 보고서 만들기
@@ -87,8 +87,7 @@ cd backend
 python3.11 -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt -r requirements-dev.txt
 alembic upgrade head                                      # 테이블 9개 (소유자 계정으로 실행됨)
-psql "<소유자 연결 문자열>" -v ON_ERROR_STOP=1 -f scripts/db_roles.sql   # 앱 계정 권한
-psql "<소유자 연결 문자열>" -c "\password cs_app"          # 앱 계정 비밀번호 (처음 한 번)
+CS_APP_PASSWORD=<앱 계정 비밀번호> python -m scripts.apply_roles --password-env CS_APP_PASSWORD   # 앱 계정 권한·비밀번호(처음 한 번, 값은 출력 안 함)
 python -m scripts.seed                                    # 계정 6개 + 수신자 3개
 python -m scripts.load_samples                            # 가상 상담 데이터(지난 주까지) 넣기
 python -m scripts.backfill_reports --approve              # (선택) 지난 주 보고서를 한꺼번에 만들기. 메일은 보내지 않음
