@@ -109,6 +109,7 @@
 | `SMTP_USER`, `SMTP_PASSWORD` | 🔒 | | Gmail 계정과 앱 비밀번호 |
 | `MAIL_ALLOWED_DOMAINS` | | | 수신자 목록에 넣을 수 있는 도메인(쉼표). 비면 제한 없음 |
 | `NOTIFY_REQUESTER_ENABLED` | | `true` | 작성자에게 게시·반려·생성 실패 알림 메일 |
+| `AWS_REGION` | | `ap-northeast-2` | AWS 리전(RDS·SES). 지금 앱 코드는 읽지 않음(SES 발송 미구현, RDS는 연결 문자열로 접속). 팀 저장소 약속값(11/25)에서 이어 옴 |
 | `APP_BASE_URL` | | `http://localhost:5173` | 공개 주소(Ingress). 메일 링크, 세션 쿠키 `Secure`, `Origin` 검사, Google 리디렉션에 씀(3절 같은 도메인 조건) |
 
 **판정·운영**
