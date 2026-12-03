@@ -2,6 +2,7 @@
 name: frontend-ci
 
 on:
+  workflow_dispatch: # Actions 탭이나 gh workflow run으로 직접 실행(2026-12-03)
   pull_request:
     paths:
       - "frontend/**"
