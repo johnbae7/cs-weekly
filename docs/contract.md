@@ -104,6 +104,7 @@
 | 변수 | 비밀값 | 기본값 | 설명 |
 |---|---|---|---|
 | `MAIL_PROVIDER` | | `smtp` | 배포는 `smtp`(Gmail SMTP, 11/26 결정). `console`은 보내지 않고 2단계 인증 코드·재설정 링크를 로그에 남기므로 **배포에서 쓰지 않음**(개발 서버 기본) |
+| `MAIL_AUTH_PROVIDER` | | (비면 `MAIL_PROVIDER`) | 인증 메일(검토자 2단계 인증 코드·비밀번호 재설정 링크)만 따로 정하는 방식. **배포는 비워 둠**(또는 `smtp`). 개발 서버에서 보고서 메일은 console로 두고 인증 코드만 받을 때 `smtp`. `console`이면 코드가 로그에 남으므로 배포에서 쓰지 않음 |
 | `MAIL_FROM` | | | 발신 주소. `SMTP_USER`와 같은 Gmail 주소 |
 | `SMTP_USER`, `SMTP_PASSWORD` | 🔒 | | Gmail 계정과 앱 비밀번호 |
 | `MAIL_ALLOWED_DOMAINS` | | | 수신자 목록에 넣을 수 있는 도메인(쉼표). 비면 제한 없음 |
@@ -213,3 +214,4 @@ replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 �
 | 2026-11-30 | 이미지 플랫폼 `linux/arm64` 명시. 인프라 배포 방식(9절) 추가: Ingress, Pod 2개, 롤링 업데이트, AD-2 판정 방법. 메일 Gmail SMTP 반영, 생성 시간과 종료 대기 차이 명시, 업로드 최대 크기 자리 추가 | 인프라 담당 |
 | 2026-11-30 | 팀장 리뷰 반영: 업로드 최대 크기(앱 5MB·5,000행, Ingress 10MB), `MAIL_FROM`은 `SMTP_USER`와 같은 주소, 종료 대기 20초 유지 확정, AD-2는 팀 회의에서 확정 | 인프라 담당 |
 | 2026-12-03 | 코드에 맞춰 개정(인프라 담당 리뷰 전, 팀 저장소 반영 때 리뷰 필요): 4절 환경 변수 전체(`MIGRATION_DATABASE_URL`·`SESSION_SECRET`·`PII_RETENTION_DAYS` 등), Groq 제외·`LLM_PROVIDER_ORDER` 기본 `claude,gemini`, 개발 DB는 로컬 PostgreSQL, 3절 같은 도메인 조건·`X-Forwarded-For`, 8절 마이그레이션 0009와 마이그레이션 → `db_roles.sql` → 첫 팀장 계정 순서, `scripts/`가 이미지에 없음(B-11), 2절 ARM 점검 결과, 7절 생성 최대 시간 120초, AD-2 구현 반영 | 팀장 |
+| 2026-12-03 | 4절에 `MAIL_AUTH_PROVIDER` 추가(인증 메일만 따로 보내는 방식, 비면 `MAIL_PROVIDER`. 배포는 비워 둠). 인프라 담당 리뷰 전 | 팀장 |

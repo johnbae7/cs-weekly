@@ -1,5 +1,7 @@
 """메일 발송 (docs/prd.md 7.4 / T4-4-1, T5-2-1, T5-2-4). MAIL_PROVIDER: smtp(Gmail SMTP) 또는 console.
 
+- 인증 메일(2단계 인증 코드·비밀번호 재설정)은 MAIL_AUTH_PROVIDER를 따른다. 비면 MAIL_PROVIDER(2026-12-03).
+
 - console: 보내지 않고 로그에 건수만 남긴다(로컬용). 주소·본문은 로그에 남기지 않는다.
 - smtp: Gmail SMTP(SSL 465). 발신 주소(MAIL_FROM)는 SMTP_USER와 같은 주소여야 한다.
 - 제목·주소의 줄바꿈은 지운다(메일 헤더에 다른 내용을 끼워 넣지 못하게).
@@ -51,14 +53,20 @@ def render(template: str, **context) -> str:
     return _env.get_template(f"mail/{template}.html.j2").render(**context)
 
 
-def _deliver(to: str, subject: str, html: str) -> None:
+def provider_for(auth: bool = False) -> str:
+    """보낼 방식(smtp·console). 인증 메일은 MAIL_AUTH_PROVIDER가 있으면 그 값, 없으면 MAIL_PROVIDER."""
     settings = get_settings()
-    provider = settings.mail_provider.strip().lower()
+    value = (settings.mail_auth_provider if auth else "").strip() or settings.mail_provider
+    return value.strip().lower()
+
+
+def _deliver(to: str, subject: str, html: str, provider: str) -> None:
+    settings = get_settings()
     if provider == "console":
         logger.info("메일 1건 (console: 실제로 보내지 않음)")
         return
     if provider != "smtp":
-        raise MailError("메일 설정 오류: MAIL_PROVIDER")
+        raise MailError("메일 설정 오류: MAIL_PROVIDER·MAIL_AUTH_PROVIDER")
     if not (settings.smtp_user and settings.smtp_password and settings.mail_from):
         raise MailError("메일 설정 오류: 발신 계정 없음")
     message = EmailMessage()
@@ -79,9 +87,9 @@ def _deliver(to: str, subject: str, html: str) -> None:
         raise MailError(f"메일 서버 오류: {type(exc).__name__}"[:ERROR_MAX]) from None
 
 
-def send(to: str, subject: str, html: str) -> None:
-    """메일 1통. 실패하면 MailError."""
+def send(to: str, subject: str, html: str, *, auth: bool = False) -> None:
+    """메일 1통. 실패하면 MailError. auth=True는 인증 메일(MAIL_AUTH_PROVIDER)."""
     to, subject = clean_header(to), clean_header(subject)
     if not to or "@" not in to or " " in to or "," in to or ";" in to:
         raise MailError("받는 주소 형식 오류")
-    _deliver(to, subject, html)
+    _deliver(to, subject, html, provider_for(auth))

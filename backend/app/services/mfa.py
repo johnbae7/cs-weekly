@@ -54,10 +54,10 @@ def start(user: User) -> dict:
         "본인이 로그인하지 않았다면 비밀번호를 바꿔 주십시오.</p>"
     )
     try:
-        mailer.send(user.email, "[CS처리 위클리] 로그인 인증 코드", html)
+        mailer.send(user.email, "[CS처리 위클리] 로그인 인증 코드", html, auth=True)
     except mailer.MailError:
         raise AppError(503, "MFA_MAIL_FAILED", "인증 코드 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주십시오.") from None
-    if settings.mail_provider.strip().lower() != "smtp":
+    if mailer.provider_for(auth=True) != "smtp":
         logger.warning("[개발용] 메일을 보내지 않는 설정이라 2단계 인증 코드를 로그에 남깁니다: user=%s code=%s", user.id, code)
     return {"ticket": ticket, "sent_to": mask_email(user.email), "expires_in": seconds}
 

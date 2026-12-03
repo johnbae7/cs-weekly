@@ -223,11 +223,11 @@ def start_password_reset(db: Session, email: str) -> bool:
         f'<p style="font-size:12px;color:#6b7280">버튼이 열리지 않으면 이 주소를 복사하십시오: {link}</p>'
     )
     try:
-        mailer.send(user.email, "[CS처리 위클리] 비밀번호 재설정", html)
+        mailer.send(user.email, "[CS처리 위클리] 비밀번호 재설정", html, auth=True)
     except mailer.MailError:
         security_log.record(db, "password_reset_request", security_log.BLOCKED, user_id=user.id, reason="mail_failed")
         return False
-    if settings.mail_provider.strip().lower() != "smtp":
+    if mailer.provider_for(auth=True) != "smtp":
         logger.warning("[개발용] 메일을 보내지 않는 설정이라 재설정 링크를 로그에 남깁니다: user=%s link=%s", user.id, link)
     security_log.record(db, "password_reset_request", security_log.ALLOWED, user_id=user.id, target=f"user:{user.id}")
     return True

@@ -131,7 +131,7 @@ def client(db, app_engine):
 
 @pytest.fixture(autouse=True)
 def outbox(monkeypatch):
-    """시험에서는 메일을 실제로 보내지 않는다. 보내려던 메일이 여기에 쌓인다: {to, subject, html}
+    """시험에서는 메일을 실제로 보내지 않는다. 보내려던 메일이 여기에 쌓인다: {to, subject, html, provider}
 
     outbox.fail_for에 주소를 넣으면 그 주소로 보내는 메일은 실패한다.
     """
@@ -144,10 +144,10 @@ def outbox(monkeypatch):
 
     box = Outbox()
 
-    def fake_deliver(to, subject, html):
+    def fake_deliver(to, subject, html, provider="console"):
         if to in box.fail_for:
             raise mailer.MailError("메일 서버 오류: 시험용 실패")
-        box.append({"to": to, "subject": subject, "html": html})
+        box.append({"to": to, "subject": subject, "html": html, "provider": provider})
 
     monkeypatch.setattr(mailer, "_deliver", fake_deliver)
     return box
@@ -195,6 +195,7 @@ def no_external_services(monkeypatch):
     """
     monkeypatch.setattr(get_settings(), "llm_provider_order", "mock")
     monkeypatch.setattr(get_settings(), "mail_provider", "console")
+    monkeypatch.setattr(get_settings(), "mail_auth_provider", "")  # 개발 .env에 smtp가 있어도 시험은 보내지 않는다
 
 
 @pytest.fixture(autouse=True)

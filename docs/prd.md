@@ -108,6 +108,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | `LLM_TIMEOUT` | 60 | LLM 호출 시간 제한(초) | 확정 |
 | `LLM_MAX_ROWS` | 400 | LLM에 보내는 상담 행 수 상한. 넘으면 접수 순서대로 고르게 뽑는다 | 제안 |
 | `MAIL_PROVIDER` | `smtp` | `smtp` 또는 `console`(메일을 보내지 않고 로그에 수신자 수만 남김, 로컬용) | `console`은 제안 |
+| `MAIL_AUTH_PROVIDER` | (비어 있음) | 인증 메일(검토자 2단계 인증 코드·비밀번호 재설정 링크)만 따로 정하는 방식(`smtp`·`console`). 비면 `MAIL_PROVIDER`를 따른다(배포는 비워 둠). 보고서·알림 메일은 늘 `MAIL_PROVIDER` | 2026-12-03 추가(개발 서버에서 인증 코드만 실제로 받기 위해) |
 | `MAIL_FROM` `SMTP_USER` `SMTP_PASSWORD` | (없음) | Gmail 발신 주소·계정·앱 비밀번호. `MAIL_FROM`은 `SMTP_USER`와 같은 주소 | 확정 |
 | `APP_BASE_URL` | `http://localhost:5173` | 메일 속 링크 주소(수신자 링크 메일·다시 알림은 `/view/{id}`, 팀장·작성자 메일은 `/reports/{id}`, 비밀번호 재설정) | 미확정 Q-9 |
 | `MAIL_ALLOWED_DOMAINS` | (없음) | 수신자 목록에 넣을 수 있는 이메일 도메인(쉼표 구분). 비면 제한 없음 | 제안(T-21) |
@@ -595,7 +596,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 
 - 로컬 DB: PostgreSQL을 로컬에 띄운다(Docker 또는 설치형). 공용 개발 DB(Supabase)에는 연결하지 않는다. 각자 구현이 서로의 테이블을 바꾸지 않게 하기 위해서다.
 - LLM 키가 없을 때: pytest에서는 `llm_client` 호출을 가짜 함수로 바꾼다. 화면 확인용으로 `LLM_PROVIDER_ORDER=mock`을 쓸 수 있게 한다(제안, 집계값과 코드 위험도로 정해진 문장을 돌려준다. 점수는 매기지 않는다).
-- 메일: 개발 서버는 `MAIL_PROVIDER=console`이 기본이다(2026-12-03 팀장 결정, 로컬 `.env`도 console로 바꿈. 인증 코드·재설정 링크는 서버 로그에 찍힌다). 실제 발송은 시연용 DB 서버에서 필요할 때만 셸 환경 변수로 `smtp`를 켜고, 끝나면 console로 되돌린다.
+- 메일: 개발 서버는 `MAIL_PROVIDER=console`이 기본이다(2026-12-03 팀장 결정, 로컬 `.env`도 console로 바꿈). 보고서·알림 메일은 보내지 않는다. 인증 메일(검토자 2단계 인증 코드·비밀번호 재설정 링크)만 `MAIL_AUTH_PROVIDER=smtp`로 실제 발송한다(2026-12-03 추가: console로 바꾼 뒤 팀장 로그인 코드가 메일로 오지 않고 서버 로그에만 찍혔다). `MAIL_AUTH_PROVIDER`가 비거나 console이면 코드·링크는 서버 로그에 찍힌다. 보고서 메일의 실제 발송은 시연용 DB 서버에서 필요할 때만 셸 환경 변수로 `smtp`를 켜고, 끝나면 console로 되돌린다.
 - 로컬 DB: 개발 `cs_weekly`, 시험 `cs_weekly_test`(brew PostgreSQL 18). 계정은 소유자와 앱 계정 `cs_app` 2개다.
 - RDS로 옮길 때(시점 미정. 개발·시험은 계속 로컬 PostgreSQL): 앱은 `DATABASE_URL`·`MIGRATION_DATABASE_URL`만 바꾼다. Supabase 전용 기능(Data API·Auth·Storage·RLS 정책)을 쓰지 않아 코드는 바꾸지 않는다. 순서: 소유자 계정으로 `alembic upgrade head`(0001~0009) → `scripts/db_roles.sql`로 앱 계정 `cs_app` 만들고 권한 주기 → 연결 문자열 끝에 `?sslmode=require`(T-34). 배포 DB에는 시드를 돌리지 않는다. pytest는 계속 로컬 `cs_weekly_test`에서 돌린다(시험이 매번 테이블을 비우므로 RDS를 시험 DB로 쓰지 않는다). 정할 것: ① RDS는 퍼블릭 접근을 끄므로(AD-6) 로컬 PC에서 바로 붙을 수 없다. 터널(SSM·배스천) 같은 접속 방법을 인프라 담당과 정한다 ② 로컬 개발 DB의 시연 데이터(계정·보고서·이슈·읽음 기록)를 옮길지(`pg_dump` → 복원), 새로 올릴지 ③ 덤프 파일은 저장소에 넣지 않는다.
 - 빈 DB 만드는 순서(2026-12-03 임시 DB로 두 번 예행, 0009 포함): ① 소유자 계정으로 `alembic upgrade head` ② `psql … -f scripts/db_roles.sql`(앱 계정 `cs_app` 권한. 계정이 없으면 만들지만 비밀번호는 따로 정한다) ③ `python -m scripts.seed` ④ `python -m scripts.load_samples`(아직 오지 않은 주는 넣지 않는다) ⑤ 필요하면 `python -m scripts.backfill_reports`. 슈퍼유저가 아닌 소유자(역할 생성 권한만)로도 ①②가 통과했다. 확장은 쓰지 않는다(JSONB·identity 열, PostgreSQL 10 이상). downgrade 0009→0008, 0008→0007 확인. 로컬은 18.6이라 RDS 버전이 낮으면 pg_dump 이전은 실패할 수 있다(빈 DB에 새로 만드는 쪽은 무관).

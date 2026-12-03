@@ -71,6 +71,9 @@ class Settings(BaseSettings):
 
     # 메일: smtp(Gmail SMTP) 또는 console(로컬, 보내지 않고 수신자 수만 로그)
     mail_provider: str = "smtp"
+    # 인증 메일(검토자 2단계 인증 코드, 비밀번호 재설정 링크)만 따로 정하는 방식. 비면 MAIL_PROVIDER를 따른다.
+    # 개발 서버에서 보고서·알림 메일은 console로 두고 인증 코드만 실제로 받을 때 smtp로 둔다(2026-12-03)
+    mail_auth_provider: str = ""
     mail_from: str = ""
     smtp_user: str = ""
     smtp_password: str = ""
