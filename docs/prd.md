@@ -576,7 +576,7 @@ uv venv --python 3.11 .venv && source .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 cp ../.env.example ../.env        # 값 채우기(DB 계정 2개, JWT_SECRET, SEED_PASSWORD 등)
 alembic upgrade head              # 소유자 계정(MIGRATION_DATABASE_URL)으로 적용, 0001~0009(적용 전 pg_dump 백업)
-psql "<소유자 연결 문자열>" -v ON_ERROR_STOP=1 -f scripts/db_roles.sql   # 앱 계정(cs_app) 권한
+python -m scripts.apply_roles    # 앱 계정(cs_app) 권한(psql 없이 db_roles.sql 실행). 처음이면 --password-env <변수 이름>
 python -m scripts.seed            # 시험 계정 6개 + 수신자 3개
 python -m scripts.load_samples    # 가상 상담 데이터(오늘 이전 주까지)
 python -m scripts.backfill_reports --approve   # (선택) 지난 주 보고서 일괄 생성, 메일 없음
@@ -598,8 +598,8 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 - LLM 키가 없을 때: pytest에서는 `llm_client` 호출을 가짜 함수로 바꾼다. 화면 확인용으로 `LLM_PROVIDER_ORDER=mock`을 쓸 수 있게 한다(제안, 집계값과 코드 위험도로 정해진 문장을 돌려준다. 점수는 매기지 않는다).
 - 메일: 개발 서버는 `MAIL_PROVIDER=console`이 기본이다(2026-12-03 팀장 결정, 로컬 `.env`도 console로 바꿈). 보고서·알림 메일은 보내지 않는다. 인증 메일(검토자 2단계 인증 코드·비밀번호 재설정 링크)만 `MAIL_AUTH_PROVIDER=smtp`로 실제 발송한다(2026-12-03 추가: console로 바꾼 뒤 팀장 로그인 코드가 메일로 오지 않고 서버 로그에만 찍혔다). `MAIL_AUTH_PROVIDER`가 비거나 console이면 코드·링크는 서버 로그에 찍힌다. 보고서 메일의 실제 발송은 시연용 DB 서버에서 필요할 때만 셸 환경 변수로 `smtp`를 켜고, 끝나면 console로 되돌린다.
 - 로컬 DB: 개발 `cs_weekly`, 시험 `cs_weekly_test`(brew PostgreSQL 18). 계정은 소유자와 앱 계정 `cs_app` 2개다.
-- RDS로 옮길 때(시점 미정. 개발·시험은 계속 로컬 PostgreSQL): 앱은 `DATABASE_URL`·`MIGRATION_DATABASE_URL`만 바꾼다. Supabase 전용 기능(Data API·Auth·Storage·RLS 정책)을 쓰지 않아 코드는 바꾸지 않는다. 순서: 소유자 계정으로 `alembic upgrade head`(0001~0009) → `scripts/db_roles.sql`로 앱 계정 `cs_app` 만들고 권한 주기 → 연결 문자열 끝에 `?sslmode=require`(T-34). 배포 DB에는 시드를 돌리지 않는다. pytest는 계속 로컬 `cs_weekly_test`에서 돌린다(시험이 매번 테이블을 비우므로 RDS를 시험 DB로 쓰지 않는다). 정할 것: ① RDS는 퍼블릭 접근을 끄므로(AD-6) 로컬 PC에서 바로 붙을 수 없다. 터널(SSM·배스천) 같은 접속 방법을 인프라 담당과 정한다 ② 로컬 개발 DB의 시연 데이터(계정·보고서·이슈·읽음 기록)를 옮길지(`pg_dump` → 복원), 새로 올릴지 ③ 덤프 파일은 저장소에 넣지 않는다.
-- 빈 DB 만드는 순서(2026-12-03 임시 DB로 두 번 예행, 0009 포함): ① 소유자 계정으로 `alembic upgrade head` ② `psql … -f scripts/db_roles.sql`(앱 계정 `cs_app` 권한. 계정이 없으면 만들지만 비밀번호는 따로 정한다) ③ `python -m scripts.seed` ④ `python -m scripts.load_samples`(아직 오지 않은 주는 넣지 않는다) ⑤ 필요하면 `python -m scripts.backfill_reports`. 슈퍼유저가 아닌 소유자(역할 생성 권한만)로도 ①②가 통과했다. 확장은 쓰지 않는다(JSONB·identity 열, PostgreSQL 10 이상). downgrade 0009→0008, 0008→0007 확인. 로컬은 18.6이라 RDS 버전이 낮으면 pg_dump 이전은 실패할 수 있다(빈 DB에 새로 만드는 쪽은 무관).
+- RDS로 옮길 때(시점 미정. 개발·시험은 계속 로컬 PostgreSQL): 앱은 `DATABASE_URL`·`MIGRATION_DATABASE_URL`만 바꾼다. Supabase 전용 기능(Data API·Auth·Storage·RLS 정책)을 쓰지 않아 코드는 바꾸지 않는다. 순서: 소유자 계정으로 `alembic upgrade head`(0001~0009) → `python -m scripts.apply_roles --allow-remote`(`db_roles.sql`)로 앱 계정 `cs_app` 만들고 권한 주기 → 연결 문자열 끝에 `?sslmode=require`(T-34). 배포 DB에는 시드를 돌리지 않는다. pytest는 계속 로컬 `cs_weekly_test`에서 돌린다(시험이 매번 테이블을 비우므로 RDS를 시험 DB로 쓰지 않는다). 정할 것: ① RDS는 퍼블릭 접근을 끄므로(AD-6) 로컬 PC에서 바로 붙을 수 없다. 터널(SSM·배스천) 같은 접속 방법을 인프라 담당과 정한다 ② 로컬 개발 DB의 시연 데이터(계정·보고서·이슈·읽음 기록)를 옮길지(`pg_dump` → 복원), 새로 올릴지 ③ 덤프 파일은 저장소에 넣지 않는다.
+- 빈 DB 만드는 순서(2026-12-03 임시 DB로 두 번 예행, 0009 포함): ① 소유자 계정으로 `alembic upgrade head` ② `python -m scripts.apply_roles`(psql 없이 `db_roles.sql` 실행, 앱 계정 `cs_app` 권한. 계정이 없으면 만들고, 비밀번호는 `--password-env`로 정한다. 2026-12-03 추가) ③ `python -m scripts.seed` ④ `python -m scripts.load_samples`(아직 오지 않은 주는 넣지 않는다) ⑤ 필요하면 `python -m scripts.backfill_reports`. 슈퍼유저가 아닌 소유자(역할 생성 권한만)로도 ①②가 통과했다. 확장은 쓰지 않는다(JSONB·identity 열, PostgreSQL 10 이상). downgrade 0009→0008, 0008→0007 확인. 로컬은 18.6이라 RDS 버전이 낮으면 pg_dump 이전은 실패할 수 있다(빈 DB에 새로 만드는 쪽은 무관).
 - 안전장치(2026-12-03): pytest는 시험 DB 주소가 로컬(localhost·127.0.0.1·::1·소켓)이 아니면 시작하지 않는다(시험이 테이블을 비우므로). `seed`·`load_samples`·`backfill_reports`·`purge_pii`·`admin_sql_log`는 로컬 DB가 아니면 거부하고 `--allow-remote`를 줄 때만 실행한다. 주소(비밀번호 포함)는 출력하지 않는다.
 - 개인정보 정리 `python -m scripts.purge_pii [--days N] [--apply]`: 소유자 계정 전용. 접수일시가 보관 기간(`PII_RETENTION_DAYS`)보다 오래된 상담 행에서 ① 문의내용·처리내용 속 같은 행의 고객명·주소·주문번호와 전화·카드·주민·계좌·API 키·이메일 형태를 가리고 ② 개인정보 5칸을 비우고(고객명·전화번호·이메일은 빈 문자열, 주소·주문번호는 NULL) ③ `pii_purged_at`을 기록한다. 같은 기간이 지난 보안 기록의 접속 IP도 비운다. 기본은 대상 건수만 보여 주고 `--apply`를 줄 때만 실행한다(되돌릴 수 없으니 먼저 백업). 보안 기록에 `pii_purge` 한 줄(건수만). 2026-12-03 현재 만들기만 했고 개발 DB에는 실행하지 않았다.
 - DB 직접 수정 기록 `python -m scripts.admin_sql_log --what "…" --table issues --rows 2`: 소유자 계정으로 DB를 직접 고쳤을 때 보안 기록에 `admin_sql` 한 줄(무엇을, 몇 건)을 남긴다. 설명은 80자까지이고 개인정보 형태는 가린다.
@@ -743,7 +743,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 |---|---|---|
 | Q-5 | LLM 업체별 모델 | 환경 변수로 입력. 로컬은 Claude `claude-sonnet-5-5`(유료, 사용량 과금), Gemini `gemini-3.1-flash-lite`(무료 키, 가상 데이터만), Groq `openai/gpt-oss-20b`(입력 분량 초과로 사실상 실패) |
 | Q-6 | R2·R3 기준값 | 5건, 30%·10건 |
-| Q-9 | 외부 접속 주소·HTTPS | `APP_BASE_URL` |
+| Q-9 | 외부 접속 주소·HTTPS | `APP_BASE_URL`. 1차 배포는 `http://<고정 IP>`(Ingress Controller, Traefik 예정), 도메인 전까지 `GOOGLE_*` 비움(2026-12-03 인프라 답변). https·도메인은 미정 |
 | Q-14 | 링크 메일 범위·유효 기간 | 유효 기간 없음, 본문은 7.4 |
 | Q-15 | 위험도 기준값 | 80(잠정, 7.3.1 코드 수식. 2026-12-01 70→80) |
 | Q-16 | 자동 게시 허용 여부 | 켬. `AUTO_PUBLISH_ENABLED`로 끌 수 있다 |
@@ -751,7 +751,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 협의 32 | 열람 승인 단위 | 계정 단위(그룹 1개) |
 | DB 전환 | 개발·시연 DB를 로컬 PostgreSQL에서 AWS RDS로(시점 미정, 2026-12-03 팀장: 개발·시험은 로컬에서 계속) | 설정만 바꾼다(`DATABASE_URL`, `MIGRATION_DATABASE_URL`, `?sslmode=require`). 접속 방법과 데이터 이전은 11장 |
 | 협의 34 | 탈퇴 비밀번호 전달 방식 | DELETE 본문 |
-| 협의 35 | 가입 이메일 중복 응답, 시도 횟수 제한 | 409 유지. 계정 잠금(5회·15분)과 IP별 횟수 제한을 앱에 넣었다. Ingress와 앱 중 어디에 둘지는 인프라와 결정(T-05) |
+| 협의 35 | 가입 이메일 중복 응답, 시도 횟수 제한 | 409 유지. 계정 잠금(5회·15분)과 IP별 횟수 제한을 앱에 넣었다. **정리(2026-12-03 인프라 답변): 이중 적용** — 앱 제한은 그대로 두고 Traefik `RateLimit`을 로그인·가입·비밀번호 찾기에 더한다. Traefik 값은 Ingress 설치 때 정한다(T-05). IP는 `X-Forwarded-For` 마지막 값(SNAT 없이 구성, 배포 뒤 `security_events`로 확인) |
 | 협의 37 | 승인 후 역할 반영 | 요청마다 DB에서 읽음, 화면은 다시 로그인 |
 | 보안 | 권한 거부를 404로 통일할지, 원본 행 개인정보 가림, 가드레일 패턴 | 작성자·수신자에게는 없는 자료도 403(검토자는 404), 기본 가림(`SHOW_PII_IN_RAW_ROWS=false`, 2026-12-02), 규칙 파일 한 곳 |
 | 미정 | 가입 때 이메일 본인 확인 | 하지 않는다. 팀장이 열람 승인할 때 확인(운영 절차) |
@@ -760,7 +760,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 미정 | 로그인 유지 쿠키의 미사용 시간 제한 | 없음. 정하면 설정값 `SESSION_IDLE_MINUTES`(0이면 끔)로 둔다(이름만 정함, 구현 안 함) |
 | 협의(보안) | T-08 '토큰은 메모리에만' 변경 | 접근 토큰은 메모리에만 두고, 새로고침용 HttpOnly 세션 쿠키를 더했다(4.6). 쿠키 서명 키는 지금 `JWT_SECRET`과 같다(바꾸면 접근 토큰과 쿠키가 함께 무효). 쿠키용 키를 따로 둘지(`SESSION_SECRET`)도 함께 정한다. 보안 담당 확인 필요 |
 | 협의(보안) | 원본 행 개인정보 기본값과 가림 범위, 4주 추이 범위 | `SHOW_PII_IN_RAW_ROWS` 기본 false. 가림: 고객명·전화번호·이메일·주소·주문번호 + 문의내용·처리내용 속 개인정보 형태(상담원 이름은 그대로). 4주 추이는 보는 사람의 조회 범위(T-36)로 제한. 보안 담당 확인 대기 |
-| 협의(인프라) | 배포 환경의 0008 실행 방법 | 소유자 계정으로 `alembic upgrade head`(0008: reports 칸 5개 추가, 기존 행 소급 없음). 실행 전 백업. 배포 파이프라인의 어느 단계(작업·Job)에서 돌릴지 인프라 담당 결정 대기 |
+| 협의(인프라) | 배포 환경에서 마이그레이션·스크립트 실행(B-11) | **정리(2026-12-03 인프라 답변): A안.** 이미지에 `scripts/`를 넣고(Dockerfile 변경은 인프라 담당 PR), 같은 이미지의 Job에서 `alembic upgrade head` → `python -m scripts.apply_roles`, `purge_pii`는 CronJob. 소유자 계정 비밀값은 Job·CronJob용 Secret에만(서버용 Secret과 분리). 실행 전 백업 |
 | 협의(인프라) | 같은 도메인 배포 조건 | 화면과 `/api`를 같은 출처로 배포해야 로그인 유지 쿠키(SameSite=Strict·Path)와 Origin 검사가 동작한다. `APP_BASE_URL`은 화면 주소와 같게. 다른 도메인으로 나누면 이 방식은 쓸 수 없다 |
 
 ## 14. 범위 제외
@@ -845,6 +845,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-12-03 | 승인 전·거절 계정의 메일 | 수신자 목록에 켜져 있어도 같은 이메일의 계정이 승인 전(PENDING)·거절(REJECTED)이면 처음 전달·재전달·다시 알림에서 뺀다(비활성·중지와 같은 방식). 그 전에는 이 두 상태의 주소로 메일이 나갔다. 팀장이 승인하면 그때부터 재전달 대상이다. 계정이 없는 주소는 지금처럼 목록만으로 받는다 |
 | 2026-12-03 | 이슈 표시 2가지(DB 변경 없음) | ① 팀장이 해결을 되돌려 '조치 중'이 되었는데 결과 칸이 되돌리기 전 결과 그대로면, 이슈 화면과 8절에 '이전 결과(팀장이 되돌림)'를 앞에 붙인다(담당 부서가 결과를 고치거나 다시 해결하면 붙지 않음). ② 열린 이슈와 같은 규칙·대상이 이번 보고서에서도 판정되면(새 이슈는 만들지 않음) 8절 그 이슈 줄에 '이번 기간에도 해당'과 이번 숫자를 적는다. 8절은 생성 시점의 기록이라 이미 만든 보고서에는 붙지 않는다 |
 | 2026-12-03 | 팀 저장소 반영 방식 | 11/30·12/2의 '팀 저장소에는 아직 올리지 않는다'를 바꿨다. 로컬에서 구현·시험한 것을 팀 저장소 main과 한 번 합친 뒤(`--allow-unrelated-histories`), 팀 저장소 반영은 PR로만 한다. PR 검토자는 인프라 담당(Junu-Park)이고 확인 전에는 머지하지 않으며 머지는 팀장이 한다. main 직접 push와 강제 push는 하지 않고, 새 브랜치는 만들지 않는다. 작업 전 최신 main을 받고 로컬 시험을 통과한 뒤 PR을 올린다 |
+| 2026-12-03 | 인프라 검토 의견 반영 | 팀 저장소 반영 PR 검토에서 인프라 담당이 답한 것을 받아들였다. ① B-11은 A안(이미지에 `scripts/`, 소유자 계정 비밀값은 Job·CronJob에만, Dockerfile 변경은 인프라 담당 PR) ② psql 없이 권한을 주는 `scripts/apply_roles.py`(소유자 계정만, 로컬이 아니면 `--allow-remote`, 여러 번 실행해도 같음, 비밀번호는 `--password-env`) ③ Ingress Controller는 Traefik 예정(ALB 아님) ④ `X-Forwarded-For` 마지막 값 유지(SNAT 없이) ⑤ 횟수 제한은 앱 + Traefik RateLimit 이중 ⑥ 1차 배포 `APP_BASE_URL=http://<고정 IP>`, 도메인 전까지 `GOOGLE_*` 비움 ⑦ Secret은 서버용과 마이그레이션 Job용으로 분리 ⑧ ConfigMap `API_DOCS_ENABLED=false`·`MAIL_PROVIDER=smtp`·`SHOW_PII_IN_RAW_ROWS=false`. http 고정 IP에서 세션 쿠키·Origin 검사·메일 링크가 동작하는 것을 시험으로 확인했다(`APP_BASE_URL`에 `:80`을 적지 않는다, PWA 설치는 https에서만) |
 | 2026-11-30 | 비밀번호 규칙 (협의 16 잠정값 변경) | 10자 이상(`PASSWORD_MIN_LENGTH`), 영문·숫자·특수문자 중 2종류 이상, 같은 문자 4번 연속·연속된 문자 4개 금지, 흔한 비밀번호 금지, 이메일 아이디·이름 포함 금지. 규칙은 `backend/app/core/password_policy.py` 한 곳 |
 | 2026-11-30 | 로그인 시도 제한 (협의 35 잠정값 변경) | 비밀번호 연속 5회 실패(`LOGIN_MAX_FAILURES`) 시 계정을 15분(`LOGIN_LOCK_MINUTES`) 잠금. 잠긴 동안 응답은 다른 실패와 같은 401. `users`에 `failed_login_count`, `locked_until` 열 추가(마이그레이션 0002, 시트 DB 설계에 없는 열). 없는 이메일·IP 단위 제한은 Ingress에서 한다 |
 | 2026-11-30 | 보안 응답 헤더 | API 응답에 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`, `/api`에는 `Cache-Control: no-store`. HSTS는 Ingress(Q-9) |

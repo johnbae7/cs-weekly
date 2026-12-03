@@ -4,7 +4,7 @@
 **이 문서를 바꾸는 PR은 인프라 담당을 리뷰어로 지정**합니다 (`.github/CODEOWNERS`).
 바꾸는 순서: 이 문서 → 앱 코드 → 인프라 저장소 설정.
 
-> 2026-12-03 개정본은 로컬에서 코드에 맞춰 고친 것입니다. **팀 저장소에 반영할 때는 인프라 담당 리뷰를 받아야 합니다**(아직 받지 않음). 변경 기록의 작성 칸은 팀 저장소 원래 표기대로 역할 이름으로 씁니다.
+> 2026-12-03 개정본은 코드에 맞춰 고친 것이고, 인프라 담당 검토를 거쳐 팀 저장소에 반영했습니다(PR #3). 검토 의견(B-11 A안, Ingress Controller, 1차 배포 조건)은 아래 각 절과 10절 변경 기록에 반영했습니다. 변경 기록의 작성 칸은 팀 저장소 원래 표기대로 역할 이름으로 씁니다.
 
 ## 1. 저장소 역할
 
@@ -26,7 +26,8 @@
 - 실행 사용자를 숫자 UID로 지정해, Kubernetes `runAsNonRoot: true` 검사를 통과할 수 있게 했습니다.
 - 이미지는 `linux/arm64`로 빌드합니다(노드가 ARM, AWS Graviton). 새 라이브러리를 추가할 때 ARM(aarch64) 지원 여부를 확인해 주세요.
   - 2026-12-03 점검(빌드는 하지 않음): `backend/requirements.txt`의 라이브러리는 모두 aarch64 휠이 있습니다(psycopg[binary], pandas, bcrypt, cryptography, uvicorn[standard], anthropic 포함). 프론트 `package-lock.json`에 esbuild·rollup의 linux-arm64-musl 패키지가 들어 있어 `node:24-alpine`(arm64)에서 `npm ci`가 됩니다. GitHub의 기본 실행기는 x86이므로 arm64 이미지는 buildx(QEMU) 또는 ARM 실행기로 빌드해야 합니다.
-- backend 이미지에는 `app/`, `alembic.ini`, `migrations/`만 들어갑니다. `scripts/`(db_roles.sql, seed, purge_pii, admin_sql_log 등)와 `tests/`는 들어가지 않습니다. 배포 환경에서 스크립트를 어떻게 돌릴지는 정하지 않았습니다(B-11, 8절).
+- backend 이미지에는 지금 `app/`, `alembic.ini`, `migrations/`만 들어갑니다. `tests/`는 넣지 않습니다.
+- **B-11 확정: A안**(이미지에 `scripts/` 포함, 소유자 계정 비밀값은 Job·CronJob에만). `scripts/`를 넣는 Dockerfile 변경은 인프라 담당 PR로 합니다(이 저장소의 다른 PR에서는 Dockerfile을 바꾸지 않음). 실행 방법은 8절.
 
 ## 3. 경로
 
@@ -42,7 +43,10 @@
 - 프론트는 백엔드를 **상대 경로 `/api`**로만 호출합니다. 도메인이나 포트를 코드에 쓰지 않습니다.
 - 개발 중에는 Vite 프록시가, 배포 후에는 Ingress가 `/api`를 백엔드로 보냅니다.
 - **화면과 API는 같은 도메인(같은 출처)이어야 합니다.** `/`와 `/api`를 한 호스트에서 경로로 나눕니다. 이유: ① 새로고침용 세션 쿠키(`cs_session`)가 `SameSite=Strict`, 경로 `/api/auth/session`이고 ② 세션 되살리기 요청의 `Origin`을 `APP_BASE_URL`의 출처와 비교하며 ③ 앱에 CORS 설정이 없습니다. `APP_BASE_URL`은 그 공개 주소(`https://…`)로 둡니다. `https`이면 쿠키에 `Secure`가 붙습니다.
-- 접속 IP는 `X-Forwarded-For`의 **마지막 값**을 씁니다(로그인·가입 횟수 제한, 보안 기록의 접속 IP). Ingress가 이 헤더 끝에 실제 접속 주소를 붙여야 합니다.
+- 접속 IP는 `X-Forwarded-For`의 **마지막 값**을 씁니다(로그인·가입 횟수 제한, 보안 기록의 접속 IP). Ingress Controller가 이 헤더 끝에 실제 접속 주소를 붙여야 합니다.
+  - 인프라 담당 동의(2026-12-03): Ingress Controller는 **SNAT 없이** 구성해 실제 접속 주소가 남게 합니다. 배포 뒤 `security_events.ip`에 실제 접속 주소가 찍히는지 확인합니다(노드·Pod 주소만 찍히면 구성을 다시 봄).
+  - **인프라 담당 확인 완료(2026-12-03):** Traefik에서 실제 접속 IP가 앱까지 전달되고, 가짜 `X-Forwarded-For` 헤더는 Traefik이 버립니다. SNAT가 일어나면 모든 사용자가 로그인·가입 횟수 제한을 함께 쓰게 되므로, **1차 배포 점검 항목 '`security_events.ip`에 실제 사용자 IP가 찍히는지'는 앱 쪽 확인으로 유지**합니다.
+- **요청 횟수 제한은 이중으로** 겁니다: 앱(Pod 메모리, 4절 요청 제한)과 Ingress Controller(Traefik `RateLimit` 미들웨어, IP별)를 `/api/auth/login`, `/api/auth/signup`, `/api/auth/password/forgot`에 함께 적용합니다. Traefik 쪽 값은 Ingress 설치 때 정합니다(인프라 담당).
 - **업로드 최대 크기** (업로드 API 구현 때 다시 확인)
 
   | 항목 | 값 |
@@ -110,7 +114,7 @@
 | `MAIL_ALLOWED_DOMAINS` | | | 수신자 목록에 넣을 수 있는 도메인(쉼표). 비면 제한 없음 |
 | `NOTIFY_REQUESTER_ENABLED` | | `true` | 작성자에게 게시·반려·생성 실패 알림 메일 |
 | `AWS_REGION` | | `ap-northeast-2` | AWS 리전(RDS·SES). 지금 앱 코드는 읽지 않음(SES 발송 미구현, RDS는 연결 문자열로 접속). 팀 저장소 약속값(11/25)에서 이어 옴 |
-| `APP_BASE_URL` | | `http://localhost:5173` | 공개 주소(Ingress). 메일 링크, 세션 쿠키 `Secure`, `Origin` 검사, Google 리디렉션에 씀(3절 같은 도메인 조건) |
+| `APP_BASE_URL` | | `http://localhost:5173` | 공개 주소(Ingress). 메일 링크, 세션 쿠키 `Secure`, `Origin` 검사, Google 리디렉션에 씀(3절 같은 도메인 조건). **1차 배포는 `http://<고정 IP>`**(포트·경로 없이. `:80`을 적으면 브라우저 Origin과 달라 새로고침 로그인이 403). 도메인이 생기면 `https://<도메인>` |
 
 **판정·운영**
 
@@ -122,6 +126,13 @@
 | `ISSUE_DEPARTMENT_DEFAULT`, `ISSUE_DEPARTMENT_OVERRIDES` | `ops`, | 이슈 담당 부서 |
 | `SHOW_PII_IN_RAW_ROWS` | `false` | 원본 행 조회에서 개인정보 표시. 운영은 `false` |
 | `PII_RETENTION_DAYS` | `0` | 상담 개인정보 보관 기간(일). 0이면 정리 안 함. 정리는 앱이 아니라 `scripts/purge_pii.py`(소유자 계정)가 함 |
+
+**1차 배포 값 (인프라 담당 답변, 2026-12-03)**
+
+- Secret은 **둘로 나눕니다.** 서버용(`DATABASE_URL`(cs_app), `JWT_SECRET`, `SESSION_SECRET`, LLM 키, `SMTP_USER`·`SMTP_PASSWORD`)과 마이그레이션 Job용(`MIGRATION_DATABASE_URL`(소유자 계정), cs_app 비밀번호). 서버 Pod에는 마이그레이션 Job용 Secret을 넣지 않습니다.
+- ConfigMap 필수값: `API_DOCS_ENABLED=false`, `MAIL_PROVIDER=smtp`, `SHOW_PII_IN_RAW_ROWS=false`(`MAIL_AUTH_PROVIDER`는 비워 둠).
+- `APP_BASE_URL=http://<고정 IP>`. 도메인이 생기기 전까지 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`·`GOOGLE_ALLOWED_DOMAINS`는 비웁니다(Google 로그인 꺼짐, 화면에 버튼이 나오지 않음).
+- http 고정 IP에서 확인한 것(코드·시험 `test_http_ip_deploy.py`): 세션 쿠키는 `Secure` 없이 심어지고 새로고침 로그인이 됨, `Origin` 검사는 `http://<고정 IP>`와 맞으면 통과, 메일 링크는 `http://<고정 IP>/view/{id}`. https가 아니어서 PWA 설치(서비스 워커)는 되지 않습니다(브라우저가 막음, 앱은 오류 없이 건너뜀).
 
 **배포에 넣지 않는 변수**: `TEST_DATABASE_URL`·`TEST_MIGRATION_DATABASE_URL`(pytest 전용, 로컬 DB만 허용), `SEED_PASSWORD`(로컬·개발 시드 전용).
 
@@ -176,22 +187,26 @@
 | 개발 중 | 로컬 `backend/` 폴더에서 같은 명령으로 로컬 PostgreSQL에 적용(적용 전 `pg_dump` 백업) |
 | 새 마이그레이션 만들기 (백엔드 담당) | `alembic revision --autogenerate -m "설명"` |
 
-**빈 DB를 처음 만드는 순서** (2026-12-03 임시 DB와 시연용 DB에서 확인, 슈퍼유저가 아닌 소유자 계정으로도 통과)
+**빈 DB를 처음 만드는 순서**: `alembic upgrade head` → `python -m scripts.apply_roles` → 첫 팀장 계정 → 서버 시작 (2026-12-03 임시 DB와 시연용 DB에서 확인, 슈퍼유저가 아닌 소유자 계정으로도 통과. 1~2번은 같은 이미지의 Job에서 소유자 계정 Secret으로 실행)
 
 1. 소유자 계정으로 `alembic upgrade head` (0001~0009)
-2. 소유자 계정으로 `psql "<소유자 연결 문자열>" -v ON_ERROR_STOP=1 -f backend/scripts/db_roles.sql` → 앱 계정 `cs_app` 생성·권한. 비밀번호는 파일에 없으므로 `\password cs_app`으로 따로 정하고 `DATABASE_URL`에 넣음
+2. 소유자 계정으로 `python -m scripts.apply_roles` (psql 없이 `db_roles.sql` 실행) → 앱 계정 `cs_app` 생성·권한. 처음에는 `--password-env <변수 이름>`으로 cs_app 비밀번호를 정하고(값은 출력하지 않음) 같은 값을 `DATABASE_URL`에 넣음. 로컬이 아닌 DB는 `--allow-remote`를 붙임
 3. 첫 팀장 계정(제안, 팀 결정 전): 배포 DB에는 시드를 돌리지 않습니다. 가입 화면으로 계정을 만든 뒤 소유자 계정으로 역할·상태를 팀장(`reviewer`, `ACTIVE`)으로 바꾸고 `python -m scripts.admin_sql_log --what "…" --table users --rows 1 --allow-remote`로 기록합니다. 팀장 권한을 바로 만드는 스크립트는 두지 않습니다(prd.md 비상 복구). 비밀번호를 잊으면 `python -m scripts.set_password --account <이메일>`. 평소 팀장은 2명을 둡니다
 4. 서버 시작(`DATABASE_URL`은 `cs_app`)
 
 - 테이블을 새로 만드는 마이그레이션이 생기면 2번을 다시 실행합니다(여러 번 실행해도 결과가 같음).
 - 스크립트(`seed`·`load_samples`·`backfill_reports`·`purge_pii`·`admin_sql_log`)는 DB 주소가 로컬이 아니면 멈추고 `--allow-remote`를 줄 때만 실행합니다. pytest는 로컬 시험 DB만 허용합니다.
-- **`scripts/`는 이미지에 없습니다(B-11).** 2·3번과 `purge_pii` 주기 실행을 클러스터에서 할지, 운영자 PC에서 터널로 할지 정해야 합니다(선택지는 `docs/memo-infra.md`).
+- **B-11 확정: A안.** 이미지에 `scripts/`를 넣고(Dockerfile 변경은 인프라 담당 PR), 2번은 마이그레이션 Job, `purge_pii`는 CronJob으로 돌립니다. 소유자 계정 비밀값은 Job·CronJob에만 줍니다. Job 명령에 `--allow-remote`를 명시합니다.
+- **순서 의존:** `apply_roles` Job은 인프라 담당의 Dockerfile PR(B-11, 이미지에 `scripts/` 포함)이 반영된 이미지에서만 동작합니다. 그 전 이미지에는 `scripts/`가 없습니다.
+- **2번 실행 계정 조건:** 테이블 소유자이면서 `cs_app`을 만들고 비밀번호를 바꿀 수 있어야 합니다(`CREATEROLE`, PostgreSQL 16 이상은 `cs_app`에 대한 `ADMIN` 권한 → `cs_app`을 만든 계정 또는 RDS 마스터 계정). 권한이 없으면 아무것도 바꾸지 않고 오류 코드(42501)와 안내만 출력하고 멈춥니다(연결 문자열·비밀번호는 출력하지 않음). **어느 계정으로 Job을 돌릴지는 인프라 담당 결정 사항**입니다(질문: `docs/memo-infra.md` 11번).
+- **비밀번호는 평문으로 보내지 않습니다**(2026-12-03): `apply_roles`가 SCRAM-SHA-256 값을 만들어 `ALTER ROLE … PASSWORD '<SCRAM 값>'`으로 보냅니다. DB 서버 문장 로그(`log_statement`)에 평문이 남지 않습니다. 비밀번호는 ASCII로 정합니다.
+- **PostgreSQL 15 미만이면** `public` 스키마의 CREATE 권한이 PUBLIC에 남아 `cs_app`도 테이블을 만들 수 있으므로 `REVOKE CREATE ON SCHEMA public FROM PUBLIC;`을 한 번 실행해야 합니다(15 이상은 기본으로 없음). RDS 버전 확인 필요(질문: `docs/memo-infra.md` 11번).
 
 ## 9. 배포 방식 (인프라)
 
 | 항목 | 값 |
 |---|---|
-| 외부 노출 | **Ingress** (Q-9). Ingress Controller가 고정 IP로 요청을 받아 `/api`는 backend, `/`는 frontend로 보냅니다. kubeadm 클러스터에 클라우드 컨트롤러 매니저(`LoadBalancer` 타입 Service를 AWS 로드밸런서로 만들어 주는 구성 요소)를 설치하지 않으므로 `LoadBalancer` 타입은 쓰지 않습니다 |
+| 외부 노출 | **Ingress** (Q-9). Ingress Controller(Traefik 예정)가 고정 IP로 요청을 받아 `/api`는 backend, `/`는 frontend로 보냅니다. kubeadm 클러스터에 클라우드 컨트롤러 매니저(`LoadBalancer` 타입 Service를 AWS 로드밸런서로 만들어 주는 구성 요소)를 설치하지 않으므로 `LoadBalancer` 타입은 쓰지 않습니다 |
 | Pod 수 | backend 2개, frontend 2개 (시작 값) |
 | 배포 전략 | 롤링 업데이트(rolling update). 새 Pod가 Ready가 된 뒤 옛 Pod를 하나씩 종료 |
 | 상태 확인 | liveness `/health`, readiness `/health/ready` (3절 분리안 그대로) |
@@ -216,3 +231,6 @@ replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 �
 | 2026-11-30 | 팀장 리뷰 반영: 업로드 최대 크기(앱 5MB·5,000행, Ingress 10MB), `MAIL_FROM`은 `SMTP_USER`와 같은 주소, 종료 대기 20초 유지 확정, AD-2는 팀 회의에서 확정 | 인프라 담당 |
 | 2026-12-03 | 코드에 맞춰 개정(인프라 담당 리뷰 전, 팀 저장소 반영 때 리뷰 필요): 4절 환경 변수 전체(`MIGRATION_DATABASE_URL`·`SESSION_SECRET`·`PII_RETENTION_DAYS` 등), Groq 제외·`LLM_PROVIDER_ORDER` 기본 `claude,gemini`, 개발 DB는 로컬 PostgreSQL, 3절 같은 도메인 조건·`X-Forwarded-For`, 8절 마이그레이션 0009와 마이그레이션 → `db_roles.sql` → 첫 팀장 계정 순서, `scripts/`가 이미지에 없음(B-11), 2절 ARM 점검 결과, 7절 생성 최대 시간 120초, AD-2 구현 반영 | 팀장 |
 | 2026-12-03 | 4절에 `MAIL_AUTH_PROVIDER` 추가(인증 메일만 따로 보내는 방식, 비면 `MAIL_PROVIDER`. 배포는 비워 둠). 인프라 담당 리뷰 전 | 팀장 |
+| 2026-12-03 | 인프라 담당 검토 의견 반영: B-11 A안 확정(이미지에 `scripts/`, Dockerfile은 인프라 담당 PR), 8절 순서에 `python -m scripts.apply_roles`(psql 없이), Ingress Controller(Traefik 예정), `X-Forwarded-For` 마지막 값 동의(SNAT 없이, 배포 뒤 `security_events`로 확인), Traefik RateLimit 이중 적용(값은 Ingress 설치 때), 1차 배포 `APP_BASE_URL=http://<고정 IP>`·`GOOGLE_*` 비움, Secret 서버용·마이그레이션 Job용 분리, ConfigMap 필수값 | 팀장 |
+| 2026-12-03 | PR #4 보완(인프라 담당 검토 대상): 8절 `apply_roles` 실행 계정 조건(CREATEROLE·ADMIN), 비밀번호 SCRAM 값으로 전송, PostgreSQL 15 미만 `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, Dockerfile PR 뒤에만 동작, 3절 SNAT 시 횟수 제한 공유와 1차 배포 점검 항목 | 팀장 |
+| 2026-12-03 | 인프라 담당 공유 반영: X-Forwarded-For 확인 완료(3절), 클러스터 구성·4주차 포트 점검 목록·배포 방식 질문(memo-infra 11·12번) | 팀장 |
