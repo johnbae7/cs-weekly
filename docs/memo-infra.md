@@ -1,7 +1,7 @@
 # 인프라 담당에게 전하는 메모 (2026-12-03 기준)
 
 앱 저장소에서 바뀐 것 중 배포 설정에 영향을 주는 것만 모았습니다. 근거는 `README.md`, `docs/prd.md` 11장·12.4, `.env.example`입니다.
-`docs/contract.md`는 아직 고치지 않았습니다(아래 6번). 값이 다르면 이 메모가 아니라 `.env.example`과 코드가 기준입니다.
+`docs/contract.md`는 12/3에 코드에 맞춰 고쳤습니다(아래 6번, 리뷰 부탁드립니다). 값이 다르면 이 메모가 아니라 `.env.example`과 코드가 기준입니다.
 
 ## 1. 환경 변수
 
@@ -43,8 +43,37 @@
 - 생성 시간: 실제 Claude로 주 780~806건 2회, 업로드부터 초안까지 약 14~17초였습니다(로컬). `LLM_TIMEOUT`·`GENERATION_MAX_SECONDS` 기본값 안입니다.
 - 요청 횟수 제한과 생성 동시 실행 수는 프로세스 메모리에 둡니다. 백엔드 파드를 2개 이상 띄우면 파드마다 따로 셉니다.
 
-## 6. `docs/contract.md`와 다른 점 (문서를 고칠 때 리뷰 요청 예정)
+## 6. `docs/contract.md` 개정 (2026-12-03, 리뷰 필요)
 
-- 4절에 `SESSION_SECRET`·`PII_RETENTION_DAYS`·`MIGRATION_DATABASE_URL`이 없습니다.
-- 4절의 `LLM_PROVIDER_ORDER` 예시가 `claude,gemini,groq`로 남아 있습니다.
-- 4절 DB 설명이 "개발 Supabase"로 남아 있습니다(지금은 로컬 PostgreSQL).
+전에 다르던 3가지(`SESSION_SECRET`·`PII_RETENTION_DAYS`·`MIGRATION_DATABASE_URL` 없음, `LLM_PROVIDER_ORDER` 예시에 groq, DB 설명이 Supabase)를 고쳤고, 아래를 더했습니다. 팀 저장소에 반영할 때 리뷰어로 지정하겠습니다.
+
+- 4절: 환경 변수 전체(분류별 표), 배포에 넣지 않는 변수(`TEST_*`, `SEED_PASSWORD`), `API_DOCS_ENABLED=false`·`MAIL_PROVIDER=smtp`·`SHOW_PII_IN_RAW_ROWS=false`는 운영 필수값
+- 3절: 화면과 API는 **같은 도메인**이어야 함(세션 쿠키 `SameSite=Strict`·경로 `/api/auth/session`, `Origin` 검사, CORS 없음). `X-Forwarded-For` 마지막 값
+- 8절: 0009까지, 마이그레이션 → `db_roles.sql` → 첫 팀장 계정(제안) 순서, `scripts/`는 이미지에 없음
+- 2절: ARM 점검 결과(아래 9번), 7절: 생성 최대 시간 120초(업체 2곳), 9절: AD-2 구현 반영
+
+## 7. 배포 환경에서 스크립트 돌리는 방법 (B-11, 정해야 함)
+
+backend 이미지에는 `app/`·`alembic.ini`·`migrations/`만 들어갑니다. `scripts/`(`db_roles.sql`, `admin_sql_log`, `purge_pii`, `set_password`, `seed` 등)는 없습니다. 배포 DB에서 필요한 것은 `db_roles.sql`(처음 1회, 테이블이 늘 때), `purge_pii`(주기), `admin_sql_log`·`set_password`(가끔)입니다.
+
+| 안 | 방법 | 좋은 점 | 걱정 |
+|---|---|---|---|
+| A. 이미지에 `scripts/` 포함 | Dockerfile에 `COPY scripts ./scripts` 한 줄. 마이그레이션 Job과 같은 방식으로 Job·CronJob 실행 | 클러스터 안에서 RDS에 바로 닿음. `purge_pii`를 CronJob으로 | 서버 Pod에도 관리 스크립트가 들어감(소유자 계정 비밀값은 Job에만 주면 서버 Pod에서는 못 씀). 이미지 크기는 몇 KB |
+| B. 관리용 이미지를 따로 | 같은 Dockerfile에 대상(`--target admin`)을 하나 더 두고 `scripts/`를 그 이미지에만 넣음 | 서버 이미지는 지금 그대로 | 이미지가 2개, 빌드 워크플로 수정 |
+| C. 운영자 PC에서 터널 | SSM 포트 포워딩·배스천으로 RDS에 붙어 로컬 `backend/`에서 실행(`--allow-remote`) | 이미지·클러스터 변경 없음 | 사람이 매번 해야 함. 주기 실행(`purge_pii`)에 안 맞음. 터널 권한 관리 |
+
+- 제 의견은 A + 소유자 계정 비밀값은 Job·CronJob에만 넣기입니다. 다만 Dockerfile 변경이라 인프라 담당 리뷰가 필요하고, 결정 전까지 Dockerfile은 바꾸지 않았습니다.
+- 스크립트는 DB 주소가 로컬이 아니면 `--allow-remote` 없이는 멈춥니다. Job 명령에 이 옵션을 명시해야 합니다.
+
+## 8. 질문: Ingress에서 요청 횟수 제한을 할 수 있는지
+
+- 지금 로그인·가입·생성 횟수 제한은 앱이 **파드 메모리**에서 셉니다. 파드가 2개면 제한이 사실상 2배가 되고, 파드가 재시작되면 초기화됩니다.
+- Ingress Controller에서 IP별 제한(예: ingress-nginx의 `limit-rps`·`limit-connections` 어노테이션, 또는 쓰는 컨트롤러의 같은 기능)을 `/api/auth/login`, `/api/auth/signup`, `/api/auth/password/forgot`에 걸 수 있는지 알려 주십시오. 된다면 앱 제한은 그대로 두고(이중) 앞단 제한을 더하는 쪽을 생각하고 있습니다.
+- 앞단 제한을 걸 때도 앱이 보는 IP(`X-Forwarded-For`의 마지막 값)가 실제 접속 주소여야 합니다.
+
+## 9. CI 변경과 Docker 점검 (2026-12-03)
+
+- `backend-ci.yml`: PostgreSQL 18 서비스 컨테이너를 붙여 **DB 시험까지 CI에서 돕니다**(전에는 DB 시험이 모두 건너뛰어짐). 주소는 `localhost`라 시험의 '로컬 DB만' 안전장치를 통과합니다. 비밀번호는 일회용 컨테이너 전용 값이고 `JWT_SECRET`은 실행할 때마다 만듭니다. 시험이 `data/`·`.env.example`을 읽으므로 이 두 경로가 바뀌어도 돌게 했습니다.
+- `frontend-ci.yml`: `npm test`(화면 시험 5개)를 빌드 전에 돌립니다. 워크플로 파일을 바꾸면 main push에서도 돕니다.
+- 이미지 빌드·업로드 워크플로는 아직 없습니다(인프라 담당 작업). 로컬에 docker가 없어 이미지는 빌드해 보지 않았습니다.
+- Dockerfile 점검(빌드 없이): 지금 의존성·0009·템플릿 경로와 맞아 고칠 것이 없었습니다. `requirements.txt`는 모두 aarch64 휠이 있고, `package-lock.json`에 esbuild·rollup의 linux-arm64-musl이 들어 있습니다. GitHub 기본 실행기는 x86이라 arm64 이미지는 buildx(QEMU) 또는 ARM 실행기가 필요합니다.
