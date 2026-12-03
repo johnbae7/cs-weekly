@@ -27,7 +27,9 @@ from app.services.reports import GROUPS_BY_TRACK
 logger = logging.getLogger(__name__)
 KST = ZoneInfo("Asia/Seoul")
 PUBLISHABLE = ("APPROVED", "AUTO_APPROVED")
-BLOCKED_ACCOUNT_STATUSES = ("DISABLED", "SUSPENDED")
+# 같은 이메일의 계정이 이 상태면 수신자 목록에 켜져 있어도 보내지 않는다.
+# 승인 전·거절은 팀장이 열람을 허락하지 않은 계정이다(2026-12-03 추가). 계정이 없는 주소는 목록만으로 받는다
+BLOCKED_ACCOUNT_STATUSES = ("DISABLED", "SUSPENDED", "PENDING", "REJECTED")
 
 
 def _md(day) -> str:
@@ -142,7 +144,7 @@ def notify_review_request(db: Session, report_id: int) -> int:
 
 
 def allowed_recipients(db: Session, track: str | None) -> list[Recipient]:
-    """전달 가드레일 ②③: 허용 목록의 active 주소 중, 계정이 비활성·중지가 아닌 것."""
+    """전달 가드레일 ②③: 허용 목록의 active 주소 중, 계정이 비활성·중지·승인 전·거절이 아닌 것."""
     groups = GROUPS_BY_TRACK.get(track or "", ())
     blocked = select(User.email).where(User.status.in_(BLOCKED_ACCOUNT_STATUSES))
     return list(

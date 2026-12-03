@@ -97,6 +97,26 @@ def test_redelivery_respects_account_and_allowlist_changes(client, db, world, ou
     assert outbox == [] and _status(db) == "DELIVERED"  # 남은 대상이 없으면 완료로 본다
 
 
+@pytest.mark.parametrize("status", ["PENDING", "REJECTED"])
+def test_unapproved_account_in_allowlist_gets_no_mail(client, db, world, outbox, status):
+    """수신자 목록에 켜져 있어도, 같은 이메일의 계정이 승인 전·거절이면 보내지 않는다(비활성·중지와 같은 방식)."""
+    make_user(db, "wait@example.com", None, status=status)
+    make_recipient(db, "wait@example.com", "exec")
+    _make(client, world)
+    _approve(client, world["reviewer"])
+    assert "wait@example.com" not in [m["to"] for m in outbox]
+    assert "wait@example.com" not in str(_deliveries(db))
+    outbox.clear()
+    assert client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"])).json() == {"queued": 0}
+    client.post("/api/reports/1/remind", headers=auth(world["reviewer"]))
+    assert "wait@example.com" not in [m["to"] for m in outbox]
+    # 팀장이 승인하면 그때부터 재전달 대상이 된다
+    db.execute(text("UPDATE users SET status='ACTIVE', role='recipient', recipient_group='exec' WHERE email='wait@example.com'"))
+    db.commit()
+    assert client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"])).json() == {"queued": 1}
+    assert [m["to"] for m in outbox if m["to"] == "wait@example.com"] == ["wait@example.com"]
+
+
 # ---------------------------------------------------------------- 읽음 기록 (API-22)
 
 
