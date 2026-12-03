@@ -133,6 +133,18 @@
 - ConfigMap 필수값: `API_DOCS_ENABLED=false`, `MAIL_PROVIDER=smtp`, `SHOW_PII_IN_RAW_ROWS=false`(`MAIL_AUTH_PROVIDER`는 비워 둠).
 - `APP_BASE_URL=http://<고정 IP>`. 도메인이 생기기 전까지 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`·`GOOGLE_ALLOWED_DOMAINS`는 비웁니다(Google 로그인 꺼짐, 화면에 버튼이 나오지 않음).
 - http 고정 IP에서 확인한 것(코드·시험 `test_http_ip_deploy.py`): 세션 쿠키는 `Secure` 없이 심어지고 새로고침 로그인이 됨, `Origin` 검사는 `http://<고정 IP>`와 맞으면 통과, 메일 링크는 `http://<고정 IP>/view/{id}`. https가 아니어서 PWA 설치(서비스 워커)는 되지 않습니다(브라우저가 막음, 앱은 오류 없이 건너뜀).
+- **1차 배포 조건(https 전까지)**: 가상 데이터만 넣습니다. 테스트 계정만 쓰고, 다른 곳에서 쓰는 비밀번호는 쓰지 않습니다(http라 비밀번호·토큰이 암호화되지 않음).
+
+**https 전환 계획 (인프라 담당 답변, 2026-12-03)**: 도메인 12/8 결정 → 12/10 적용(cert-manager + Let's Encrypt, 보안 그룹 443 열기) → **12/11 중간 발표는 https**.
+- 전환할 때 앱 쪽 값: `APP_BASE_URL=https://<도메인>`(쿠키에 `Secure`가 붙음), `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`(·`GOOGLE_ALLOWED_DOMAINS`) 설정 → backend 재시작.
+- 되돌리는 절차(`APP_BASE_URL=http://<고정 IP>`로 되돌림, `GOOGLE_*` 비움, 사용자 재로그인)와 HSTS를 `max-age=300`(5분)으로 시작하는 것은 [operations.md 7절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#7-https-전환-계획)을 따릅니다.
+
+**운영 시간 조건 (인프라 담당, 2026-12-03)**: 인스턴스는 **평일 09~18시(한국 시간)에만 켜져 있습니다**(나머지 시간은 중지, [operations.md 2절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#2-켜기끄기와-접속)).
+- (가) **`purge_pii` CronJob 시각은 반드시 이 시간 안**에 둡니다. Kubernetes CronJob의 `schedule`은 `spec.timeZone`을 쓰지 않으면 kube-controller-manager가 도는 곳의 시간대 기준이고, `spec.timeZone`은 v1.27부터 정식 기능입니다(이 클러스터는 v1.37). 그래서 시간대를 명시합니다.
+  - 권장: `timeZone: "Asia/Seoul"`, `schedule: "0 10 * * 1-5"` (평일 10:00 한국 시간)
+  - `timeZone`을 쓰지 않을 때: kube-controller-manager가 UTC라면 같은 시각은 `schedule: "0 1 * * 1-5"`(평일 01:00 UTC = 10:00 KST). **이 클러스터의 kube-controller-manager 시간대는 확인 필요**
+  - 클러스터가 꺼져 있던 시각의 실행은 건너뛸 수 있으므로 09시 직후는 피하고, 실행 결과(Job 성공 여부)를 확인합니다.
+- (나) 메일 속 링크(보고서·이슈·비밀번호 재설정), 시연, 외부 접속 확인은 **이 시간 안에서만 동작**합니다. 그 밖의 시간에 메일 링크를 누르면 접속되지 않습니다.
 
 **배포에 넣지 않는 변수**: `TEST_DATABASE_URL`·`TEST_MIGRATION_DATABASE_URL`(pytest 전용, 로컬 DB만 허용), `SEED_PASSWORD`(로컬·개발 시드 전용).
 
@@ -199,17 +211,18 @@
 - **B-11 확정: A안.** 이미지에 `scripts/`를 넣고(Dockerfile 변경은 인프라 담당 PR), 2번은 마이그레이션 Job, `purge_pii`는 CronJob으로 돌립니다. 소유자 계정 비밀값은 Job·CronJob에만 줍니다. Job 명령에 `--allow-remote`를 명시합니다.
 - **순서 의존:** `apply_roles` Job은 인프라 담당의 Dockerfile PR(B-11, 이미지에 `scripts/` 포함)이 반영된 이미지에서만 동작합니다. 그 전 이미지에는 `scripts/`가 없습니다.
 - **2번 실행 계정 조건:** 테이블 소유자이면서 `cs_app`을 만들고 비밀번호를 바꿀 수 있어야 합니다(`CREATEROLE`, PostgreSQL 16 이상은 `cs_app`에 대한 `ADMIN` 권한 → `cs_app`을 만든 계정 또는 RDS 마스터 계정). 권한이 없으면 아무것도 바꾸지 않고 오류 코드(42501)와 안내만 출력하고 멈춥니다(연결 문자열·비밀번호는 출력하지 않음). **어느 계정으로 Job을 돌릴지는 인프라 담당 결정 사항**입니다(질문: `docs/memo-infra.md` 11번).
-- **비밀번호는 평문으로 보내지 않습니다**(2026-12-03): `apply_roles`가 SCRAM-SHA-256 값을 만들어 `ALTER ROLE … PASSWORD '<SCRAM 값>'`으로 보냅니다. DB 서버 문장 로그(`log_statement`)에 평문이 남지 않습니다. 비밀번호는 ASCII로 정합니다.
+- **비밀번호는 평문으로 보내지 않습니다**(2026-12-03): `apply_roles`가 SCRAM-SHA-256 값을 만들어 `ALTER ROLE … PASSWORD '<SCRAM 값>'`으로 보냅니다. DB 서버 문장 로그(`log_statement`)에 평문이 남지 않습니다. SASLprep 정규화를 하지 않으므로 비밀번호는 ASCII로 정합니다. **배포용 cs_app 비밀번호는 인프라 담당이 ASCII 값(`openssl rand -base64 32` 등)으로 생성**합니다(PR #4 답변, 2026-12-03).
 - **PostgreSQL 15 미만이면** `public` 스키마의 CREATE 권한이 PUBLIC에 남아 `cs_app`도 테이블을 만들 수 있으므로 `REVOKE CREATE ON SCHEMA public FROM PUBLIC;`을 한 번 실행해야 합니다(15 이상은 기본으로 없음). RDS 버전 확인 필요(질문: `docs/memo-infra.md` 11번).
 
 ## 9. 배포 방식 (인프라)
 
 | 항목 | 값 |
 |---|---|
-| 외부 노출 | **Ingress** (Q-9). Ingress Controller(Traefik 예정)가 고정 IP로 요청을 받아 `/api`는 backend, `/`는 frontend로 보냅니다. kubeadm 클러스터에 클라우드 컨트롤러 매니저(`LoadBalancer` 타입 Service를 AWS 로드밸런서로 만들어 주는 구성 요소)를 설치하지 않으므로 `LoadBalancer` 타입은 쓰지 않습니다 |
+| 외부 노출 | **Ingress** (Q-9). Ingress Controller(Traefik(12/3 설치))가 고정 IP로 요청을 받아 `/api`는 backend, `/`는 frontend로 보냅니다. kubeadm 클러스터에 클라우드 컨트롤러 매니저(`LoadBalancer` 타입 Service를 AWS 로드밸런서로 만들어 주는 구성 요소)를 설치하지 않으므로 `LoadBalancer` 타입은 쓰지 않습니다 |
 | Pod 수 | backend 2개, frontend 2개 (시작 값) |
 | 배포 전략 | 롤링 업데이트(rolling update). 새 Pod가 Ready가 된 뒤 옛 Pod를 하나씩 종료 |
 | 상태 확인 | liveness `/health`, readiness `/health/ready` (3절 분리안 그대로) |
+| 반영 방식 | 6443(API 서버)은 외부에 열지 않습니다. 클러스터 안 **Argo CD가 인프라 저장소 변경을 가져가는 방식(pull GitOps)**. 앱 저장소 Actions는 linux/arm64 이미지 빌드 → GHCR 업로드(태그 = 커밋 SHA) → 인프라 저장소의 이미지 태그를 바꾸는 커밋까지 합니다. 롤백은 그 커밋을 되돌림. **1차 배포(12/4)는 인프라 담당이 SSM 터널로 직접**, Argo CD는 12/16 통합 전에 붙임 ([operations.md 6절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#6-배포-방식)). Actions가 인프라 저장소에 쓰는 토큰의 범위는 확인 필요(`docs/memo-infra.md` 11-8) |
 
 **backend 프로세스는 항상 여러 개가 동시에 떠 있다고 보고 만듭니다.**
 replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 함께 떠 있습니다. Pod 수를 늘리거나 Pod가 재시작될 때도 마찬가지입니다.
@@ -233,4 +246,5 @@ replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 �
 | 2026-12-03 | 4절에 `MAIL_AUTH_PROVIDER` 추가(인증 메일만 따로 보내는 방식, 비면 `MAIL_PROVIDER`. 배포는 비워 둠). 인프라 담당 리뷰 전 | 팀장 |
 | 2026-12-03 | 인프라 담당 검토 의견 반영: B-11 A안 확정(이미지에 `scripts/`, Dockerfile은 인프라 담당 PR), 8절 순서에 `python -m scripts.apply_roles`(psql 없이), Ingress Controller(Traefik 예정), `X-Forwarded-For` 마지막 값 동의(SNAT 없이, 배포 뒤 `security_events`로 확인), Traefik RateLimit 이중 적용(값은 Ingress 설치 때), 1차 배포 `APP_BASE_URL=http://<고정 IP>`·`GOOGLE_*` 비움, Secret 서버용·마이그레이션 Job용 분리, ConfigMap 필수값 | 팀장 |
 | 2026-12-03 | PR #4 보완(인프라 담당 검토 대상): 8절 `apply_roles` 실행 계정 조건(CREATEROLE·ADMIN), 비밀번호 SCRAM 값으로 전송, PostgreSQL 15 미만 `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, Dockerfile PR 뒤에만 동작, 3절 SNAT 시 횟수 제한 공유와 1차 배포 점검 항목 | 팀장 |
+| 2026-12-04 | 인프라 답변 반영(인프라 저장소 `docs/operations.md`): 9절 Traefik(12/3 설치)·반영 방식(pull GitOps, Argo CD, 1차 배포는 SSM 터널로 직접), 8절 배포용 cs_app 비밀번호는 인프라 담당이 ASCII로 생성, 4절 1차 배포 조건(가상 데이터·테스트 계정만)·https 전환 계획(12/8 → 12/10 → 12/11)·운영 시간 조건(평일 09~18시, `purge_pii` CronJob 시각과 `timeZone`) | 팀장 |
 | 2026-12-03 | 인프라 담당 공유 반영: X-Forwarded-For 확인 완료(3절), 클러스터 구성·4주차 포트 점검 목록·배포 방식 질문(memo-infra 11·12번) | 팀장 |

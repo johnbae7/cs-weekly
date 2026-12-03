@@ -36,7 +36,7 @@
 ## 4. 로그
 
 - 앱의 INFO 로그가 표준 출력으로 나갑니다(게시 결과, Claude 사용량 토큰 수 등). 형식: `시각 수준 모듈 메시지`. 본문·주소·개인정보는 남기지 않습니다.
-- 보안 기록(`security_events`)에 접속 IP 열이 생겼습니다. IP는 `X-Forwarded-For`의 **마지막 값**을 씁니다. Ingress Controller(Traefik 예정)가 이 헤더의 끝에 실제 접속 주소를 붙이는 구성이어야 맞는 값이 남습니다. 같은 값으로 로그인·가입 횟수 제한도 겁니다. → 인프라 담당 동의: SNAT 없이 구성하고 배포 뒤 `security_events`로 확인(10번).
+- 보안 기록(`security_events`)에 접속 IP 열이 생겼습니다. IP는 `X-Forwarded-For`의 **마지막 값**을 씁니다. Ingress Controller(Traefik(12/3 설치))가 이 헤더의 끝에 실제 접속 주소를 붙이는 구성이어야 맞는 값이 남습니다. 같은 값으로 로그인·가입 횟수 제한도 겁니다. → 인프라 담당 동의: SNAT 없이 구성하고 배포 뒤 `security_events`로 확인(10번).
 
 ## 5. 아직 정해지지 않은 것
 
@@ -100,29 +100,41 @@ backend 이미지에는 `app/`·`alembic.ini`·`migrations/`만 들어갑니다.
 - Google 로그인: `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`이 비면 꺼지고 화면에 버튼이 나오지 않습니다.
 - 안 되는 것(고치지 않음): http는 보안 컨텍스트가 아니라 **PWA 설치(서비스 워커 등록)는 되지 않습니다.** 앱은 오류 없이 건너뜁니다. 그리고 http라 로그인 비밀번호·토큰이 암호화되지 않은 채 오갑니다. 실제 데이터를 넣기 전에 https(도메인·인증서)가 필요합니다.
 
-## 11. 인프라 담당에게 묻는 것 (2026-12-03, 팀 저장소 PR #4)
+## 11. 인프라 담당에게 묻는 것 (2026-12-03, 팀 저장소 PR #4 / 2026-12-04 답변 반영)
+
+답변 문서: 인프라 저장소 [`docs/operations.md`](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md) (읽기만, 인프라 담당 관리)
+
+**해결**
+
+| 번호 | 질문 | 답변(2026-12-03) | 문서 |
+|---|---|---|---|
+| 11-3 | Traefik 앞 SNAT·실제 접속 IP | 해결. Traefik을 작업 노드 1대에 hostPort로 노출해 SNAT 없이 실제 접속 IP가 전달되고, 가짜 `X-Forwarded-For`는 Traefik이 버림(시험 앱 whoami로 확인). `security_events.ip` 값은 **앱 배포 뒤 인프라 담당이 같은 절에 추가**. 1차 배포 점검 항목 '`security_events.ip`에 실제 사용자 IP가 찍히는지'는 앱 쪽 확인으로 유지 | [5절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#5-실제-접속-ip-전달-확인-보안-검증-증거) |
+| 11-5 | 이미지 빌드 뒤 클러스터 반영 방식 | 해결. 6443은 열지 않음. 클러스터 안 **Argo CD가 인프라 저장소 변경을 가져가는 방식(pull GitOps)**. Actions는 linux/arm64 이미지 빌드 → GHCR 업로드(태그 = 커밋 SHA) → 인프라 저장소의 이미지 태그를 바꾸는 커밋까지. **1차 배포(12/4)는 인프라 담당이 SSM 터널로 직접**, Argo CD는 12/16 통합 전에 붙임 | [6절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#6-배포-방식) |
+| 11-6 | 노드 간 보안 그룹·외부 공개 포트 | 해결. 노드 간은 **보안 그룹 자기 참조**(노드끼리만). 외부(0.0.0.0/0)는 **80 하나**(443은 12/3 닫음, https 전환 때 엶) | [1절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#1-외부-노출-범위-2026-12-03-확인) |
+| 11-7 | kubelet-serving CSR 승인 기준 | 해결. 서명자 `kubernetes.io/kubelet-serving`, 요청자 `system:node:<노드명>`, 주체 CN·O, SAN이 그 노드 자신의 이름·사설 IP만인지 대조, 하나라도 다르면 거부. 12/3 승인 3건 기록 | [3절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#3-kubelet-서버-인증서csr-승인-기준) |
+
+**남은 질문**
 
 | 번호 | 질문 | 배경 |
 |---|---|---|
 | 11-1 | `apply_roles` Job을 **어느 DB 계정**으로 돌릴까요? (RDS 마스터 계정 / 별도 소유자 계정) | 실행 계정은 테이블 소유자이면서 `cs_app`을 만들고 비밀번호를 바꿀 수 있어야 합니다(`CREATEROLE`, PostgreSQL 16 이상은 `cs_app`에 대한 `ADMIN` → `cs_app`을 만든 계정 또는 마스터 계정). 권한이 없으면 오류(42501)와 안내만 출력하고 아무것도 바꾸지 않습니다. contract.md 8절 |
 | 11-2 | RDS PostgreSQL **버전**은 몇인가요? | 15 미만이면 `public` 스키마 CREATE 권한이 PUBLIC에 남아 `REVOKE CREATE ON SCHEMA public FROM PUBLIC;`을 한 번 실행해야 합니다. 16 이상이면 11-1의 ADMIN 조건이 적용됩니다 |
-| 11-3 | ~~Traefik 앞 SNAT를 어떻게 막을까요?~~ → **해결됨(2026-12-03 인프라 담당 확인)**: Traefik에서 실제 접속 IP가 앱까지 전달되고, 가짜 `X-Forwarded-For` 헤더는 Traefik이 버림 | **요청:** 확인 방법(보낸 요청·명령)과 결과(`security_events.ip` 값 예시, 가짜 헤더를 넣은 요청의 기록 값)를 문서로 남겨 주십시오(4주차 보안 검증 증거용). 1차 배포 점검 항목 '`security_events.ip`에 실제 사용자 IP가 찍히는지'는 앱 쪽 확인으로 유지합니다. contract.md 3절 |
-| 11-4 | (확인) Dockerfile PR(B-11, 이미지에 `scripts/`)을 언제 올리나요? | `apply_roles` Job은 그 PR이 반영된 이미지에서만 동작합니다. 그 전에는 빈 DB 순서 2번을 실행할 수 없습니다 |
-| 11-5 | 이미지 빌드 뒤 **클러스터에 반영하는 방식**을 정해 주십시오. (예: 사람이 SSM으로 실행 / Actions에서 AWS 권한으로 SSM 실행 / 클러스터가 이미지를 가져오는 방식) | 6443(API 서버)이 외부에 닫혀 있어 GitHub Actions에서 직접 `kubectl`로 배포할 수 없습니다. **12/16 통합 일정에 영향**이 있습니다 |
-| 11-6 | 노드 간 보안 그룹 '전체 허용'이 **보안 그룹 자기 참조(노드끼리만)** 방식인지, **외부(0.0.0.0/0)에 열린 포트가 80뿐인지** 확인해 주십시오 | 4주차에 kubeadm·Calico 필요 포트 기준으로 좁힐 예정(12번). 그 전까지 외부 노출 범위를 확인해 둡니다 |
-| 11-7 | kubelet-serving CSR **승인 기준**을 인계 문서에 기록해 주십시오: 요청자가 `system:node:<노드명>`이고 인증서 안 노드명(CN·SAN)과 같은지, 서명자(`signerName`)가 `kubernetes.io/kubelet-serving`인지 | metrics-server가 kubelet 인증서를 검증하므로(`--kubelet-insecure-tls` 미사용) CSR을 수동 승인합니다. 기준 없이 승인하면 다른 노드 이름의 인증서가 발급될 수 있습니다 |
+| 11-4 | Dockerfile PR(B-11, 이미지에 `scripts/`)은 **언제** 올리나요? | 인프라 담당이 올리기로 함(이미지 빌드 워크플로와 함께, PR #3 검토 답변). **시점만 미정.** `apply_roles` Job은 그 PR이 반영된 이미지에서만 동작합니다 |
+| 11-8 | 앱 저장소 Actions가 인프라 저장소에 쓰는 토큰을 **인프라 저장소 한 곳·쓰기 최소 권한**(fine-grained 토큰 또는 GitHub App)으로 할까요? | 11-5 방식에서 Actions가 인프라 저장소에 이미지 태그 커밋을 합니다. 토큰이 새면 배포 내용을 바꿀 수 있으므로 범위를 저장소 하나·필요한 권한만으로 좁힙니다. operations.md 6절은 "fine-grained 토큰 또는 GitHub App, 대안은 Argo CD Image Updater"까지만 적혀 있어 **확인 필요** |
+| 11-9 | 앱 네임스페이스에서 **메타데이터 주소(169.254.169.254)로 가는 통신을 막을까요?** (예: Calico NetworkPolicy) | 노드는 IMDSv2 hop limit 2라(인프라 저장소 `terraform/main/compute.tf`) 노드 위 모든 파드가 노드 IAM 역할을 쓸 수 있습니다. 지금 노드 역할에는 SSM 권한만 있지만, Parameter Store·S3 권한을 추가하기 **전에** 앱 파드가 그 권한을 얻지 못하게 막는 것을 제안합니다 |
+| 11-10 | 모니터링(Prometheus·Grafana·Discord 알림, 기획 W3)은 **어디까지 진행됐고 언제** 붙나요? | 인프라 저장소 README에 "이어서 추가"로만 적혀 있어 **확인 필요**. 앱은 `/metrics`(contract.md 5절)를 이미 제공합니다 |
 
-- 참고: `apply_roles --password-env`는 비밀번호를 평문으로 보내지 않고 SCRAM-SHA-256 값을 만들어 보냅니다(DB 서버 문장 로그에 평문이 남지 않음). 비밀번호는 ASCII로 정합니다.
+- 참고: `apply_roles --password-env`는 비밀번호를 평문으로 보내지 않고 SCRAM-SHA-256 값을 만들어 보냅니다(DB 서버 문장 로그에 평문이 남지 않음). SASLprep 정규화를 하지 않으므로 **배포용 cs_app 비밀번호는 인프라 담당이 ASCII 값(`openssl rand -base64 32` 등)으로 생성**합니다(PR #4 답변, 2026-12-03).
 
 ## 12. 클러스터 구성 (2026-12-03 인프라 담당 공유)
 
 | 항목 | 내용 |
 |---|---|
-| 클러스터 | kubeadm, 노드 3대, CNI는 Calico |
+| 클러스터 | kubeadm, 노드 3대: 관리 노드(컨트롤 플레인) t4g.medium 1 + 작업 노드 t4g.large 2, Ubuntu 24.04 arm64, Kubernetes v1.37, CNI는 Calico(VXLAN). Traefik은 작업 노드 1대(고정 IP)에 hostPort 80·443, Pod 1개(그 노드가 멈추면 Ingress도 멈추는 단일 장애 지점. 인프라 담당이 알고 선택) |
 | 노드 접속 | SSM Session Manager. 22(SSH)·6443(API 서버)은 외부에 열지 않음. `kubectl`은 SSM 포트 포워딩으로 사용 |
 | metrics-server | `serverTLSBootstrap`으로 kubelet 인증서 검증 유지(`--kubelet-insecure-tls` 미사용). kubelet-serving CSR은 내용 확인 뒤 수동 승인(기준은 11-7) |
 | Traefik | 실제 접속 IP가 앱까지 전달되는 것과, 가짜 `X-Forwarded-For` 헤더를 Traefik이 버리는 것을 확인함(11-3) |
-| 노드 간 보안 그룹 | 현재 전체 허용. 4주차 보안 점검 때 kubeadm·Calico 필요 포트 기준으로 좁힐 예정(11-6) |
+| 노드 간 보안 그룹 | 현재 전체 허용(보안 그룹 자기 참조, 노드끼리만). 외부에 열린 포트는 80 하나. 4주차 보안 점검 때 kubeadm·Calico 필요 포트 기준으로 좁힐 예정(11-6, operations.md 8절) |
 
 **4주차 보안 그룹 축소 때 확인할 포트**
 
@@ -132,11 +144,11 @@ backend 이미지에는 `app/`·`alembic.ini`·`migrations/`만 들어갑니다.
 | 10250/TCP | kubelet(metrics-server 포함) | 노드 간 |
 | 2379–2380/TCP | etcd | 컨트롤 플레인만 |
 | 10257/TCP, 10259/TCP | controller-manager, scheduler | 컨트롤 플레인(노드 간) |
-| 179/TCP | Calico BGP | 노드 간 |
-| IP-in-IP(프로토콜 4) **또는** 4789/UDP(VXLAN) | Calico 캡슐화 — 실제로 쓰는 것 하나만 | 노드 간 |
-| 5473/TCP | Calico Typha(쓰는 경우만) | 노드 간 |
+| 179/TCP | Calico BGP | VXLAN 모드에서 사용 여부 **확인 필요**(operations.md 8절) |
+| 4789/UDP | Calico 캡슐화: **VXLAN**(AWS source/dest check 때문에 항상 VXLAN) | 노드 간 |
+| 5473/TCP | Calico Typha(**사용 중**) | 노드 간 |
 | 30000–32767/TCP | NodePort(쓰는 경우만) | 필요한 범위만 |
-| 80/TCP | 앱 공개(https 전환 뒤 443/TCP) | 외부(0.0.0.0/0)는 이것만 |
+| 80/TCP | 앱 공개. 외부는 **80/TCP 하나**(443은 https 전환 때, 2026-12-03 인프라 담당 확인) | 외부(0.0.0.0/0)는 이것만 |
 
 **포트를 좁힌 직후 시험 순서**
 
