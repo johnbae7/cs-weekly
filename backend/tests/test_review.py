@@ -87,6 +87,9 @@ def test_edit_runs_output_guardrail_again(client, db, world):
     assert events(db, "guardrail_mask")[-1]["reason"] == "edit:phone"
     bad_count = client.patch("/api/reports/1", json={"sections": {"complaints": []}}, headers=auth(world["reviewer"]))
     assert bad_count.status_code == 400
+    week = client.patch("/api/reports/1", json={"sections": {"summary": "47주차에 상담 1건이 접수되었습니다."}}, headers=auth(world["reviewer"]))
+    assert week.status_code == 400 and week.json()["code"] == "VALIDATION_ERROR" and "47주차" in week.json()["message"]
+    assert "47주차" not in db.execute(text("SELECT sections_json->>'summary' FROM reports")).scalar_one()
 
 
 @pytest.mark.parametrize("who", ["uploader", "cs1"])

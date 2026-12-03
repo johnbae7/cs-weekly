@@ -65,6 +65,13 @@ def edit_sections(db: Session, reviewer: User, report: Report, changes: dict) ->
             "집계값과 다른 숫자가 있어 저장하지 않았습니다: " + ", ".join(dict.fromkeys(wrong)),
         )
 
+    weeks = guardrails.week_mentions(texts)  # 생성 때와 같은 규칙: 주차는 제목에 표시되므로 문장에 쓰지 않는다
+    if weeks:
+        raise AppError(
+            400, "VALIDATION_ERROR",
+            "문장에 주차 표현이 있어 저장하지 않았습니다(주차는 제목에 표시됩니다): " + ", ".join(dict.fromkeys(weeks)),
+        )
+
     values = {"sections_json": current, "edited_by": reviewer.id, "edited_at": func.now()}  # '팀장이 일부 수정함'(0008)
     if kinds:  # 고친 문장에 개인정보 형태가 있었다: 가린 채 저장하고 R1 사유를 남긴다
         reasons = list(report.review_reasons or [])

@@ -217,10 +217,12 @@ def _generate(
             db, "guardrail_mask", security_log.BLOCKED, user_id=report.requested_by, target=target,
             reason="output:" + ",".join(output.pii_kinds), commit=False,
         )
-    if output.invalid_evidence_ids or output.number_mismatches:
+    if output.invalid_evidence_ids or output.number_mismatches or output.week_mentions:
         security_log.record(
             db, "guardrail_output", security_log.BLOCKED, user_id=report.requested_by, target=target,
-            reason=f"evidence={len(output.invalid_evidence_ids)} numbers={len(output.number_mismatches)}", commit=False,
+            reason=f"evidence={len(output.invalid_evidence_ids)} numbers={len(output.number_mismatches)}"
+            + (f" weeks={len(output.week_mentions)}" if output.week_mentions else ""),  # 기존 형식은 그대로, 있을 때만 덧붙인다
+            commit=False,
         )
 
     # 7) 판정·트랙
@@ -231,6 +233,7 @@ def _generate(
         resubmit_note=resubmit_note,
         invalid_evidence=len(output.invalid_evidence_ids),
         number_mismatches=len(output.number_mismatches),
+        week_mentions=output.week_mentions,
         risk_score=risk.score if risk else None,
         defects_by_product=defects,
         compare=judge_compare,

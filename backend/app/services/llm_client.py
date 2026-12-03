@@ -112,7 +112,7 @@ def _call_groq(system: str, user: str, settings: Settings, context: dict) -> str
 def _call_mock(system: str, user: str, settings: Settings, context: dict) -> str:
     """가짜 업체. 집계값만으로 문장을 만든다(숫자는 집계값 그대로, 근거 ID는 실제 행에서)."""
     metrics, rows = context["metrics"], context["rows"]
-    kpi, period = metrics["kpi"], metrics["period"]
+    kpi = metrics["kpi"]
     types = sorted(metrics["by_type"], key=lambda t: -t["count"])
     top = metrics["top_products"][0] if metrics["top_products"] else None
     compare = metrics.get("compare")
@@ -121,7 +121,7 @@ def _call_mock(system: str, user: str, settings: Settings, context: dict) -> str
         return [r["consult_id"] for r in rows if r["inquiry_type"] == inquiry_type][:2]
 
     summary = [
-        f"{period['week_key']} 기간에 상담 {kpi['total']}건이 접수되었고 완료율은 {kpi['completion_rate']}%입니다.",
+        f"이번 기간에 상담 {kpi['total']}건이 접수되었고 완료율은 {kpi['completion_rate']}%입니다.",
         f"문의 유형은 {types[0]['name']}이(가) {types[0]['count']}건으로 가장 많았습니다.",
         (f"상품별로는 {top['product']} 문의가 {top['count']}건으로 가장 많았습니다." if top else "상품이 지정된 문의는 없었습니다."),
     ]
@@ -133,9 +133,9 @@ def _call_mock(system: str, user: str, settings: Settings, context: dict) -> str
     if compare:
         rising = max(compare["by_type"], key=lambda line: line["delta"])
         comparison = (
-            f"비교 기준({compare['previous']['week_key']})보다 {rising['name']} 문의가 {rising['delta']}건 늘었습니다."
+            f"비교 기간보다 {rising['name']} 문의가 {rising['delta']}건 늘었습니다."
             if rising["delta"] > 0
-            else f"비교 기준({compare['previous']['week_key']})보다 늘어난 문의 유형이 없습니다."
+            else "비교 기간보다 늘어난 문의 유형이 없습니다."
         )
     # 위험도는 만들지 않는다(코드가 계산한다). 코드 점수가 있으면 그 점수와 근거를 설명하는 문장만 쓴다
     risk = context.get("risk")

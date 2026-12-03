@@ -98,6 +98,7 @@ def judge(
     compare: dict | None = None,
     injection_found: bool = False,
     resubmit_note: str | None = None,
+    week_mentions: list[str] | None = None,
 ) -> Decision:
     settings = get_settings()
     reasons: list[dict] = []
@@ -147,6 +148,9 @@ def judge(
         reasons.append({"rule": "CHECK", "detail": f"AI가 낸 근거 상담ID {invalid_evidence}개가 업로드에 없어 제외"})
     if number_mismatches:
         reasons.append({"rule": "CHECK", "detail": f"AI 문장 속 숫자 {number_mismatches}개가 집계값·위험도와 다름"})
+    if week_mentions:
+        shown = ", ".join(list(dict.fromkeys(week_mentions))[:3])
+        reasons.append({"rule": "CHECK", "detail": f"AI 문장에 주차 표현이 있음({shown}). 대상 기간과 맞는지 확인하고 지워야 함"})
     if injection_found:
         reasons.append({"rule": "CHECK", "detail": "추가 요청 또는 문의내용에서 지시문 형태 발견(AI에 보내지 않음)"})
 

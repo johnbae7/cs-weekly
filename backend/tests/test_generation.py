@@ -254,6 +254,25 @@ def test_output_guardrail_masks_and_flags(client, db, uploader, llm):
     assert events(db, "guardrail_output")[0]["reason"] == "evidence=1 numbers=1"
 
 
+def test_week_number_in_ai_sentence_goes_to_review(client, db, uploader, llm):
+    """2026-12-03: W48 보고서 요약이 '47주차'로 나온 사례. 주차 표현이 있으면 CHECK 사유로 1트랙."""
+    llm["replies"]["claude"] = {**GOOD, "summary": ["2026년 47주차에 상담 1건이 접수되었습니다.", "배송 문의가 많았습니다.", "W47과 비슷합니다."]}
+    _create(client, uploader, upload_id=_upload_rows(client, uploader, [ROWS[0]]))
+    report = _report(db)
+    assert report["status"] == "PENDING_APPROVAL"
+    reasons = report["review_reasons"]
+    assert [r["rule"] for r in reasons] == ["CHECK"] and "2026년 47주차" in reasons[0]["detail"] and "W47" in reasons[0]["detail"]
+    assert "47주차" in report["sections_json"]["summary"]  # 문장은 그대로 두고 팀장이 고친다
+    assert events(db, "guardrail_output")[0]["reason"] == "evidence=0 numbers=0 weeks=2"
+
+
+def test_prompt_names_both_periods_and_forbids_week_numbers(client, uploader, llm):
+    _create(client, uploader, upload_id=_upload_rows(client, uploader, [ROWS[0]]))
+    _, system, user = llm["calls"][0]
+    assert user.startswith("<periods>\n이번 기간(대상 기간): ") and "비교 기간: 없음\n</periods>" in user
+    assert "주차 번호" in system and "이번 기간" in system and "비교 기간" in system
+
+
 def test_request_review_adds_r4(client, db, uploader, llm):
     _create(client, uploader, upload_id=_upload_rows(client, uploader, [ROWS[0]]), request_review=True)
     assert [r["rule"] for r in _report(db)["review_reasons"]] == ["R4"]

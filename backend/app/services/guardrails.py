@@ -193,6 +193,7 @@ class OutputCheck:
     pii_kinds: list[str] = field(default_factory=list)        # AI 문장에서 발견해 가린 종류 → R1
     invalid_evidence_ids: list[str] = field(default_factory=list)
     number_mismatches: list[str] = field(default_factory=list)
+    week_mentions: list[str] = field(default_factory=list)    # 문장 속 주차 표현('47주차', 'W47') → CHECK
 
 
 def allowed_numbers(metrics: dict) -> set[float]:
@@ -249,6 +250,20 @@ def without_risk_mentions(texts: list[str]) -> list[str]:
     return [_RISK_MENTION.sub("", text or "") for text in texts]
 
 
+_WEEK_MENTION = re.compile(r"(?:\d{4}\s*년\s*)?(?:제\s*)?\d{1,2}\s*주\s*차|(?<![A-Za-z0-9-])\d{4}-W\d{1,2}(?!\d)|(?<![A-Za-z0-9-])W\d{1,2}(?!\d)")
+
+
+def week_mentions(texts: list[str]) -> list[str]:
+    """문장 속 주차 표현('47주차', '2026-W47'). 주차는 제목에 코드가 표시하므로 문장에는 쓰지 않는다.
+
+    2026-12-03 실제 생성에서 대상 기간(W48)을 '47주차'로 쓴 사례가 있어, 맞고 틀림을 가리지 않고 표현 자체를 잡는다.
+    """
+    found = []
+    for text in texts:
+        found += [m.group(0).strip() for m in _WEEK_MENTION.finditer(text or "")]
+    return found
+
+
 def numbers_in(text: str) -> set[float]:
     """문장에 나오는 숫자(위험도 근거 문자열의 숫자를 대조 허용값에 넣을 때 쓴다)."""
     return {float(m.replace(",", "")) for m in re.findall(r"\d+(?:,\d{3})*(?:\.\d+)?", text or "")}
@@ -265,6 +280,7 @@ def check_output(
     - 위험도는 AI 출력에서 읽지 않는다(코드가 계산한다). 응답에 점수가 들어 있어도 쓰지 않는다.
     - 문장 속 숫자는 집계값과 코드 위험도(점수와 근거의 숫자, risk_numbers)에 있는 것만 허용한다.
       '위험도 N점'은 코드 점수와 같아야 한다.
+    - 문장에 주차 표현이 있으면 돌려준다(→ 1트랙). 문장은 그대로 둔다(팀장이 고친다).
     """
     kinds: set[str] = set()
     invalid: list[str] = []
@@ -307,6 +323,7 @@ def check_output(
         pii_kinds=sorted(kinds),
         invalid_evidence_ids=invalid,
         number_mismatches=check_numbers(without_risk_mentions(texts), metrics, extra) + check_risk_mentions(texts, risk_score),
+        week_mentions=week_mentions(texts),
     )
 
 

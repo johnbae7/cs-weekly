@@ -129,3 +129,25 @@ def test_ai_risk_score_is_ignored_and_wrong_mentions_are_flagged(score):
     assert out.number_mismatches == [f"위험도는 {score}점"]
     same = {**raw, "next_actions": ["위험도는 40점입니다."]}
     assert g.check_output(same, set(), METRICS, risk_score=40.0, risk_numbers={40.0}).number_mismatches == []
+
+
+@pytest.mark.parametrize(
+    "text,found",
+    [
+        ("2026년 47주차(11/23~11/29)에 상담 806건이 접수되었습니다.", ["2026년 47주차"]),
+        ("48주차 대비 배송 문의가 늘었습니다.", ["48주차"]),
+        ("2026-W47보다 늘었고 W48에도 이어졌습니다.", ["2026-W47", "W48"]),
+        ("제 3 주차 누적입니다.", ["제 3 주차"]),
+    ],
+)
+def test_week_mentions_are_found(text, found):
+    assert g.week_mentions([text]) == found
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["이번 기간에 상담 806건이 접수되었습니다.", "비교 기간보다 배송 문의가 18건 늘었습니다.", "배송이 2주 넘게 늦었다는 문의입니다.",
+     "상담ID C-W48 문의", "모델명 AW12 불량", ""],
+)
+def test_ordinary_text_has_no_week_mention(text):
+    assert g.week_mentions([text]) == []
