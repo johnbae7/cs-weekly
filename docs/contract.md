@@ -45,6 +45,7 @@
 - **화면과 API는 같은 도메인(같은 출처)이어야 합니다.** `/`와 `/api`를 한 호스트에서 경로로 나눕니다. 이유: ① 새로고침용 세션 쿠키(`cs_session`)가 `SameSite=Strict`, 경로 `/api/auth/session`이고 ② 세션 되살리기 요청의 `Origin`을 `APP_BASE_URL`의 출처와 비교하며 ③ 앱에 CORS 설정이 없습니다. `APP_BASE_URL`은 그 공개 주소(`https://…`)로 둡니다. `https`이면 쿠키에 `Secure`가 붙습니다.
 - 접속 IP는 `X-Forwarded-For`의 **마지막 값**을 씁니다(로그인·가입 횟수 제한, 보안 기록의 접속 IP). Ingress Controller가 이 헤더 끝에 실제 접속 주소를 붙여야 합니다.
   - 인프라 담당 동의(2026-12-03): Ingress Controller는 **SNAT 없이** 구성해 실제 접속 주소가 남게 합니다. 배포 뒤 `security_events.ip`에 실제 접속 주소가 찍히는지 확인합니다(노드·Pod 주소만 찍히면 구성을 다시 봄).
+  - Traefik 앞(LoadBalancer·Service)에서 SNAT가 일어나면 모든 요청이 같은 주소(노드 주소)로 보여 **모든 사용자가 로그인·가입 횟수 제한을 함께 씁니다**(한 사람이 틀리면 다른 사람도 막힘). **1차 배포 점검 항목: `security_events.ip`에 실제 사용자 IP가 찍히는지.** 해결 방식(예: Traefik Service의 `externalTrafficPolicy: Local`)은 인프라 담당 결정 사항입니다(질문: `docs/memo-infra.md` 11번).
 - **요청 횟수 제한은 이중으로** 겁니다: 앱(Pod 메모리, 4절 요청 제한)과 Ingress Controller(Traefik `RateLimit` 미들웨어, IP별)를 `/api/auth/login`, `/api/auth/signup`, `/api/auth/password/forgot`에 함께 적용합니다. Traefik 쪽 값은 Ingress 설치 때 정합니다(인프라 담당).
 - **업로드 최대 크기** (업로드 API 구현 때 다시 확인)
 
@@ -196,6 +197,10 @@
 - 테이블을 새로 만드는 마이그레이션이 생기면 2번을 다시 실행합니다(여러 번 실행해도 결과가 같음).
 - 스크립트(`seed`·`load_samples`·`backfill_reports`·`purge_pii`·`admin_sql_log`)는 DB 주소가 로컬이 아니면 멈추고 `--allow-remote`를 줄 때만 실행합니다. pytest는 로컬 시험 DB만 허용합니다.
 - **B-11 확정: A안.** 이미지에 `scripts/`를 넣고(Dockerfile 변경은 인프라 담당 PR), 2번은 마이그레이션 Job, `purge_pii`는 CronJob으로 돌립니다. 소유자 계정 비밀값은 Job·CronJob에만 줍니다. Job 명령에 `--allow-remote`를 명시합니다.
+- **순서 의존:** `apply_roles` Job은 인프라 담당의 Dockerfile PR(B-11, 이미지에 `scripts/` 포함)이 반영된 이미지에서만 동작합니다. 그 전 이미지에는 `scripts/`가 없습니다.
+- **2번 실행 계정 조건:** 테이블 소유자이면서 `cs_app`을 만들고 비밀번호를 바꿀 수 있어야 합니다(`CREATEROLE`, PostgreSQL 16 이상은 `cs_app`에 대한 `ADMIN` 권한 → `cs_app`을 만든 계정 또는 RDS 마스터 계정). 권한이 없으면 아무것도 바꾸지 않고 오류 코드(42501)와 안내만 출력하고 멈춥니다(연결 문자열·비밀번호는 출력하지 않음). **어느 계정으로 Job을 돌릴지는 인프라 담당 결정 사항**입니다(질문: `docs/memo-infra.md` 11번).
+- **비밀번호는 평문으로 보내지 않습니다**(2026-12-03): `apply_roles`가 SCRAM-SHA-256 값을 만들어 `ALTER ROLE … PASSWORD '<SCRAM 값>'`으로 보냅니다. DB 서버 문장 로그(`log_statement`)에 평문이 남지 않습니다. 비밀번호는 ASCII로 정합니다.
+- **PostgreSQL 15 미만이면** `public` 스키마의 CREATE 권한이 PUBLIC에 남아 `cs_app`도 테이블을 만들 수 있으므로 `REVOKE CREATE ON SCHEMA public FROM PUBLIC;`을 한 번 실행해야 합니다(15 이상은 기본으로 없음). RDS 버전 확인 필요(질문: `docs/memo-infra.md` 11번).
 
 ## 9. 배포 방식 (인프라)
 
@@ -227,3 +232,4 @@ replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 �
 | 2026-12-03 | 코드에 맞춰 개정(인프라 담당 리뷰 전, 팀 저장소 반영 때 리뷰 필요): 4절 환경 변수 전체(`MIGRATION_DATABASE_URL`·`SESSION_SECRET`·`PII_RETENTION_DAYS` 등), Groq 제외·`LLM_PROVIDER_ORDER` 기본 `claude,gemini`, 개발 DB는 로컬 PostgreSQL, 3절 같은 도메인 조건·`X-Forwarded-For`, 8절 마이그레이션 0009와 마이그레이션 → `db_roles.sql` → 첫 팀장 계정 순서, `scripts/`가 이미지에 없음(B-11), 2절 ARM 점검 결과, 7절 생성 최대 시간 120초, AD-2 구현 반영 | 팀장 |
 | 2026-12-03 | 4절에 `MAIL_AUTH_PROVIDER` 추가(인증 메일만 따로 보내는 방식, 비면 `MAIL_PROVIDER`. 배포는 비워 둠). 인프라 담당 리뷰 전 | 팀장 |
 | 2026-12-03 | 인프라 담당 검토 의견 반영: B-11 A안 확정(이미지에 `scripts/`, Dockerfile은 인프라 담당 PR), 8절 순서에 `python -m scripts.apply_roles`(psql 없이), Ingress Controller(Traefik 예정), `X-Forwarded-For` 마지막 값 동의(SNAT 없이, 배포 뒤 `security_events`로 확인), Traefik RateLimit 이중 적용(값은 Ingress 설치 때), 1차 배포 `APP_BASE_URL=http://<고정 IP>`·`GOOGLE_*` 비움, Secret 서버용·마이그레이션 Job용 분리, ConfigMap 필수값 | 팀장 |
+| 2026-12-03 | PR #4 보완(인프라 담당 검토 대상): 8절 `apply_roles` 실행 계정 조건(CREATEROLE·ADMIN), 비밀번호 SCRAM 값으로 전송, PostgreSQL 15 미만 `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, Dockerfile PR 뒤에만 동작, 3절 SNAT 시 횟수 제한 공유와 1차 배포 점검 항목 | 팀장 |

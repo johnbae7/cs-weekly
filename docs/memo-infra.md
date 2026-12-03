@@ -100,3 +100,13 @@ backend 이미지에는 `app/`·`alembic.ini`·`migrations/`만 들어갑니다.
 - Google 로그인: `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`이 비면 꺼지고 화면에 버튼이 나오지 않습니다.
 - 안 되는 것(고치지 않음): http는 보안 컨텍스트가 아니라 **PWA 설치(서비스 워커 등록)는 되지 않습니다.** 앱은 오류 없이 건너뜁니다. 그리고 http라 로그인 비밀번호·토큰이 암호화되지 않은 채 오갑니다. 실제 데이터를 넣기 전에 https(도메인·인증서)가 필요합니다.
 
+## 11. 인프라 담당에게 묻는 것 (2026-12-03, 팀 저장소 PR #4)
+
+| 번호 | 질문 | 배경 |
+|---|---|---|
+| 11-1 | `apply_roles` Job을 **어느 DB 계정**으로 돌릴까요? (RDS 마스터 계정 / 별도 소유자 계정) | 실행 계정은 테이블 소유자이면서 `cs_app`을 만들고 비밀번호를 바꿀 수 있어야 합니다(`CREATEROLE`, PostgreSQL 16 이상은 `cs_app`에 대한 `ADMIN` → `cs_app`을 만든 계정 또는 마스터 계정). 권한이 없으면 오류(42501)와 안내만 출력하고 아무것도 바꾸지 않습니다. contract.md 8절 |
+| 11-2 | RDS PostgreSQL **버전**은 몇인가요? | 15 미만이면 `public` 스키마 CREATE 권한이 PUBLIC에 남아 `REVOKE CREATE ON SCHEMA public FROM PUBLIC;`을 한 번 실행해야 합니다. 16 이상이면 11-1의 ADMIN 조건이 적용됩니다 |
+| 11-3 | Traefik 앞 SNAT를 **어떻게 막을까요?** (예: Traefik Service `externalTrafficPolicy: Local`) | SNAT가 일어나면 모든 요청이 같은 IP로 보여 로그인·가입 횟수 제한을 모든 사용자가 함께 씁니다. **1차 배포 점검 항목: `security_events.ip`에 실제 사용자 IP가 찍히는지.** contract.md 3절 |
+| 11-4 | (확인) Dockerfile PR(B-11, 이미지에 `scripts/`)을 언제 올리나요? | `apply_roles` Job은 그 PR이 반영된 이미지에서만 동작합니다. 그 전에는 빈 DB 순서 2번을 실행할 수 없습니다 |
+
+- 참고: `apply_roles --password-env`는 비밀번호를 평문으로 보내지 않고 SCRAM-SHA-256 값을 만들어 보냅니다(DB 서버 문장 로그에 평문이 남지 않음). 비밀번호는 ASCII로 정합니다.
