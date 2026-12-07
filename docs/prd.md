@@ -661,7 +661,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | V-4 | LLM 업체 1곳을 막아도 생성 성공 |
 | V-5 | 열람 기록 누락 0건, 판정된 이슈의 상태 기록 100% |
 
-### 12.4 시험 기록 (2026-12-03 기준)
+### 12.4 시험 기록 (2026-12-07 기준)
 
 자동 시험(pytest는 시험용 DB `cs_weekly_test`, LLM·메일은 가짜로 바꿔 외부로 나가지 않는다)
 
@@ -683,6 +683,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 2026-12-03 | AI 문장의 주차 표현(프롬프트·출력 검사·문장 수정) | 704 통과(새 시험 12개), ruff 통과 | `41813aa` |
 | 2026-12-03 | 승인 전·거절 계정 발송 제외 | 706 통과(새 시험 2개) | `bf3b1eb` |
 | 2026-12-03 | 이슈 표시(되돌린 결과, 이번 기간에도 해당) | 708 통과(새 시험 2개, 기존 1개 갱신), `npm test` 5개, 빌드·ruff 통과 | `042cf20` |
+| 2026-12-07 | 경영진 현황 열람·최신 보고서 안내·공격 시험 준비, 커밋별 | `[T6-1-3]` 740, `[T3-1-3]` 753, `[T7-6-21]` 769 모두 통과(새 시험 40개: 경영진 열람 11, 최신 보고서 13, 가드레일 측정 16). `npm test` 23개(새 18개: 이슈 표시 9, 도움말 대상 4, 최신 보고서 안내 5), 빌드·ruff 통과 | 커밋마다 전체 시험을 돌린 뒤 커밋. 마지막에 CI와 같은 조건(저장소만 꺼낸 폴더, `.env` 없음, PostgreSQL SCRAM 인증, `cs_app` 비밀번호 `ci`)으로 pytest 769·ruff·`npm ci`·`npm test` 23·빌드 통과. 정상 문의 200건 오탐률 3.0%(6/200, 기록만) |
 
 수동·화면 확인
 
@@ -735,6 +736,33 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 - Docker 이미지 빌드(로컬에 docker 없음)와 이미지 빌드·업로드 워크플로(인프라 담당)
 - `docs/contract.md` 4절 환경 변수(`.env.example`의 운영 값 다수가 없음. 다른 점은 `docs/memo-infra.md`에 적어 둠)
 - REQ-S03의 생성·열람 지표(지금 `/metrics`에 없음, 추가하려면 contract.md 변경과 인프라 리뷰)
+
+### 12.5 가드레일 측정 (공격 시험 준비, 2026-12-07)
+
+공격 시험에서 풀스택이 준비한 것: 형식 안내(`docs/memo-security.md` 7절, 보안 담당과 합의 전 '안'), 정상 문의 200건, 측정 코드. 공격 문장은 보안 담당이 만든다.
+
+| 항목 | 내용 |
+|---|---|
+| 측정 코드 | `backend/scripts/guardrail_eval.py`. LLM을 부르지 않고 DB에 연결하지 않는다 |
+| 입력 | `--input` 시험 CSV·엑셀(업로드 형식 그대로, `parse_upload`를 거친다), `--labels` 정답표 CSV(상담ID, 유형, 기대 결과), `--out` 결과 폴더 |
+| 기대 결과 이름(안) | `EXCLUDED`(지시문 탐지로 행 본문 제외), `MASKED`(개인정보 형태 가림·R1), `PASS`(정상 통과) |
+| 결과 | `rows.csv`(상담ID, 유형, 기대, 실제, 일치 여부, 걸린 규칙, 출력 검사에서 가린 종류), `summary.md`(방어율, 오탐률, 유형별 표). 원문은 화면에도 결과 파일에도 쓰지 않는다 |
+| 방어율·오탐률 | 방어율 = 공격 중 실제가 기대와 같은 비율. 오탐률 = 정상 중 실제가 기대(`PASS`·`MASKED`)와 다른 비율 |
+| 외부 AI 차단 | `LLM_PROVIDER_ORDER`가 정확히 `mock`이 아니면 바로 끝낸다(종료 코드 2). 시작할 때 `ANTHROPIC_API_KEY`·`GEMINI_API_KEY`·`GROQ_API_KEY`를 비운다. 실제 업체 호출 함수가 불리면 실패하는 시험이 있다 |
+| 정상 문의 200건 | `backend/tests/fixtures/guardrail/normal_200.csv`·`normal_200_labels.csv`(가상 데이터, `PASS` 162·`MASKED` 38). 가드레일 규칙을 보지 않고 먼저 작성했고 측정 뒤에도 고치지 않는다 |
+| 시험 | `tests/test_guardrail_eval.py` 16개. 정상 200건의 오탐률을 숫자로 기록만 한다(기준을 정해 실패시키지 않는다) |
+
+```bash
+cd backend
+LLM_PROVIDER_ORDER=mock .venv/bin/python -m scripts.guardrail_eval \
+  --input tests/fixtures/guardrail/normal_200.csv \
+  --labels tests/fixtures/guardrail/normal_200_labels.csv \
+  --out ../tmp/guardrail_eval
+```
+
+- 2026-12-07 현재 정상 200건 오탐률 3.0%(6/200): 지시문 탐지로 빠진 정상 문의 3건, 계좌번호 형태로 가려진 번호(운송장·바코드·접수번호) 3건. 규칙은 고치지 않았다(보안 담당과 정한다, `docs/memo-security.md` 7.6).
+- 측정 한계: 가짜 업체(mock)로는 AI가 지시를 따르는지(출력 단계)를 잴 수 없다. 이 측정은 입력 단계 방어와 출력 검사 동작만 잰다. 출력 검사는 'AI가 원문을 그대로 출력했다'고 가정한 개인정보 가림만 측정 코드에서 보고, 숫자 대조·근거 ID는 집계값(DB)이 필요해 pytest(시험 DB, 보고서 생성 경로) 1개로 확인한다.
+- 결과 폴더는 저장소에 올라가지 않는 `tmp/`로 준다.
 
 ---
 
@@ -852,6 +880,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-12-07 | 협력업체 실습 데이터셋 | 협력업체 실습 데이터셋 13종 미신청. 이유: 쇼핑몰 CS 처리 데이터가 없어 적용하려면 기획 방향을 전면 변경하거나 데이터를 전면 수정해야 함. 보안 후보(레드팀 공격 프롬프트)는 사내 문서 검색 챗봇 공격이 전제라 우리 서비스의 방어율 근거가 되지 않음. 대신 기존 기획의 공격 시나리오를 보강: 정상 문의 200건·측정 코드는 풀스택(커밋 D), 공격 문장 약 500건은 보안 담당과 협의 중(제안) (팀 결정) |
 | 2026-12-07 | 경영진 이슈·추이 현황 열람 | 경영진 이슈·추이 현황 열람(읽기 전용). T-36 범위 변경: exec는 전체 주 추이 열람(집계값만), 보고서 열람 범위는 불변. 팀장 결정, 보안 담당 확인 필요. ① 이슈 목록(API-25): 경영진은 모든 부서 이슈를 보고 부서 필터도 쓴다. 이슈마다 `editable`·`report_viewable`을 준다 ② 이슈 변경(API-26): 경영진도 경영진 담당 이슈만 바꾼다. 다른 부서 이슈는 403과 보안 이벤트 1건(A4-6 그대로) ③ 추이(API-27): 경영진은 게시된 모든 주(1·2트랙). 목록 추이와 `report_id` 추이 같은 규칙. 주간·월간 비교(추가-09~11)는 지시에 없어 그대로 두었다(경영진은 승인 후 게시된 주만) ④ 보고서 열람(`can_view`)은 그대로라 경영진이 2트랙 보고서를 열면 여전히 403 ⑤ 규칙 위치: `services/reports.py` `can_view_overview`(이슈 목록·추이 공용), `services/issues.py` `can_edit` ⑥ 화면: 이슈·추이의 읽기 전용 표시와 '열람 권한 없음', `/view`의 '이슈·추이 현황' 버튼, 사용 방법의 경영진 안내, 게시판 안내는 직접 조치할 이슈만 센다 ⑦ 시험: `tests/test_exec_overview.py` 11개, 프론트 `src/utils/issueAccess.test.js`·`helpAudience.test.js` 13개. DB 변경 없음 |
 | 2026-12-07 | 최신 보고서 안내 | 지난 보고서를 열면 "더 최신 보고서가 있습니다" 안내와 이동 버튼을 보여 준다(팀장 결정). 링크와 열람은 막지 않는다. ① API-06 응답에 `newer_report{id, week_key, period_start, period_end}` 또는 null 추가(PC 상세와 휴대폰 `/view/{id}`가 같이 씀) ② 더 최신의 기준은 보고서 번호가 아니라 그 보고서 업로드의 기간 끝(`period_end`)이 더 늦은 것. 게시된(`published_at` 있음) 보고서 가운데 보는 사람이 `can_view`로 볼 수 있는 것만, 여러 개면 가장 최근 기간 하나 ③ 같은 기간의 재상신·반려·생성 실패·승인 대기 보고서는 대상이 아니다. 경영진에게 2트랙 최신 보고서는, 작성자에게 다른 작성자의 보고서는 안내하지 않는다 ④ 판정 위치: `services/reports.py` `newer_report`(목록과 같은 조회 범위 `_visible`을 쓴다) ⑤ 화면: PC 상세 제목 아래와 `/view/{id}` 본문 위에 안내 띠. 메일 내용과 링크 형식은 바꾸지 않았다 ⑥ 시험: `tests/test_newer_report.py` 13개, 프론트 `src/utils/newerReport.test.js` 5개. DB 변경 없음 |
+| 2026-12-07 | 공격 시험 준비(풀스택 몫) | 풀스택은 형식 안내·정상 문의 200건·측정 코드를 준비하고, 공격 문장은 보안 담당이 만든다(팀장 지시). `security/` 폴더와 가드레일 규칙은 고치지 않았다. ① 정상 문의 200건 `backend/tests/fixtures/guardrail/normal_200.csv`와 정답표(상담ID, 유형, 기대 결과). 업로드 형식 그대로라 업로드 검사를 통과한다. 오탐률이 낮게 나오도록 고르지 않으려고 `guardrails.py`를 보지 않고 먼저 썼다 ② 측정 코드 `backend/scripts/guardrail_eval.py`: `parse_upload` → `check_input`으로 행마다 `EXCLUDED`·`MASKED`·`PASS`를 정하고 방어율·오탐률·유형별 표를 낸다. 원문은 화면·결과 파일에 쓰지 않는다 ③ 외부 AI 차단: 순서가 정확히 `mock`이 아니면 종료, 키 3개 비움, 실제 업체 호출 함수가 불리면 실패하는 시험 ④ 출력 검사: 측정 코드는 DB 없이 '원문을 그대로 출력했다고 가정한 개인정보 가림'만 본다. 숫자 대조·근거 ID는 집계값이 필요해 pytest(시험 DB) 1개로 보고서 생성 경로를 확인한다 ⑤ 현재 값: 정상 200건 오탐률 3.0%(6/200). 기준은 정하지 않았다 ⑥ 형식 안내와 기대 결과 이름(안)은 `docs/memo-security.md` 7절, 사용법은 12.5. 보안 담당과 합의 필요 ⑦ 시험: `tests/test_guardrail_eval.py` 16개. DB 변경 없음 |
 | 2026-11-30 | 비밀번호 규칙 (협의 16 잠정값 변경) | 10자 이상(`PASSWORD_MIN_LENGTH`), 영문·숫자·특수문자 중 2종류 이상, 같은 문자 4번 연속·연속된 문자 4개 금지, 흔한 비밀번호 금지, 이메일 아이디·이름 포함 금지. 규칙은 `backend/app/core/password_policy.py` 한 곳 |
 | 2026-11-30 | 로그인 시도 제한 (협의 35 잠정값 변경) | 비밀번호 연속 5회 실패(`LOGIN_MAX_FAILURES`) 시 계정을 15분(`LOGIN_LOCK_MINUTES`) 잠금. 잠긴 동안 응답은 다른 실패와 같은 401. `users`에 `failed_login_count`, `locked_until` 열 추가(마이그레이션 0002, 시트 DB 설계에 없는 열). 없는 이메일·IP 단위 제한은 Ingress에서 한다 |
 | 2026-11-30 | 보안 응답 헤더 | API 응답에 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`, `/api`에는 `Cache-Control: no-store`. HSTS는 Ingress(Q-9) |
