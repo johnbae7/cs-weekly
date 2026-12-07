@@ -11,6 +11,7 @@ import Empty from "../components/Empty.jsx";
 import ReportView from "../components/ReportView.jsx";
 import { reportStatusLabel } from "../constants/status.js";
 import { useAuthStore } from "../store/authStore.js";
+import { viewIssueButton } from "../utils/issueAccess.js";
 
 const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : "");
 
@@ -65,9 +66,12 @@ function ReportBar({ report }) {
 
 export function ViewList() {
   const role = useAuthStore((s) => s.role);
+  const group = useAuthStore((s) => s.group);
   const [items, setItems] = useState(null);
   const [error, setError] = useState("");
-  const [openIssues, setOpenIssues] = useState(0);
+  const [issues, setIssues] = useState(null);
+  // 담당 부서에 끝나지 않은 이슈가 있으면 '이슈 조치하기', 경영진에게는 '이슈·추이 현황'을 항상 보여 준다(읽기 전용)
+  const issueButton = viewIssueButton({ role, group }, issues);
 
   useEffect(() => {
     // 서버가 역할별로 거른 목록에서 게시된 것만 보여 준다(수신자는 원래 게시된 것만 받는다)
@@ -76,19 +80,18 @@ export function ViewList() {
       .catch((e) => setError(e.message));
   }, []);
   useEffect(() => {
-    // 담당 부서에 끝나지 않은 이슈가 있으면 '이슈 조치하기' 버튼만 보여 준다
     if (role !== "recipient") return;
     api("/issues")
-      .then((d) => setOpenIssues(d.items.filter((i) => i.status !== "RESOLVED").length))
+      .then((d) => setIssues(d.items))
       .catch(() => {});
   }, [role]);
 
   return (
     <ViewShell>
       <h1 className="view-title">게시된 보고서</h1>
-      {openIssues > 0 && (
-        <Link className="btn btn-primary view-issue-btn" to="/issues">
-          이슈 조치하기 ({openIssues}건)
+      {issueButton && (
+        <Link className={`btn ${issueButton.readOnly ? "" : "btn-primary "}view-issue-btn`} to="/issues">
+          {issueButton.label}
         </Link>
       )}
       {error && <p className="alert alert-error" role="alert">{error}</p>}

@@ -3,6 +3,8 @@
 - 작성자: 본인이 요청한 보고서
 - 검토자: 전체
 - 수신자: 게시된(published_at 있음) 보고서 중 자기 그룹이 받는 것. 1트랙은 cs·ops·exec, 2트랙은 cs·ops
+
+이슈·추이 '현황'의 범위는 따로 정한다(can_view_overview). 보고서 본문 열람 범위(can_view)와 섞지 않는다.
 """
 
 from collections import Counter
@@ -30,6 +32,17 @@ def can_view(user: User, report: Report) -> bool:
     if user.role == "uploader":
         return report.requested_by == user.id
     return report.published_at is not None and user.recipient_group in GROUPS_BY_TRACK.get(report.track or "", ())
+
+
+def can_view_overview(user: User) -> bool:
+    """이슈·추이 '현황'을 부서·트랙 제한 없이 읽을 수 있는가 (2026-12-07 팀장 결정, 읽기 전용).
+
+    검토자와 경영진(수신자·exec)만 그렇다. 이슈 목록(API-25)과 추이(API-27)가 이 함수 하나를 같이 쓴다.
+    - 이슈 목록: 모든 부서의 이슈를 본다. 수정 권한은 그대로다(다른 부서 이슈 변경은 403, routers/issues.py).
+    - 추이: 게시된 모든 주(1·2트랙)의 집계 숫자를 본다(T-36 범위 변경).
+    - 보고서 본문 열람 범위(can_view)는 바뀌지 않는다. 경영진은 2트랙 보고서를 여전히 열 수 없다.
+    """
+    return user.role == "reviewer" or (user.role == "recipient" and user.recipient_group == "exec")
 
 
 RESUBMIT_PREFIX = "반려된 보고서 #"

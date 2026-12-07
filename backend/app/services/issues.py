@@ -3,6 +3,8 @@
 상태: OPEN(조치 필요) → IN_PROGRESS(조치 중, 조치 내용 필수) → RESOLVED(해결, 조치 결과 필수)
       RESOLVED → IN_PROGRESS 는 검토자만(되돌리기).
 - 수신자는 자기 부서(= 수신 그룹) 이슈만 보고 바꾼다. 검토자는 전부. 작성자는 볼 수 없다.
+- 경영진(수신자·exec)은 모든 부서의 이슈를 읽을 수 있다(2026-12-07, reports.can_view_overview).
+  바꿀 수 있는 것은 여전히 경영진 담당 이슈뿐이다(다른 부서 이슈 변경은 403, routers/issues.py).
 - 상태 전환은 조건부 UPDATE로 한다(동시에 두 사람이 바꾸면 한쪽은 409).
 """
 
@@ -14,6 +16,7 @@ from sqlalchemy.orm import Session, aliased
 from app.core.errors import AppError
 from app.models import Issue, IssueHistory, Report, Upload, User
 from app.services import security_log
+from app.services.reports import can_view, can_view_overview
 from app.services.review_rules import IssueDraft, department_for
 
 UNRESOLVED = ("OPEN", "IN_PROGRESS")
@@ -249,11 +252,36 @@ def _query():
     )
 
 
+def can_edit(user: User, department: str) -> bool:
+    """그 부서의 이슈에 조치 내용·결과를 넣을 수 있는가: 검토자 또는 그 부서의 수신자.
+
+    API-26의 소유 검사(routers/issues.py)와 목록의 editable 표시가 이 함수 하나를 같이 쓴다.
+    """
+    return user.role == "reviewer" or (user.role == "recipient" and department == user.recipient_group)
+
+
+def _for_viewer(db: Session, user: User, items: list[dict]) -> list[dict]:
+    """목록·응답에 이력과 보는 사람 기준 표시 값을 붙인다.
+
+    editable        조치 입력칸을 보여 줄지(can_edit). 서버 검사는 API-26이 따로 한다
+    report_viewable 판정된 보고서를 이 사람이 열 수 있는지(reports.can_view). 열 수 없으면 화면이 링크를 내지 않는다
+    """
+    histories = _histories(db, [i["id"] for i in items])
+    reports = {r.id: r for r in db.scalars(select(Report).where(Report.id.in_({i["report_id"] for i in items})))} if items else {}
+    for item in items:
+        item["history"] = histories.get(item["id"], [])
+        item["result_reverted"] = result_reverted(item["status"], item["action_result"], [h["action"] for h in item["history"]])
+        item["editable"] = can_edit(user, item["department"])
+        report = reports.get(item["report_id"])
+        item["report_viewable"] = report is not None and can_view(user, report)
+    return items
+
+
 def list_issues(
     db: Session, user: User, *, department: str | None, status: str | None, recurrence_only: bool
 ) -> list[dict]:
     query = _query()
-    if user.role != "reviewer":  # 수신자는 자기 그룹만
+    if not can_view_overview(user):  # 수신자는 자기 그룹만. 검토자와 경영진은 모든 부서(경영진은 읽기 전용)
         query = query.where(Issue.department == user.recipient_group)
     if department:
         query = query.where(Issue.department == department)
@@ -262,19 +290,11 @@ def list_issues(
     if recurrence_only:
         query = query.where(Issue.recurrence_of.is_not(None))
     query = query.order_by(Issue.status != "OPEN", Issue.status == "RESOLVED", Issue.updated_at.desc(), Issue.id.desc())
-    items = [_serialize(*row) for row in db.execute(query).all()]
-    histories = _histories(db, [i["id"] for i in items])
-    for item in items:
-        item["history"] = histories.get(item["id"], [])
-        item["result_reverted"] = result_reverted(item["status"], item["action_result"], [h["action"] for h in item["history"]])
-    return items
+    return _for_viewer(db, user, [_serialize(*row) for row in db.execute(query).all()])
 
 
-def get_serialized(db: Session, issue_id: int) -> dict:
-    item = _serialize(*db.execute(_query().where(Issue.id == issue_id)).one())
-    item["history"] = _histories(db, [issue_id]).get(issue_id, [])
-    item["result_reverted"] = result_reverted(item["status"], item["action_result"], [h["action"] for h in item["history"]])
-    return item
+def get_serialized(db: Session, issue_id: int, user: User) -> dict:
+    return _for_viewer(db, user, [_serialize(*db.execute(_query().where(Issue.id == issue_id)).one())])[0]
 
 
 def update_issue(db: Session, user: User, issue: Issue, changes: dict) -> dict:
@@ -326,4 +346,4 @@ def update_issue(db: Session, user: User, issue: Issue, changes: dict) -> dict:
         reason=f"{old}->{new}" if new != old else "edit", commit=False,
     )
     db.commit()
-    return get_serialized(db, issue.id)
+    return get_serialized(db, issue.id, user)

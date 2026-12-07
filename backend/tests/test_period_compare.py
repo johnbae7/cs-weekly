@@ -117,7 +117,10 @@ def _publish(db, world, week, track):
 
 
 def test_periods_are_limited_to_what_the_viewer_can_see(client, db, world):
-    """T-36: 추이·비교에서 보이는 기간은 보고서 열람 범위와 같다."""
+    """T-36: 추이·비교에서 보이는 기간은 보고서 열람 범위와 같다.
+
+    예외(2026-12-07): 경영진은 추이(API-27)에서만 게시된 모든 주를 본다. 주간·월간 비교는 그대로다.
+    """
     _load(client, world["uploader"], ("W46", "W47", "W48"))
     _publish(db, world, "W47", "AUTO")  # 자동 게시: CS팀, 상품·물류
     _publish(db, world, "W48", "REVIEW")  # 승인 후 게시: 경영진까지
@@ -137,5 +140,6 @@ def test_periods_are_limited_to_what_the_viewer_can_see(client, db, world):
     assert client.get("/api/compare/weeks?current=2026-W48&previous=2026-W47", headers=cs).status_code == 200
     assert client.get("/api/compare/weeks?current=2026-W48&previous=2026-W46", headers=cs).status_code == 404
     assert client.get("/api/compare/weeks?current=2026-W48&previous=2026-W47", headers=boss).status_code == 404
-    assert [w["week_key"] for w in client.get("/api/trends", headers=boss).json()["weeks"]] == ["2026-W48"]
+    # 추이는 경영진도 게시된 모든 주(2트랙 W47 포함)를 본다. 게시되지 않은 W46은 보이지 않는다
+    assert [w["week_key"] for w in client.get("/api/trends", headers=boss).json()["weeks"]] == ["2026-W47", "2026-W48"]
     assert [w["week_key"] for w in client.get("/api/trends", headers=cs).json()["weeks"]] == ["2026-W47", "2026-W48"]

@@ -7,6 +7,7 @@ import Empty from "../components/Empty.jsx";
 import StatusBadge, { RiskBadge, RuleChips, RuleLegend, TrackCriteria } from "../components/StatusBadge.jsx";
 import { POLL_INTERVAL_MS } from "../constants/status.js";
 import { useAuthStore } from "../store/authStore.js";
+import { actionableCount } from "../utils/issueAccess.js";
 
 // 검토자 필터 (화면 1): 서버 쿼리로 바꾼다
 const FILTERS = [
@@ -307,7 +308,7 @@ function IssueCallout({ role }) {
   useEffect(() => {
     if (role !== "recipient") return;
     api("/issues")
-      .then((d) => setCount(d.items.filter((i) => i.status !== "RESOLVED").length))
+      .then((d) => setCount(actionableCount(d.items))) // 직접 조치할 수 있는 이슈만(경영진이 읽기만 하는 다른 부서 이슈는 빼고)
       .catch(() => {});
   }, [role]);
   if (role !== "recipient" || count === 0) return null;
