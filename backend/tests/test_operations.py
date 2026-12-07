@@ -36,7 +36,10 @@ def test_route_label_is_a_template_not_the_real_path(client, db):
     client.get("/api/reports/12345", headers=auth(user))
     body = client.get("/metrics").text
     assert 'route="/api/reports/{report_id}",status="404"' in body
-    assert "12345" not in body  # 실제 주소가 라벨에 들어가면 라벨 종류가 끝없이 늘어난다
+    # 실제 주소가 라벨에 들어가면 라벨 종류가 끝없이 늘어난다. route 라벨만 본다: 본문 전체에서 '12345'를 찾으면
+    # 지표의 생성 시각(_created 1.796619170123456e+09 같은 값)에 우연히 걸려 가끔 실패한다(2026-12-07)
+    routes = re.findall(r'route="([^"]*)"', body)
+    assert routes and not any("12345" in route for route in routes)
     for skipped in ('route="/health"', 'route="/health/ready"', 'route="/metrics"'):
         assert skipped not in body
 
