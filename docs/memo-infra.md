@@ -36,7 +36,7 @@
 ## 4. 로그
 
 - 앱의 INFO 로그가 표준 출력으로 나갑니다(게시 결과, Claude 사용량 토큰 수 등). 형식: `시각 수준 모듈 메시지`. 본문·주소·개인정보는 남기지 않습니다.
-- 보안 기록(`security_events`)에 접속 IP 열이 생겼습니다. IP는 `X-Forwarded-For`의 **마지막 값**을 씁니다. Ingress Controller(Traefik(12/3 설치))가 이 헤더의 끝에 실제 접속 주소를 붙이는 구성이어야 맞는 값이 남습니다. 같은 값으로 로그인·가입 횟수 제한도 겁니다. → 인프라 담당 동의: SNAT 없이 구성하고 배포 뒤 `security_events`로 확인(10번).
+- 보안 기록(`security_events`)에 접속 IP 열이 생겼습니다. IP는 `X-Forwarded-For`의 **마지막 값**을 씁니다. Ingress Controller(Traefik, 12/3 설치)가 이 헤더의 끝에 실제 접속 주소를 붙이는 구성이어야 맞는 값이 남습니다. 같은 값으로 로그인·가입 횟수 제한도 겁니다. → 인프라 담당 동의: SNAT 없이 구성하고 배포 뒤 `security_events`로 확인(10번).
 
 ## 5. 아직 정해지지 않은 것
 
@@ -100,7 +100,7 @@ backend 이미지에는 `app/`·`alembic.ini`·`migrations/`만 들어갑니다.
 - Google 로그인: `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`이 비면 꺼지고 화면에 버튼이 나오지 않습니다.
 - 안 되는 것(고치지 않음): http는 보안 컨텍스트가 아니라 **PWA 설치(서비스 워커 등록)는 되지 않습니다.** 앱은 오류 없이 건너뜁니다. 그리고 http라 로그인 비밀번호·토큰이 암호화되지 않은 채 오갑니다. 실제 데이터를 넣기 전에 https(도메인·인증서)가 필요합니다.
 
-## 11. 인프라 담당에게 묻는 것 (2026-12-03, 팀 저장소 PR #4 / 2026-12-04 답변 반영)
+## 11. 인프라 담당에게 묻는 것 (2026-12-03, 팀 저장소 PR #4 / 2026-12-04 답변 반영 / 2026-12-07 요청 추가)
 
 답변 문서: 인프라 저장소 [`docs/operations.md`](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md) (읽기만, 인프라 담당 관리)
 
@@ -123,6 +123,12 @@ backend 이미지에는 `app/`·`alembic.ini`·`migrations/`만 들어갑니다.
 | 11-8 | 앱 저장소 Actions가 인프라 저장소에 쓰는 토큰을 **인프라 저장소 한 곳·쓰기 최소 권한**(fine-grained 토큰 또는 GitHub App)으로 할까요? | 11-5 방식에서 Actions가 인프라 저장소에 이미지 태그 커밋을 합니다. 토큰이 새면 배포 내용을 바꿀 수 있으므로 범위를 저장소 하나·필요한 권한만으로 좁힙니다. operations.md 6절은 "fine-grained 토큰 또는 GitHub App, 대안은 Argo CD Image Updater"까지만 적혀 있어 **확인 필요** |
 | 11-9 | 앱 네임스페이스에서 **메타데이터 주소(169.254.169.254)로 가는 통신을 막을까요?** (예: Calico NetworkPolicy) | 노드는 IMDSv2 hop limit 2라(인프라 저장소 `terraform/main/compute.tf`) 노드 위 모든 파드가 노드 IAM 역할을 쓸 수 있습니다. 지금 노드 역할에는 SSM 권한만 있지만, Parameter Store·S3 권한을 추가하기 **전에** 앱 파드가 그 권한을 얻지 못하게 막는 것을 제안합니다 |
 | 11-10 | 모니터링(Prometheus·Grafana·Discord 알림, 기획 W3)은 **어디까지 진행됐고 언제** 붙나요? | 인프라 저장소 README에 "이어서 추가"로만 적혀 있어 **확인 필요**. 앱은 `/metrics`(contract.md 5절)를 이미 제공합니다 |
+
+**요청**
+
+| 번호 | 요청 | 내용 |
+|---|---|---|
+| 11-11 | `purge_pii` **CronJob을 만들어 주십시오** (개인정보 보관 기간 30일, 팀장 결정 2026-12-07) | 명령 `python -m scripts.purge_pii --apply --allow-remote`(`--apply`가 없으면 건수만 셈). 소유자 계정 비밀값(`MIGRATION_DATABASE_URL`)과 ConfigMap `PII_RETENTION_DAYS=30`을 넣습니다. 시각은 `timeZone: "Asia/Seoul"`, `schedule: "0 10 * * 1-5"`(평일 10시, 가동 시간 09~18시 안). 이미지에 `scripts/`가 들어간 뒤에만 동작합니다(11-4). **첫 실행에서 가상 데이터의 개인정보가 거의 전부 정리되고 되돌릴 수 없습니다.** contract.md 4절 운영 시간 조건 (가) |
 
 - 참고: `apply_roles --password-env`는 비밀번호를 평문으로 보내지 않고 SCRAM-SHA-256 값을 만들어 보냅니다(DB 서버 문장 로그에 평문이 남지 않음). SASLprep 정규화를 하지 않으므로 **배포용 cs_app 비밀번호는 인프라 담당이 ASCII 값(`openssl rand -base64 32` 등)으로 생성**합니다(PR #4 답변, 2026-12-03).
 

@@ -125,12 +125,13 @@
 | `RISK_SCORE_THRESHOLD`, `AUTO_PUBLISH_ENABLED` | `80`, `true` | 위험도 기준(Q-15), 2트랙 자동 게시 |
 | `ISSUE_DEPARTMENT_DEFAULT`, `ISSUE_DEPARTMENT_OVERRIDES` | `ops`, | 이슈 담당 부서 |
 | `SHOW_PII_IN_RAW_ROWS` | `false` | 원본 행 조회에서 개인정보 표시. 운영은 `false` |
-| `PII_RETENTION_DAYS` | `0` | 상담 개인정보 보관 기간(일). 0이면 정리 안 함. 정리는 앱이 아니라 `scripts/purge_pii.py`(소유자 계정)가 함 |
+| `PII_RETENTION_DAYS` | `0` | 상담 개인정보 보관 기간(일). 0이면 정리 안 함. 정리는 앱이 아니라 `scripts/purge_pii.py`(소유자 계정)가 함. 코드 기본값은 0(로컬 개발 DB 보호), **배포 값은 30**(아래 ConfigMap 필수값, 2026-12-07 확정) |
 
 **1차 배포 값 (인프라 담당 답변, 2026-12-03)**
 
 - Secret은 **둘로 나눕니다.** 서버용(`DATABASE_URL`(cs_app), `JWT_SECRET`, `SESSION_SECRET`, LLM 키, `SMTP_USER`·`SMTP_PASSWORD`)과 마이그레이션 Job용(`MIGRATION_DATABASE_URL`(소유자 계정), cs_app 비밀번호). 서버 Pod에는 마이그레이션 Job용 Secret을 넣지 않습니다.
-- ConfigMap 필수값: `API_DOCS_ENABLED=false`, `MAIL_PROVIDER=smtp`, `SHOW_PII_IN_RAW_ROWS=false`(`MAIL_AUTH_PROVIDER`는 비워 둠).
+- ConfigMap 필수값: `API_DOCS_ENABLED=false`, `MAIL_PROVIDER=smtp`, `SHOW_PII_IN_RAW_ROWS=false`(`MAIL_AUTH_PROVIDER`는 비워 둠), **`PII_RETENTION_DAYS=30`**(팀장 결정 2026-12-07).
+  - `PII_RETENTION_DAYS=30`: 접수일시(`received_at`) 기준 30일이 지난 상담 행의 개인정보를 정리합니다. 업로드 날짜 기준이 아닙니다. 값만 넣어서는 정리되지 않고, 아래 운영 시간 조건 (가)의 `purge_pii` CronJob이 돌 때 정리됩니다.
 - `APP_BASE_URL=http://<고정 IP>`. 도메인이 생기기 전까지 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`·`GOOGLE_ALLOWED_DOMAINS`는 비웁니다(Google 로그인 꺼짐, 화면에 버튼이 나오지 않음).
 - http 고정 IP에서 확인한 것(코드·시험 `test_http_ip_deploy.py`): 세션 쿠키는 `Secure` 없이 심어지고 새로고침 로그인이 됨, `Origin` 검사는 `http://<고정 IP>`와 맞으면 통과, 메일 링크는 `http://<고정 IP>/view/{id}`. https가 아니어서 PWA 설치(서비스 워커)는 되지 않습니다(브라우저가 막음, 앱은 오류 없이 건너뜀).
 - **1차 배포 조건(https 전까지)**: 가상 데이터만 넣습니다. 테스트 계정만 쓰고, 다른 곳에서 쓰는 비밀번호는 쓰지 않습니다(http라 비밀번호·토큰이 암호화되지 않음).
@@ -140,10 +141,12 @@
 - 되돌리는 절차(`APP_BASE_URL=http://<고정 IP>`로 되돌림, `GOOGLE_*` 비움, 사용자 재로그인)와 HSTS를 `max-age=300`(5분)으로 시작하는 것은 [operations.md 7절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#7-https-전환-계획)을 따릅니다.
 
 **운영 시간 조건 (인프라 담당, 2026-12-03)**: 인스턴스는 **평일 09~18시(한국 시간)에만 켜져 있습니다**(나머지 시간은 중지, [operations.md 2절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#2-켜기끄기와-접속)).
-- (가) **`purge_pii` CronJob 시각은 반드시 이 시간 안**에 둡니다. Kubernetes CronJob의 `schedule`은 `spec.timeZone`을 쓰지 않으면 kube-controller-manager가 도는 곳의 시간대 기준이고, `spec.timeZone`은 v1.27부터 정식 기능입니다(이 클러스터는 v1.37). 그래서 시간대를 명시합니다.
-  - 권장: `timeZone: "Asia/Seoul"`, `schedule: "0 10 * * 1-5"` (평일 10:00 한국 시간)
-  - `timeZone`을 쓰지 않을 때: kube-controller-manager가 UTC라면 같은 시각은 `schedule: "0 1 * * 1-5"`(평일 01:00 UTC = 10:00 KST). **이 클러스터의 kube-controller-manager 시간대는 확인 필요**
-  - 클러스터가 꺼져 있던 시각의 실행은 건너뛸 수 있으므로 09시 직후는 피하고, 실행 결과(Job 성공 여부)를 확인합니다.
+- (가) **`purge_pii` CronJob 실행 기준 (2026-12-07 확정, 생성은 인프라 담당. `docs/memo-infra.md` 11-11)**
+  - 명령: `python -m scripts.purge_pii --apply --allow-remote` (`--apply`가 없으면 대상 건수만 세고 끝납니다. `--allow-remote`가 없으면 로컬이 아닌 DB에서 멈춥니다)
+  - 비밀값·설정: 소유자 계정 비밀값(`MIGRATION_DATABASE_URL`, 마이그레이션 Job용 Secret)과 ConfigMap의 `PII_RETENTION_DAYS=30`. 이 값이 CronJob에 들어가지 않으면 기본값 0이라 "보관 기간이 0입니다"로 끝납니다(종료 코드 1)
+  - 시각: `timeZone: "Asia/Seoul"`, `schedule: "0 10 * * 1-5"` (평일 10:00 한국 시간, **가동 시간 안**). `spec.timeZone`은 Kubernetes v1.27부터 정식 기능이고(이 클러스터는 v1.37), 명시하면 kube-controller-manager의 시간대와 무관합니다
+  - 클러스터가 꺼져 있던 시각의 실행은 건너뛸 수 있으므로 09시 직후는 피했고, 실행 결과(Job 성공 여부)를 확인합니다
+  - **영향:** 가상 데이터는 접수일이 대부분 30일을 넘어 **첫 실행에서 거의 전부 정리됩니다(되돌릴 수 없음).** 정리되는 것은 상담 행의 개인정보 5칸과 문의내용·처리내용 속 개인정보 형태, 같은 기간이 지난 보안 기록의 접속 IP입니다. 업로드 시 검사(R1)·`pii_kinds`·건수·위험도에는 영향이 없습니다(이미 만든 보고서와 판정 기록은 그대로)
 - (나) 메일 속 링크(보고서·이슈·비밀번호 재설정), 시연, 외부 접속 확인은 **이 시간 안에서만 동작**합니다. 그 밖의 시간에 메일 링크를 누르면 접속되지 않습니다.
 
 **배포에 넣지 않는 변수**: `TEST_DATABASE_URL`·`TEST_MIGRATION_DATABASE_URL`(pytest 전용, 로컬 DB만 허용), `SEED_PASSWORD`(로컬·개발 시드 전용).
@@ -218,7 +221,7 @@
 
 | 항목 | 값 |
 |---|---|
-| 외부 노출 | **Ingress** (Q-9). Ingress Controller(Traefik(12/3 설치))가 고정 IP로 요청을 받아 `/api`는 backend, `/`는 frontend로 보냅니다. kubeadm 클러스터에 클라우드 컨트롤러 매니저(`LoadBalancer` 타입 Service를 AWS 로드밸런서로 만들어 주는 구성 요소)를 설치하지 않으므로 `LoadBalancer` 타입은 쓰지 않습니다 |
+| 외부 노출 | **Ingress** (Q-9). Ingress Controller(Traefik, 12/3 설치)가 고정 IP로 요청을 받아 `/api`는 backend, `/`는 frontend로 보냅니다. kubeadm 클러스터에 클라우드 컨트롤러 매니저(`LoadBalancer` 타입 Service를 AWS 로드밸런서로 만들어 주는 구성 요소)를 설치하지 않으므로 `LoadBalancer` 타입은 쓰지 않습니다 |
 | Pod 수 | backend 2개, frontend 2개 (시작 값) |
 | 배포 전략 | 롤링 업데이트(rolling update). 새 Pod가 Ready가 된 뒤 옛 Pod를 하나씩 종료 |
 | 상태 확인 | liveness `/health`, readiness `/health/ready` (3절 분리안 그대로) |
@@ -246,5 +249,6 @@ replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 �
 | 2026-12-03 | 4절에 `MAIL_AUTH_PROVIDER` 추가(인증 메일만 따로 보내는 방식, 비면 `MAIL_PROVIDER`. 배포는 비워 둠). 인프라 담당 리뷰 전 | 팀장 |
 | 2026-12-03 | 인프라 담당 검토 의견 반영: B-11 A안 확정(이미지에 `scripts/`, Dockerfile은 인프라 담당 PR), 8절 순서에 `python -m scripts.apply_roles`(psql 없이), Ingress Controller(Traefik 예정), `X-Forwarded-For` 마지막 값 동의(SNAT 없이, 배포 뒤 `security_events`로 확인), Traefik RateLimit 이중 적용(값은 Ingress 설치 때), 1차 배포 `APP_BASE_URL=http://<고정 IP>`·`GOOGLE_*` 비움, Secret 서버용·마이그레이션 Job용 분리, ConfigMap 필수값 | 팀장 |
 | 2026-12-03 | PR #4 보완(인프라 담당 검토 대상): 8절 `apply_roles` 실행 계정 조건(CREATEROLE·ADMIN), 비밀번호 SCRAM 값으로 전송, PostgreSQL 15 미만 `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, Dockerfile PR 뒤에만 동작, 3절 SNAT 시 횟수 제한 공유와 1차 배포 점검 항목 | 팀장 |
-| 2026-12-04 | 인프라 답변 반영(인프라 저장소 `docs/operations.md`): 9절 Traefik(12/3 설치)·반영 방식(pull GitOps, Argo CD, 1차 배포는 SSM 터널로 직접), 8절 배포용 cs_app 비밀번호는 인프라 담당이 ASCII로 생성, 4절 1차 배포 조건(가상 데이터·테스트 계정만)·https 전환 계획(12/8 → 12/10 → 12/11)·운영 시간 조건(평일 09~18시, `purge_pii` CronJob 시각과 `timeZone`) | 팀장 |
 | 2026-12-03 | 인프라 담당 공유 반영: X-Forwarded-For 확인 완료(3절), 클러스터 구성·4주차 포트 점검 목록·배포 방식 질문(memo-infra 11·12번) | 팀장 |
+| 2026-12-04 | 인프라 답변 반영(인프라 저장소 `docs/operations.md`): 9절 Traefik(12/3 설치)·반영 방식(pull GitOps, Argo CD, 1차 배포는 SSM 터널로 직접), 8절 배포용 cs_app 비밀번호는 인프라 담당이 ASCII로 생성, 4절 1차 배포 조건(가상 데이터·테스트 계정만)·https 전환 계획(12/8 → 12/10 → 12/11)·운영 시간 조건(평일 09~18시, `purge_pii` CronJob 시각과 `timeZone`) | 팀장 |
+| 2026-12-07 | 4절 개인정보 보관 기간 30일 확정(팀장 결정): ConfigMap 필수값에 `PII_RETENTION_DAYS=30`(접수일시 기준), `purge_pii` CronJob 실행 기준(명령·비밀값·`timeZone`·`schedule`)과 첫 실행 영향. 코드 기본값 0은 그대로. 10절의 2026-12-04 줄을 날짜순으로 옮김, 9절 표기 "Traefik, 12/3 설치" | 팀장 |
