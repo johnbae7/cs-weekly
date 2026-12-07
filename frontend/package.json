@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/api/client.test.js src/utils/issueAccess.test.js src/utils/helpAudience.test.js"
+    "test": "node --test src/api/client.test.js src/utils/issueAccess.test.js src/utils/helpAudience.test.js src/utils/newerReport.test.js"
   },
   "dependencies": {
     "react": "^18.3.1",

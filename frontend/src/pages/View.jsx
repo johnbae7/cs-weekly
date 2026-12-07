@@ -12,6 +12,7 @@ import ReportView from "../components/ReportView.jsx";
 import { reportStatusLabel } from "../constants/status.js";
 import { useAuthStore } from "../store/authStore.js";
 import { viewIssueButton } from "../utils/issueAccess.js";
+import { newerReportNotice } from "../utils/newerReport.js";
 
 const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : "");
 
@@ -173,8 +174,15 @@ export function ViewReport() {
   }
 
   const compare = report.metrics_json?.compare;
+  const newer = newerReportNotice(report, "/view"); // 지난 보고서면 더 최신 보고서 안내(서버가 고른다, 열람은 그대로)
   return (
     <ViewShell bar={<ReportBar report={report} />}>
+      {newer && (
+        <div className="alert newer-note" role="status">
+          <span>{newer.text}</span>
+          <Link className="btn btn-sm" to={newer.to}>{newer.button}</Link>
+        </div>
+      )}
       {role !== "recipient" && (
         <div className="view-meta">
           <Link to={`/reports/${report.id}`} className="small view-detail-link">상세 화면(검토·관리)</Link>

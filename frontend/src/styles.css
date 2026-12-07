@@ -502,6 +502,8 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .hold-note { margin: 14px 0 0; }
 /* 반려 뒤 다시 작성 */
 .rejected-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+/* 지난 보고서를 열었을 때의 '더 최신 보고서' 안내(2026-12-07). 경고가 아니라 안내라 강조색 바탕을 쓴다 */
+.newer-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .resubmit-card { margin-bottom: 16px; border-color: var(--danger-soft); }
 .resubmit-card ul { margin: 8px 0 10px; padding-left: 18px; display: grid; gap: 4px; }
 .resubmit-reason { margin: 8px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger); }

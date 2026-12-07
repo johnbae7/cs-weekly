@@ -176,6 +176,10 @@ def list_reports(
 
 @router.get("/{report_id}", response_model=ReportDetail, summary="API-06 보고서 상세")
 def get_report(report_id: int, user: UserDep, db: DbDep):
+    """보고서 상세. PC 상세 화면과 휴대폰 열람 화면(/view/{id})이 함께 쓴다.
+
+    newer_report: 기간이 더 늦은 게시 보고서가 있으면 그 보고서(없으면 null). 안내일 뿐 이 보고서의 열람은 그대로다.
+    """
     target = f"report:{report_id}"
     check_access(db, user, "report_read", target=target)
     report = db.get(Report, report_id)
@@ -215,6 +219,8 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
         mock_text=report.llm_provider == "mock",
         risk_max=RISK_MAX,
         risk_threshold=get_settings().risk_score_threshold,
+        # 지난 보고서를 열었을 때의 안내(열람은 막지 않는다). 보는 사람이 볼 수 있는 게시 보고서 가운데서만 고른다
+        newer_report=report_service.newer_report(db, user, report),
         **(_inputs(db, user, report) if user.role == "reviewer" or report.requested_by == user.id else {}),
     )
 

@@ -90,6 +90,15 @@ class ReportList(BaseModel):
     r3_min_count: int
 
 
+class NewerReport(BaseModel):
+    """지금 보는 보고서보다 기간이 더 늦은, 게시된 보고서(보는 사람이 볼 수 있는 것만). 화면의 '더 최신 보고서' 안내용."""
+
+    id: int
+    week_key: str
+    period_start: date
+    period_end: date
+
+
 class ReportDetail(BaseModel):
     id: int
     status: str
@@ -123,6 +132,8 @@ class ReportDetail(BaseModel):
     week_versions: int = 1
     resubmit_of_ref: ReportRef | None = None
     retried_as_ref: ReportRef | None = None
+    # 더 최신 보고서 안내(2026-12-07). 없으면 None. 판정은 services/reports.newer_report
+    newer_report: NewerReport | None = None
 
 
 class ComplaintEdit(BaseModel):

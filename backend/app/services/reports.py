@@ -45,6 +45,31 @@ def can_view_overview(user: User) -> bool:
     return user.role == "reviewer" or (user.role == "recipient" and user.recipient_group == "exec")
 
 
+def newer_report(db: Session, user: User, report: Report) -> dict | None:
+    """이 보고서보다 더 최신인 보고서 하나(없으면 None). 보고서 상세(API-06)의 안내에 쓴다(2026-12-07 팀장 결정).
+
+    - 더 최신: 보고서 번호가 아니라 그 보고서 업로드의 기간 끝(period_end)이 더 늦은 것.
+      같은 기간의 다른 보고서(재상신·반려·생성 실패·승인 대기)는 대상이 아니다.
+    - 게시된(published_at 있음) 보고서 가운데 보는 사람이 볼 수 있는 것만(_visible, can_view와 같은 범위).
+      그래서 경영진에게 2트랙 보고서는, 작성자에게 다른 작성자의 보고서는 안내하지 않는다.
+    - 여러 개면 기간이 가장 최근인 것 하나. 같은 기간에 게시된 것이 여럿이면 가장 나중에 게시된 것.
+    안내일 뿐 열람을 막지 않는다. 지금 보고서는 그대로 보인다.
+    """
+    current_end = db.scalar(select(Upload.period_end).where(Upload.id == report.upload_id))
+    if current_end is None:
+        return None
+    row = db.execute(
+        select(Report.id, Upload.week_key, Upload.period_start, Upload.period_end)
+        .join(Upload, Upload.id == Report.upload_id)
+        .where(Report.published_at.is_not(None), _visible(user), Upload.period_end > current_end)
+        .order_by(Upload.period_end.desc(), Report.published_at.desc(), Report.id.desc())
+        .limit(1)
+    ).first()
+    if row is None:
+        return None
+    return {"id": row.id, "week_key": row.week_key, "period_start": row.period_start, "period_end": row.period_end}
+
+
 RESUBMIT_PREFIX = "반려된 보고서 #"
 
 
