@@ -36,6 +36,9 @@ class IssueOut(BaseModel):
     previous_action_result: str | None = None
     result_reverted: bool = False  # 팀장이 되돌려 '조치 중'인데 결과 칸이 되돌리기 전 결과 그대로(표시용)
     history: list[IssueHistoryOut] = Field(default_factory=list)  # 조치 이력(시간순, 0007 이후 변경만)
+    # 보는 사람 기준(2026-12-07): 조치 입력칸을 보여 줄지, 판정된 보고서를 열 수 있는지. 권한 검사는 API-26·API-06이 따로 한다
+    editable: bool = True
+    report_viewable: bool = True
 
 
 class IssueList(BaseModel):

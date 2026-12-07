@@ -1,5 +1,7 @@
 // 화면 6. 이슈·추이 — API-25 목록, API-26 조치 입력·상태 변경, API-27 순위 추이
 // 수신자는 자기 부서 이슈만 보고 조치를 입력한다. 검토자는 전체를 보고 해결을 되돌리거나 메모를 남긴다.
+// 경영진은 전 부서 이슈와 게시된 모든 주의 추이를 읽기만 한다(2026-12-07). 무엇을 수정·열람할 수 있는지는
+// 서버가 이슈마다 editable·report_viewable로 알려 주고, 다른 부서 이슈 변경은 서버가 403으로 막는다.
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client.js";
@@ -7,6 +9,7 @@ import { TrendChart } from "../components/ChartPanel.jsx";
 import Empty from "../components/Empty.jsx";
 import { ISSUE_STATUS, RECIPIENT_GROUPS } from "../constants/status.js";
 import { useAuthStore } from "../store/authStore.js";
+import { canOpenReport, isOverviewReader, isReadOnly } from "../utils/issueAccess.js";
 
 const TONE = { OPEN: "bad", IN_PROGRESS: "warn", RESOLVED: "ok" };
 // 조치 이력(issue_history.action) 표시 이름
@@ -25,6 +28,7 @@ const time = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "2-digit", 
 export default function Issues() {
   const role = useAuthStore((s) => s.role);
   const group = useAuthStore((s) => s.group);
+  const overview = isOverviewReader({ role, group }); // 경영진: 전 부서 현황(읽기 전용)
   const [accounts, setAccounts] = useState(null); // 팀장에게만: 그룹별 직접 입력할 수 있는 담당자 수
   const [issues, setIssues] = useState(null);
   const [routing, setRouting] = useState(null); // 이슈가 어느 부서에 배정되는지(서버 설정)
@@ -73,6 +77,12 @@ export default function Issues() {
               <br />
               담당자가 입력할 수 없을 때는 팀장이 대신 입력할 수 있습니다.
             </p>
+          ) : overview ? (
+            <p>
+              모든 부서 이슈의 조치 현황과 게시된 모든 주의 추이입니다(읽기 전용).
+              <br />
+              조치 내용과 결과는 담당 부서가 입력합니다. 경영진이 담당인 이슈만 여기서 조치 내용을 입력할 수 있습니다.
+            </p>
           ) : (
             <p>
               {RECIPIENT_GROUPS[group] ?? "우리 부서"}가 조치할 이슈입니다.
@@ -90,7 +100,7 @@ export default function Issues() {
           ))}
         </div>
         <div className="filters">
-          {role === "reviewer" && multiDept && (
+          {(role === "reviewer" || overview) && multiDept && (
             <label className="inline">
               <span>부서</span>
               <select className="select-sm" value={department} onChange={(e) => setDepartment(e.target.value)}>
@@ -152,7 +162,9 @@ function IssueCard({ issue, role, accounts, onChanged }) {
   const [error, setError] = useState("");
   // 조치 내용·결과는 담당 부서가 적는다. 팀장에게는 입력칸을 접어 두고, 꼭 필요할 때만 대신 입력한다
   const [proxy, setProxy] = useState(false);
-  const canAct = !reviewer || proxy;
+  // 다른 부서 이슈(경영진의 현황 열람)는 입력칸·버튼을 숨기고 읽기 전용으로 보여 준다
+  const readOnly = isReadOnly(issue, role);
+  const canAct = reviewer ? proxy : !readOnly;
   // 해결된 이슈는 한 줄로 접어 둔다(눌러서 펼친다). 팀장 메모칸은 눌렀을 때만 연다
   const resolved = issue.status === "RESOLVED";
   const [expanded, setExpanded] = useState(false);
@@ -183,6 +195,7 @@ function IssueCard({ issue, role, accounts, onChanged }) {
               재발
             </span>
           )}
+          {readOnly && <span className="chip readonly" title="다른 부서가 조치하는 이슈라 현황만 볼 수 있습니다">현황 보기(읽기 전용)</span>}
           <div className="issue-title">
           <h2>{issue.title}</h2>
           {resolved && (
@@ -192,7 +205,12 @@ function IssueCard({ issue, role, accounts, onChanged }) {
           )}
           </div>
           <p className="muted small">
-            조치 담당 {RECIPIENT_GROUPS[issue.department]} · <Link to={`/reports/${issue.report_id}`}>판정된 보고서</Link>
+            조치 담당 {RECIPIENT_GROUPS[issue.department]} ·{" "}
+            {canOpenReport(issue) ? (
+              <Link to={`/reports/${issue.report_id}`}>판정된 보고서</Link>
+            ) : (
+              <span title="이 보고서는 우리 그룹에 게시된 보고서가 아니라 열 수 없습니다">판정된 보고서(열람 권한 없음)</span>
+            )}
             {issue.updated_by_name && (
               <> · 마지막 변경 {issue.updated_by_name}({issue.updated_by_role === "reviewer" ? "팀장" : `${RECIPIENT_GROUPS[issue.department]} 담당`}) {time(issue.updated_at)}</>
             )}
@@ -208,7 +226,7 @@ function IssueCard({ issue, role, accounts, onChanged }) {
           {issue.previous_action_result && <> · 이전 조치 결과: {issue.previous_action_result}</>}
         </p>
       )}
-      {issue.note && !reviewer && <p className="alert alert-warn">팀장 메모: {issue.note}</p>}
+      {issue.note && !reviewer && !readOnly && <p className="alert alert-warn">팀장 메모: {issue.note}</p>}
       {issue.result_reverted && (
         <p className="muted small">이전 결과(팀장이 되돌림): {issue.action_result}</p>
       )}
@@ -235,6 +253,22 @@ function IssueCard({ issue, role, accounts, onChanged }) {
             </dl>
           )}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setProxy(true)}>담당 부서 대신 입력</button>
+        </div>
+      )}
+      {readOnly && issue.status !== "RESOLVED" && (
+        <div className="waiting">
+          <p>
+            <strong>{RECIPIENT_GROUPS[issue.department]}</strong> 담당자가 조치 {issue.status === "OPEN" ? "내용" : "결과"}을 입력할 차례입니다.
+          </p>
+          {issue.action_note && (
+            <dl className="kv">
+              <div>
+                <dt>조치 내용({issue.updated_by_role === "reviewer" ? "팀장 대신 입력" : `${RECIPIENT_GROUPS[issue.department]} 입력`})</dt>
+                <dd>{issue.action_note}</dd>
+              </div>
+            </dl>
+          )}
+          {issue.note && <p className="muted small">팀장 메모: {issue.note}</p>}
         </div>
       )}
       {reviewer && proxy && issue.status !== "RESOLVED" && (

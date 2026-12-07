@@ -15,6 +15,7 @@ import { POLL_INTERVAL_MS } from "../constants/status.js";
 const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : "");
 import { useAuthStore } from "../store/authStore.js";
 import { useIsMobile } from "../hooks/useIsMobile.js";
+import { newerReportNotice } from "../utils/newerReport.js";
 
 // 연결된 보고서를 #번호 대신 '같은 주 N차(반려된 보고서)'로 적는다. 다른 주면 기간을 붙인다(게시판과 같은 표기)
 const refLabel = (ref, report) => {
@@ -88,6 +89,7 @@ export default function ReportDetail() {
   if (!report) return <p className="muted">불러오는 중…</p>;
 
   const compare = report.metrics_json?.compare;
+  const newer = newerReportNotice(report, "/reports"); // 지난 보고서면 더 최신 보고서 안내(서버가 고른다, 열람은 그대로)
   const rules = [...new Set(report.review_reasons.map((r) => r.rule))];
   const reviewing = role === "reviewer" && report.status === "PENDING_APPROVAL" && report.track === "REVIEW";
   const reasonList = report.review_reasons.length > 0 && (
@@ -137,6 +139,12 @@ export default function ReportDetail() {
         </div>
       </div>
 
+      {newer && (
+        <div className="alert newer-note" role="status">
+          <span>{newer.text}</span>
+          <Link className="btn btn-sm" to={newer.to}>{newer.button}</Link>
+        </div>
+      )}
       {generating && <p className="alert alert-ok">보고서를 만들고 있습니다. 끝나면 자동으로 표시됩니다.</p>}
       {report.status === "GENERATION_FAILED" && (
         <div className="alert alert-error rejected-note">

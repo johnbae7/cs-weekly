@@ -3,6 +3,8 @@
 - 작성자: 본인이 요청한 보고서
 - 검토자: 전체
 - 수신자: 게시된(published_at 있음) 보고서 중 자기 그룹이 받는 것. 1트랙은 cs·ops·exec, 2트랙은 cs·ops
+
+이슈·추이 '현황'의 범위는 따로 정한다(can_view_overview). 보고서 본문 열람 범위(can_view)와 섞지 않는다.
 """
 
 from collections import Counter
@@ -30,6 +32,42 @@ def can_view(user: User, report: Report) -> bool:
     if user.role == "uploader":
         return report.requested_by == user.id
     return report.published_at is not None and user.recipient_group in GROUPS_BY_TRACK.get(report.track or "", ())
+
+
+def can_view_overview(user: User) -> bool:
+    """이슈·추이 '현황'을 부서·트랙 제한 없이 읽을 수 있는가 (2026-12-07 팀장 결정, 읽기 전용).
+
+    검토자와 경영진(수신자·exec)만 그렇다. 이슈 목록(API-25)과 추이(API-27)가 이 함수 하나를 같이 쓴다.
+    - 이슈 목록: 모든 부서의 이슈를 본다. 수정 권한은 그대로다(다른 부서 이슈 변경은 403, routers/issues.py).
+    - 추이: 게시된 모든 주(1·2트랙)의 집계 숫자를 본다(T-36 범위 변경).
+    - 보고서 본문 열람 범위(can_view)는 바뀌지 않는다. 경영진은 2트랙 보고서를 여전히 열 수 없다.
+    """
+    return user.role == "reviewer" or (user.role == "recipient" and user.recipient_group == "exec")
+
+
+def newer_report(db: Session, user: User, report: Report) -> dict | None:
+    """이 보고서보다 더 최신인 보고서 하나(없으면 None). 보고서 상세(API-06)의 안내에 쓴다(2026-12-07 팀장 결정).
+
+    - 더 최신: 보고서 번호가 아니라 그 보고서 업로드의 기간 끝(period_end)이 더 늦은 것.
+      같은 기간의 다른 보고서(재상신·반려·생성 실패·승인 대기)는 대상이 아니다.
+    - 게시된(published_at 있음) 보고서 가운데 보는 사람이 볼 수 있는 것만(_visible, can_view와 같은 범위).
+      그래서 경영진에게 2트랙 보고서는, 작성자에게 다른 작성자의 보고서는 안내하지 않는다.
+    - 여러 개면 기간이 가장 최근인 것 하나. 같은 기간에 게시된 것이 여럿이면 가장 나중에 게시된 것.
+    안내일 뿐 열람을 막지 않는다. 지금 보고서는 그대로 보인다.
+    """
+    current_end = db.scalar(select(Upload.period_end).where(Upload.id == report.upload_id))
+    if current_end is None:
+        return None
+    row = db.execute(
+        select(Report.id, Upload.week_key, Upload.period_start, Upload.period_end)
+        .join(Upload, Upload.id == Report.upload_id)
+        .where(Report.published_at.is_not(None), _visible(user), Upload.period_end > current_end)
+        .order_by(Upload.period_end.desc(), Report.published_at.desc(), Report.id.desc())
+        .limit(1)
+    ).first()
+    if row is None:
+        return None
+    return {"id": row.id, "week_key": row.week_key, "period_start": row.period_start, "period_end": row.period_end}
 
 
 RESUBMIT_PREFIX = "반려된 보고서 #"

@@ -24,7 +24,7 @@ def list_issues(
     status: Literal["OPEN", "IN_PROGRESS", "RESOLVED"] | None = None,
     recurrence_only: bool = False,
 ):
-    """검토자는 전체, 수신자는 자기 그룹 이슈만. 작성자는 403."""
+    """검토자는 전체, 수신자는 자기 그룹 이슈만. 경영진(exec)은 모든 부서를 읽기 전용으로 본다(2026-12-07). 작성자는 403."""
     check_access(db, user, "issue_list", roles=ROLES)
     settings = get_settings()
     overrides = {
@@ -53,13 +53,14 @@ def list_issues(
 def update_issue(issue_id: int, body: IssuePatch, user: UserDep, db: DbDep):
     """조치 내용을 넣어 ‘조치 중’, 조치 결과를 넣어 ‘해결’. 팀장은 해결을 되돌리고 메모를 남길 수 있다.
 
-    다른 부서 이슈를 바꾸려 하면 403과 보안 이벤트(A4-6).
+    다른 부서 이슈를 바꾸려 하면 403과 보안 이벤트(A4-6). 경영진이 목록에서 다른 부서 이슈를 볼 수 있어도
+    바꿀 수 있는 것은 경영진 담당 이슈뿐이다(issue_service.can_edit).
     """
     target = f"issue:{issue_id}"
     check_access(db, user, "issue_update", target=target, roles=ROLES)
     issue = db.get(Issue, issue_id)
     # 수신자에게는 없는 이슈와 다른 부서 이슈를 구분해 주지 않는다
-    owned = issue is not None and (user.role == "reviewer" or issue.department == user.recipient_group)
+    owned = issue is not None and issue_service.can_edit(user, issue.department)
     if issue is None and user.role == "reviewer":
         raise AppError(404, "NOT_FOUND", "이슈를 찾을 수 없습니다.")
     check_access(db, user, "issue_update", target=target, owned=owned)

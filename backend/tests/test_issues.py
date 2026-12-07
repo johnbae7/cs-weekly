@@ -60,7 +60,8 @@ def test_list_is_scoped_by_role_and_group(client, db, world, issue):
     }
     assert [i["title"] for i in client.get("/api/issues", headers=auth(world["ops1"])).json()["items"]] == ["T5 불량 문의 5건"]
     assert [i["department"] for i in client.get("/api/issues", headers=auth(world["cs1"])).json()["items"]] == ["cs"]
-    assert client.get("/api/issues", headers=auth(world["exec1"])).json()["items"] == []
+    # 경영진은 모든 부서의 이슈를 읽는다(2026-12-07, 자세한 시험은 test_exec_overview.py)
+    assert sorted(i["department"] for i in client.get("/api/issues", headers=auth(world["exec1"])).json()["items"]) == ["cs", "ops"]
     # 수신자가 다른 부서로 필터를 걸어도 자기 그룹 밖은 나오지 않는다
     assert client.get("/api/issues?department=ops", headers=auth(world["cs1"])).json()["items"] == []
     assert client.get("/api/issues", headers=auth(world["uploader"])).status_code == 403  # 작성자

@@ -25,6 +25,7 @@ def get_trends(
     report_id: Annotated[int | None, Query(ge=1)] = None,
 ):
     """열람 승인된 계정(ACTIVE)이면 부를 수 있다. 보이는 주는 그 사용자의 보고서 열람 범위와 같다(T-36).
+    예외: 경영진은 게시된 모든 주(1·2트랙)의 집계 숫자를 본다(2026-12-07, reports.can_view_overview).
 
     - until_week(YYYY-Www): 그 주까지의 최근 N주. 형식이 틀리면 400.
     - report_id: 보고서 상세의 추이. 그 보고서를 볼 수 있어야 하고(API-06과 같은 검사), 끝 주는 그 보고서 주,
