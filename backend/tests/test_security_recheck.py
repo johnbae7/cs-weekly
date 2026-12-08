@@ -228,7 +228,8 @@ def test_issue_action_text_is_masked_when_saved_and_next_report_still_goes_to_tr
         assert leaked not in history and leaked not in events_text
     # 보안 기록: 종류와 칸 수만
     saved = [e["reason"] for e in events(db, "guardrail_mask") if e["target"] == f"issue:{issue_id}"]
-    assert saved == ["issue_save:email,phone fields=1", "issue_save:account,rrn fields=1"]
+    # R1 종류와 그 밖의 종류(이메일, 가린 칸 수)를 나눠 적는다(PR #7 리뷰 ⑥, T7-4-12)
+    assert saved == ["issue_save:phone email=1 fields=1", "issue_save:account,rrn fields=1"]
 
     # 다음 주 보고서: 판정 사유가 없는 평범한 주라 원래는 자동 게시(2트랙) 대상
     _, second = _generate(client, up, [{**ROW, "상담ID": "N-1", "접수일시": "2026-11-30 10:00:00"}], "b.csv")
@@ -900,3 +901,23 @@ def test_recovery_first_press_only_settles_and_second_press_resends_in_flight_re
     assert res.status_code == 202 and res.json() == {"queued": 1}  # 2회차: 오래된 보내는 중 기록의 수신자에게 보낸다
     assert _recipient_mails(outbox) == [last] and _requester_mails(outbox) == []
     assert _sent_per_recipient(db) == {email: 1 for email, _ in RECIPIENTS} and _status(db) == "DELIVERED"
+
+
+def test_issue_save_masks_email_but_records_it_apart_from_r1_kinds(client, db, world):
+    """이메일만 있는 조치 글: 이메일은 가려 저장하지만(고객 이메일도 개인정보) R1 종류가 아니므로 보안 기록에 '-'와
+    email=칸 수로 남고, 다음 보고서의 R1 근거가 되지 않는다(mask_followups와 같은 기준, PR #7 리뷰 ⑥)."""
+    from app.services import issues as issue_service
+    from tests.test_issues import _approve, _defect_rows, _generate, _patch
+
+    up, ops = world["uploader"], world["ops1"]
+    _, first = _generate(client, up, _defect_rows("T5", 5, "D"))
+    _approve(client, world, first)
+    issue_id = db.execute(text("SELECT id FROM issues")).scalar_one()
+    assert _patch(client, ops, issue_id, status="IN_PROGRESS", action_note="고객 메일 a@b.com 으로 안내").status_code == 200
+    assert _patch(client, ops, issue_id, status="RESOLVED", action_result="교환 안내 완료 c@d.com").status_code == 200
+    stored = db.execute(text("SELECT action_note, action_result FROM issues")).one()
+    assert stored == ("고객 메일 [이메일] 으로 안내", "교환 안내 완료 [이메일]")
+    saved = [e["reason"] for e in events(db, "guardrail_mask") if e["target"] == f"issue:{issue_id}"]
+    assert saved == ["issue_save:- email=1 fields=1", "issue_save:- email=1 fields=1"]
+    rows = [{"action_note": stored[0], "action_result": stored[1]}]
+    assert issue_service.mask_followups(rows) == ([], 0)  # 이메일 자리 표시는 R1 근거가 아니다

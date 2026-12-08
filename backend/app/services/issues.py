@@ -361,14 +361,21 @@ def update_issue(db: Session, user: User, issue: Issue, changes: dict) -> dict:
         values["note"] = changes["note"].strip() or None
     # 저장할 때 가리기(F-W3-09-03, 보안 담당 결정 12/8, T7-4-7): 조치 내용·결과·메모의 개인정보 형태를 가려 저장한다.
     # 이력(issue_history)에도 가린 글이 남는다. 보고서를 만들 때 가리기는 그대로 둔다(이미 저장된 원문 대비)
-    masked_kinds: set[str] = set()
+    # 이메일도 가린다(고객 이메일도 개인정보, T7-4-12 유지 결정). 보안 기록은 R1 종류(mask_followups·보고서 R1과 같은
+    # 기준 guardrails.R1_KINDS)와 그 밖의 종류(이메일 등, 가린 칸 수)를 나눠 적는다. 예: issue_save:phone email=1 fields=1
+    r1_kinds: set[str] = set()
+    other_fields: dict[str, int] = {}
     masked_fields = 0
     for key in FOLLOWUP_TEXT_KEYS:
         if values.get(key):
             values[key], found = guardrails.mask_pii(values[key])
             if found:
-                masked_kinds.update(found)
                 masked_fields += 1
+                for kind in set(found):
+                    if kind in guardrails.R1_KINDS:
+                        r1_kinds.add(kind)
+                    else:
+                        other_fields[kind] = other_fields.get(kind, 0) + 1
 
     note = values.get("action_note", issue.action_note)
     result = values.get("action_result", issue.action_result)
@@ -393,10 +400,11 @@ def update_issue(db: Session, user: User, issue: Issue, changes: dict) -> dict:
         db, "issue_update", security_log.ALLOWED, user_id=user.id, target=target,
         reason=f"{old}->{new}" if new != old else "edit", commit=False,
     )
-    if masked_kinds:  # 종류와 칸 수만 남긴다(원문은 남기지 않는다)
+    if masked_fields:  # 종류와 칸 수만 남긴다(원문은 남기지 않는다). R1 종류가 없으면 '-'
+        others = "".join(f" {kind}={count}" for kind, count in sorted(other_fields.items()))
         security_log.record(
             db, "guardrail_mask", security_log.BLOCKED, user_id=user.id, target=target,
-            reason=f"issue_save:{','.join(sorted(masked_kinds))} fields={masked_fields}", commit=False,
+            reason=f"issue_save:{','.join(sorted(r1_kinds)) or '-'}{others} fields={masked_fields}", commit=False,
         )
     db.commit()
     return get_serialized(db, issue.id, user)
