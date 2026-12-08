@@ -1,9 +1,32 @@
-// 재전달 버튼을 누를 수 있는 상태(서버 API-10과 같은 조건, F-W3-01).
-// 게시가 끝난 보고서만 재전달한다. 승인 직후 게시 중(APPROVED·AUTO_APPROVED)에는 서버가 409로 답한다.
+// 재전달 버튼을 누를 수 있는 상태(서버 API-10과 같은 조건, F-W3-01·T7-4-6).
+// 게시가 끝난 보고서(DELIVERED·DELIVERY_FAILED)는 재전달할 수 있다. 승인 직후 게시 중(APPROVED·AUTO_APPROVED)에는
+// 서버가 409로 답한다. 다만 게시 시각(published_at)에서 staleMinutes(서버 REDELIVER_STALE_MINUTES)가 지났는데도
+// 게시 중이면 게시가 끊긴 것으로 보고 재전달(이어서 보내기)을 허용한다. 최종 판정은 서버가 DB 시각으로 한다.
 const REDELIVERABLE = ["DELIVERED", "DELIVERY_FAILED"];
 const PUBLISHING = ["APPROVED", "AUTO_APPROVED"];
+const DEFAULT_STALE_MINUTES = 10;
 
-export const canRedeliver = (status) => REDELIVERABLE.includes(status);
+const staleMinutesOf = (value) => (Number.isFinite(value) && value > 0 ? value : DEFAULT_STALE_MINUTES);
 
-export const redeliverHint = (status) =>
-  PUBLISHING.includes(status) ? "게시 중입니다. 게시가 끝나면 재전달할 수 있습니다." : "";
+// 게시가 끊긴 것으로 보는 시각(ms). 게시 중이 아니거나 게시 시각이 없으면 null
+export const stalledAt = ({ status, publishedAt, staleMinutes } = {}) => {
+  if (!PUBLISHING.includes(status) || !publishedAt) return null;
+  const at = Date.parse(publishedAt);
+  return Number.isNaN(at) ? null : at + staleMinutesOf(staleMinutes) * 60_000;
+};
+
+export const isStalled = (report = {}, now = Date.now()) => {
+  const at = stalledAt(report);
+  return at !== null && now > at;
+};
+
+export const canRedeliver = (report = {}, now = Date.now()) =>
+  REDELIVERABLE.includes(report.status) || isStalled(report, now);
+
+export const redeliverHint = (report = {}, now = Date.now()) => {
+  if (!PUBLISHING.includes(report.status)) return "";
+  if (isStalled(report, now)) {
+    return "게시가 끝나지 않았습니다(작업이 중간에 끊겼을 수 있습니다). 재전달을 누르면 아직 발송 기록이 없는 수신자에게만 이어서 보냅니다.";
+  }
+  return `게시 중입니다. 게시가 끝나면 재전달할 수 있습니다. 게시 시각에서 ${staleMinutesOf(report.staleMinutes)}분이 지나도 끝나지 않으면 남은 수신자에게 이어서 보낼 수 있습니다.`;
+};

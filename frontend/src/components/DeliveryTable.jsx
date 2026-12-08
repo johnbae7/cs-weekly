@@ -2,15 +2,26 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.js";
 import { RECIPIENT_GROUPS } from "../constants/status.js";
-import { canRedeliver, redeliverHint } from "../utils/redeliver.js";
+import { canRedeliver, redeliverHint, stalledAt } from "../utils/redeliver.js";
 
 const time = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export default function DeliveryTable({ reportId, status, onChanged }) {
+export default function DeliveryTable({ reportId, status, publishedAt, staleMinutes, onChanged }) {
+  const gate = { status, publishedAt, staleMinutes };
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  // 게시가 끊긴 것으로 보는 시각이 되면 버튼 조건을 다시 계산한다(화면을 열어 둔 채 기다리는 경우)
+  const [, setTick] = useState(0);
+  const stallAt = stalledAt(gate);
+  useEffect(() => {
+    if (stallAt === null) return undefined;
+    const wait = stallAt - Date.now() + 1000;
+    if (wait <= 0) return undefined;
+    const id = setTimeout(() => setTick((n) => n + 1), Math.min(wait, 2_147_000_000));
+    return () => clearTimeout(id);
+  }, [stallAt]);
 
   const load = useCallback(async () => {
     try {
@@ -44,11 +55,11 @@ export default function DeliveryTable({ reportId, status, onChanged }) {
     <div className="card card-pad section">
       <div className="section-head">
         <h2>전달 이력<span className="count">{rows?.length ?? 0}</span></h2>
-        <button type="button" className="btn btn-sm" onClick={redeliver} disabled={busy || !canRedeliver(status)} title={redeliverHint(status) || undefined}>
+        <button type="button" className="btn btn-sm" onClick={redeliver} disabled={busy || !canRedeliver(gate)} title={redeliverHint(gate) || undefined}>
           받지 못한 수신자에게 재전달
         </button>
       </div>
-      {redeliverHint(status) && <p className="muted" role="status">{redeliverHint(status)}</p>}
+      {redeliverHint(gate) && <p className="muted" role="status">{redeliverHint(gate)}</p>}
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
       {status === "DELIVERY_FAILED" && failed > 0 && <p className="alert alert-warn">메일 발송에 실패한 기록이 있습니다. 재전달을 눌러 다시 보내십시오.</p>}

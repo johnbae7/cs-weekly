@@ -9,7 +9,7 @@
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, insert, select, update
@@ -27,6 +27,10 @@ from app.services.reports import GROUPS_BY_TRACK
 logger = logging.getLogger(__name__)
 KST = ZoneInfo("Asia/Seoul")
 PUBLISHABLE = ("APPROVED", "AUTO_APPROVED")
+# 재전달은 게시가 끝난 보고서만 받는다(F-W3-01). APPROVED·AUTO_APPROVED는 게시 작업이 메일을 보내는 중이라
+# 그때 재전달이 끼어들면 같은 수신자에게 두 번 나간다. 예외: 게시 시각이 REDELIVER_STALE_MINUTES보다 오래됐는데
+# 아직 게시 중이면 게시가 끊긴 것으로 보고 이어서 보낸다(복구, is_stalled)
+REDELIVERABLE = ("DELIVERED", "DELIVERY_FAILED")
 # 같은 이메일의 계정이 이 상태면 수신자 목록에 켜져 있어도 보내지 않는다.
 # 승인 전·거절은 팀장이 열람을 허락하지 않은 계정이다(2026-12-03 추가). 계정이 없는 주소는 목록만으로 받는다
 BLOCKED_ACCOUNT_STATUSES = ("DISABLED", "SUSPENDED", "PENDING", "REJECTED")
@@ -156,8 +160,8 @@ def allowed_recipients(db: Session, track: str | None) -> list[Recipient]:
     )
 
 
-def send_to_recipients(db: Session, report: Report, upload: Upload, recipients: list[Recipient], *, reminder: bool) -> int:
-    """링크 메일을 보내고 deliveries에 남긴다. 실패 건수를 돌려준다. 커밋은 호출한 쪽이 한다."""
+def _link_mail(db: Session, report: Report, upload: Upload, *, reminder: bool) -> tuple[str, str]:
+    """수신자 링크 메일의 (제목, 본문)."""
     context = _context(db, report, upload) | {
         "heading": "CS 주간 보고서 다시 알림" if reminder else "CS 주간 보고서",
         "link_label": "보고서 보기",
@@ -165,8 +169,12 @@ def send_to_recipients(db: Session, report: Report, upload: Upload, recipients: 
         # 수신자 링크는 열람 전용 화면(휴대폰 우선). 팀장·작성자 메일은 검토·다시 작성을 해야 하므로 상세 화면 그대로
         "link": view_link(report.id),
     }
-    html = mailer.render("report", **context)
-    subject = _subject(upload, "다시 알림" if reminder else "게시")
+    return _subject(upload, "다시 알림" if reminder else "게시"), mailer.render("report", **context)
+
+
+def send_to_recipients(db: Session, report: Report, upload: Upload, recipients: list[Recipient], *, reminder: bool) -> int:
+    """링크 메일을 보내고 deliveries에 남긴다. 실패 건수를 돌려준다. 커밋은 호출한 쪽이 한다."""
+    subject, html = _link_mail(db, report, upload, reminder=reminder)
     rows, failed = [], 0
     for recipient in recipients:
         try:
@@ -180,6 +188,85 @@ def send_to_recipients(db: Session, report: Report, upload: Upload, recipients: 
         db.execute(insert(Delivery), rows)
         db.flush()
     return failed
+
+
+# 게시가 수신자 한 명에게 보내기 직전에 남기는 기록의 error 값(2026-12-08, T7-4-6). 보낸 뒤 SENT·FAILED로 바꾼다.
+# 상태 값(SENT·FAILED)을 늘리지 않으려고(마이그레이션 없이) FAILED + 이 문구로 '보내는 중'을 나타낸다.
+# 게시 작업이 보내는 도중 끊기면 이 기록이 남는다: 받았는지 알 수 없으므로 복구 재전달은 이 수신자를 건너뛴다
+IN_FLIGHT_ERROR = "발송 결과 확인 전(게시 작업이 보내는 중이었음)"
+
+
+def _lock(db: Session, report_id: int) -> Report | None:
+    """보고서 행 잠금(SELECT … FOR UPDATE). 게시·재전달이 수신자를 고르고 보내는 구간을 서로 막는다."""
+    return db.execute(
+        select(Report).where(Report.id == report_id).with_for_update().execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+
+
+def _send_one_claimed(db: Session, report_id: int, recipient: Recipient, subject: str, html: str) -> bool:
+    """게시 작업의 수신자 1명 발송. 게시가 이미 끝났으면(복구 재전달이 마무리함) False를 돌려 발송을 멈춘다.
+
+    잠금 안에서 그 수신자의 발송 기록이 없을 때만 '보내는 중' 기록을 남기고 커밋한 뒤(잠금 풀림) 보낸다.
+    복구 재전달은 기록이 있는 수신자를 건너뛰므로, 게시가 아직 돌고 있어도 같은 수신자에게 두 번 가지 않는다.
+    """
+    report = _lock(db, report_id)
+    if report is None or report.status not in PUBLISHABLE:
+        db.commit()
+        return False
+    recorded = db.scalar(
+        select(Delivery.id).where(Delivery.report_id == report_id, Delivery.recipient_id == recipient.id).limit(1)
+    )
+    if recorded is not None:
+        db.commit()
+        return True
+    row_id = db.scalar(
+        insert(Delivery)
+        .values(report_id=report_id, recipient_id=recipient.id, email=recipient.email, status="FAILED", error=IN_FLIGHT_ERROR)
+        .returning(Delivery.id)
+    )
+    db.commit()
+    try:
+        mailer.send(recipient.email, subject, html)
+        result = {"status": "SENT", "error": None}
+    except mailer.MailError as exc:
+        result = {"status": "FAILED", "error": str(exc)[:DELIVERY_ERROR_MAX]}
+    db.execute(update(Delivery).where(Delivery.id == row_id).values(**result, sent_at=func.now()))
+    db.commit()
+    return True
+
+
+def _unsent(db: Session, report_id: int, recipients: list[Recipient]) -> list[Recipient]:
+    sent = set(db.scalars(select(Delivery.recipient_id).where(Delivery.report_id == report_id, Delivery.status == "SENT")))
+    return [r for r in recipients if r.id not in sent]
+
+
+def _settle(db: Session, report_id: int, recipients: list[Recipient] | None = None) -> str | None:
+    """잠금 안에서 발송 기록으로 게시 결과(DELIVERED·DELIVERY_FAILED)를 정하고 커밋한다. 바꾸기 전 상태를 돌려준다.
+
+    recipients를 주면 그 목록, 없으면 지금의 허용 수신자 가운데 SENT가 없는 사람이 있으면 DELIVERY_FAILED.
+    게시와 복구 재전달이 겹쳐도 각자 보낸 뒤 이 함수를 부르므로, 마지막에 부른 쪽이 모든 기록을 보고 정한다.
+    """
+    report = _lock(db, report_id)
+    if report is None or report.status not in PUBLISHABLE + REDELIVERABLE:
+        db.commit()
+        return report.status if report else None
+    before = report.status
+    targets = allowed_recipients(db, report.track) if recipients is None else recipients
+    new_status = "DELIVERY_FAILED" if _unsent(db, report_id, targets) else "DELIVERED"
+    if new_status != before:
+        db.execute(update(Report).where(Report.id == report_id).values(status=new_status))
+    db.commit()  # 잠금은 여기서 풀린다
+    return before
+
+
+def _after_publish(db: Session, report_id: int) -> None:
+    """게시를 마친 쪽(게시 작업 또는 복구 재전달) 한 곳만 부른다: 2트랙 팀장 알림, 작성자 알림."""
+    report = db.get(Report, report_id)
+    db.refresh(report)
+    upload = db.get(Upload, report.upload_id)
+    if report.track == "AUTO":  # 2트랙: 팀장에게 자동 게시 알림
+        _notify_reviewers(db, report, upload, "auto_published", "자동 게시 알림", "자동 게시 알림", "보고서 보기")
+    notify_requester(db, report_id, "published")
 
 
 def publish(db: Session, report_id: int, *, send_mail: bool = True) -> str | None:
@@ -213,21 +300,19 @@ def publish(db: Session, report_id: int, *, send_mail: bool = True) -> str | Non
     db.refresh(report)
     upload = db.get(Upload, report.upload_id)
     recipients = allowed_recipients(db, report.track) if send_mail else []
-    failed = send_to_recipients(db, report, upload, recipients, reminder=False)
-    new_status = "DELIVERY_FAILED" if failed else "DELIVERED"
-    result = db.execute(
-        update(Report).where(Report.id == report_id, Report.status.in_(PUBLISHABLE)).values(status=new_status)
-    )
-    db.commit()
-    if result.rowcount == 0:  # 다른 서버가 먼저 끝냈다
+    subject, html = _link_mail(db, report, upload, reminder=False)
+    # 수신자마다 잠금 안에서 '보내는 중' 기록을 남긴 뒤 보낸다(T7-4-6). 게시가 끊기면 복구 재전달이 남은 사람에게 잇는다
+    for recipient in recipients:
+        if not _send_one_claimed(db, report_id, recipient, subject, html):
+            break  # 복구 재전달이 게시를 마무리했다
+    before = _settle(db, report_id, recipients)
+    if before not in PUBLISHABLE:  # 복구 재전달이 먼저 마무리했다(알림도 그쪽이 보냈다)
         return None
-    if report.track == "AUTO" and send_mail:  # 2트랙: 팀장에게 자동 게시 알림
-        db.refresh(report)
-        _notify_reviewers(db, report, upload, "auto_published", "자동 게시 알림", "자동 게시 알림", "보고서 보기")
+    db.refresh(report)
     if send_mail:
-        notify_requester(db, report_id, "published")
-    logger.info("게시: report=%s recipients=%s failed=%s", report_id, len(recipients), failed)
-    return new_status
+        _after_publish(db, report_id)
+    logger.info("게시: report=%s recipients=%s status=%s", report_id, len(recipients), report.status)
+    return report.status
 
 
 def run_publish(report_id: int) -> None:
@@ -243,9 +328,19 @@ def run_publish(report_id: int) -> None:
 
 # ── 전달 이력·재전달 (API-15, API-10 / T5-2-3) ──────────────────────────────
 
-# 재전달은 게시가 끝난 보고서만 받는다(F-W3-01). APPROVED·AUTO_APPROVED는 게시 작업이 메일을 보내는 중이라
-# 그때 재전달이 끼어들면 같은 수신자에게 두 번 나간다
-REDELIVERABLE = ("DELIVERED", "DELIVERY_FAILED")
+def _db_now(db: Session) -> datetime:
+    return db.scalar(select(func.now()))
+
+
+def is_stalled(db: Session, report: Report) -> bool:
+    """게시가 끊긴 보고서인가: 게시 중(APPROVED·AUTO_APPROVED)이고 게시 시각이 설정 분보다 오래됐다. 시각은 DB 기준."""
+    if report.status not in PUBLISHABLE or report.published_at is None:
+        return False
+    return report.published_at < _db_now(db) - timedelta(minutes=get_settings().redeliver_stale_minutes)
+
+
+def can_redeliver(db: Session, report: Report) -> bool:
+    return report.status in REDELIVERABLE or is_stalled(db, report)
 
 
 def list_deliveries(db: Session, report_id: int) -> list[dict]:
@@ -265,34 +360,45 @@ def list_deliveries(db: Session, report_id: int) -> list[dict]:
 
 
 def pending_recipients(db: Session, report: Report) -> list[Recipient]:
-    """아직 링크 메일을 받지 못한(SENT 이력이 없는) 허용 수신자. 재전달 대상이다."""
-    sent = set(db.scalars(select(Delivery.recipient_id).where(Delivery.report_id == report.id, Delivery.status == "SENT")))
-    return [r for r in allowed_recipients(db, report.track) if r.id not in sent]
+    """재전달 대상 허용 수신자.
+
+    - 게시가 끝난 보고서(DELIVERED·DELIVERY_FAILED): SENT 기록이 없는 사람. 다만 게시 작업이 지금 보내는 중인 기록
+      (IN_FLIGHT_ERROR, 설정 분 안의 것)이 있는 사람은 뺀다(복구 뒤에도 느린 게시가 아직 보내는 중일 수 있다).
+    - 게시가 끊긴 보고서(복구): 발송 기록이 하나라도 있는 사람은 뺀다(보내는 중에 끊겨 받았는지 모르는 사람 포함).
+    """
+    if report.status in PUBLISHABLE:
+        done = select(Delivery.recipient_id).where(Delivery.report_id == report.id)
+    else:
+        cutoff = _db_now(db) - timedelta(minutes=get_settings().redeliver_stale_minutes)
+        done = select(Delivery.recipient_id).where(
+            Delivery.report_id == report.id,
+            (Delivery.status == "SENT") | ((Delivery.error == IN_FLIGHT_ERROR) & (Delivery.sent_at > cutoff)),
+        )
+    skip = set(db.scalars(done))
+    return [r for r in allowed_recipients(db, report.track) if r.id not in skip]
 
 
 def redeliver(db: Session, report_id: int) -> int:
-    """실패했거나 아직 받지 못한 수신자에게만 다시 보낸다. 보낸(시도한) 건수를 돌려준다.
+    """아직 받지 못한 수신자에게만 보낸다. 보낸(시도한) 건수를 돌려준다.
 
-    수신 주소는 허용 목록에서만 고른다. 상태는 여기서 다시 확인한다(게시가 끝나지 않았으면 아무것도 보내지 않는다).
-    대상 계산과 발송은 보고서 행 잠금(SELECT … FOR UPDATE) 안에서 한다(F-W3-01): 재전달이 동시에 두 번 들어와도
-    뒤의 것은 앞의 것이 남긴 SENT 이력을 보고 대상을 고르므로 같은 수신자에게 두 번 가지 않는다.
+    수신 주소는 허용 목록에서만 고른다. 상태는 여기서 다시 확인한다(게시가 끝났거나 끊긴 보고서만, can_redeliver).
+    판정·대상 계산·발송은 보고서 행 잠금(SELECT … FOR UPDATE) 안에서 한다(F-W3-01, T7-4-6): 재전달이 동시에 두 번
+    들어와도, 게시 작업이 아직 돌고 있어도 뒤의 것은 앞의 것이 남긴 기록을 보고 대상을 고르므로 같은 수신자에게
+    두 번 가지 않는다. 끊긴 게시를 이어서 마무리했으면 게시 작업 대신 팀장·작성자 알림도 보낸다.
     """
-    report = db.execute(
-        select(Report).where(Report.id == report_id).with_for_update().execution_options(populate_existing=True)
-    ).scalar_one_or_none()
-    if report is None or report.status not in REDELIVERABLE:
+    report = _lock(db, report_id)
+    if report is None or not can_redeliver(db, report):
         db.rollback()
         return 0
+    recovering = report.status in PUBLISHABLE
+    if recovering:
+        logger.warning("게시가 끊긴 보고서 복구 재전달: report=%s published_at=%s", report_id, report.published_at)
     upload = db.get(Upload, report.upload_id)
     targets = pending_recipients(db, report)
     send_to_recipients(db, report, upload, targets, reminder=False)
-    still_pending = len(pending_recipients(db, report))
-    db.execute(
-        update(Report)
-        .where(Report.id == report_id, Report.status.in_(REDELIVERABLE))
-        .values(status="DELIVERY_FAILED" if still_pending else "DELIVERED")
-    )
-    db.commit()  # 잠금은 여기서 풀린다
+    before = _settle(db, report_id)  # 상태를 정하고 커밋한다. 잠금은 여기서 풀린다
+    if recovering and before in PUBLISHABLE:
+        _after_publish(db, report_id)
     return len(targets)
 
 

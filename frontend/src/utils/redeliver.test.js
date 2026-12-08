@@ -1,19 +1,39 @@
-// 재전달 버튼 조건(F-W3-01). 서버 조건은 backend/tests/test_security_recheck.py가 본다.
+// 재전달 버튼 조건(F-W3-01, T7-4-6). 서버 조건은 backend/tests/test_security_recheck.py가 본다.
 // 실행: cd frontend && npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canRedeliver, redeliverHint } from "./redeliver.js";
+import { canRedeliver, isStalled, redeliverHint, stalledAt } from "./redeliver.js";
 
-test("게시가 끝난 보고서만 재전달할 수 있다", () => {
-  assert.equal(canRedeliver("DELIVERED"), true);
-  assert.equal(canRedeliver("DELIVERY_FAILED"), true);
+const NOW = Date.parse("2026-12-08T10:00:00Z");
+const minutesAgo = (m) => new Date(NOW - m * 60_000).toISOString();
+
+test("게시가 끝난 보고서는 재전달할 수 있다", () => {
+  assert.equal(canRedeliver({ status: "DELIVERED" }, NOW), true);
+  assert.equal(canRedeliver({ status: "DELIVERY_FAILED" }, NOW), true);
   for (const status of ["APPROVED", "AUTO_APPROVED", "PENDING_APPROVAL", "REJECTED", "GENERATING", undefined]) {
-    assert.equal(canRedeliver(status), false, String(status));
+    assert.equal(canRedeliver({ status }, NOW), false, String(status));
   }
+  assert.equal(canRedeliver(undefined, NOW), false);
 });
 
 test("게시 중에는 기다리라는 안내를 보여 준다", () => {
-  assert.match(redeliverHint("APPROVED"), /게시 중/);
-  assert.match(redeliverHint("AUTO_APPROVED"), /게시 중/);
-  assert.equal(redeliverHint("DELIVERED"), "");
+  assert.match(redeliverHint({ status: "APPROVED", publishedAt: minutesAgo(1), staleMinutes: 10 }, NOW), /게시 중.*10분/);
+  assert.match(redeliverHint({ status: "AUTO_APPROVED" }, NOW), /게시 중/);
+  assert.equal(redeliverHint({ status: "DELIVERED" }, NOW), "");
+});
+
+test("게시 시각에서 설정 분이 지나도 게시 중이면 끊긴 게시로 보고 재전달을 허용한다", () => {
+  for (const status of ["APPROVED", "AUTO_APPROVED"]) {
+    assert.equal(canRedeliver({ status, publishedAt: minutesAgo(9), staleMinutes: 10 }, NOW), false);
+    assert.equal(canRedeliver({ status, publishedAt: minutesAgo(11), staleMinutes: 10 }, NOW), true);
+    assert.equal(canRedeliver({ status, publishedAt: minutesAgo(4), staleMinutes: 3 }, NOW), true);
+    assert.match(redeliverHint({ status, publishedAt: minutesAgo(11), staleMinutes: 10 }, NOW), /이어서 보냅니다/);
+  }
+  // 게시 시각이 없으면(게시 작업이 시작도 못 함) 버튼을 켜지 않는다
+  assert.equal(isStalled({ status: "APPROVED", publishedAt: null, staleMinutes: 10 }, NOW), false);
+  // 설정값이 이상하면 기본 10분
+  assert.equal(canRedeliver({ status: "APPROVED", publishedAt: minutesAgo(9), staleMinutes: 0 }, NOW), false);
+  assert.equal(stalledAt({ status: "APPROVED", publishedAt: minutesAgo(0) }), NOW + 10 * 60_000);
+  // 게시가 끝난 보고서와 반려 보고서는 시각과 상관없다
+  assert.equal(stalledAt({ status: "REJECTED", publishedAt: minutesAgo(30) }), null);
 });

@@ -119,6 +119,8 @@ class ReportDetail(BaseModel):
     risk_reasons: list[Any] = Field(default_factory=list)
     rejected_reason: str | None
     published_at: datetime | None
+    # 게시가 끊긴 것으로 보는 분(REDELIVER_STALE_MINUTES). 화면의 재전달 버튼 조건에 쓴다(T7-4-6)
+    redeliver_stale_minutes: int = 10
     risk_max: int
     risk_threshold: int
     # 다시 작성할 때 이전 입력을 채우기 위한 값. 요청한 작성자와 검토자에게만 준다(수신자에게는 None)

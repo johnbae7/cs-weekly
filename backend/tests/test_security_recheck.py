@@ -319,6 +319,188 @@ def test_two_redeliveries_at_once_send_one_mail_each(client, db, world, outbox, 
     assert _status(db) == "DELIVERED"
 
 
+# ---------------------------------------------------------------- T7-4-6 게시가 끊긴 보고서 복구
+
+
+def _requester_mails(outbox):
+    return [m for m in outbox if m["to"] == "up@example.com" and "게시 완료" in m["subject"]]
+
+
+def _age_publish(db, minutes=11, report_id=1):
+    """게시 시각을 과거로 돌려 '게시 시각에서 설정 분이 지남'을 만든다."""
+    db.execute(
+        text("UPDATE reports SET published_at = published_at - make_interval(mins => :m) WHERE id = :i"),
+        {"m": minutes, "i": report_id},
+    )
+    db.commit()
+
+
+def _approved_not_published(db, world):
+    """승인 API가 상태를 바꾼 직후, 게시 작업이 돌기 전."""
+    db.execute(text("UPDATE reports SET status = 'APPROVED', approved_by = :u, approved_at = now() WHERE id = 1"), {"u": world["reviewer"].id})
+    db.commit()
+
+
+def test_interrupted_publish_is_resumed_by_redelivery_after_stale_minutes(client, db, world, outbox, monkeypatch):
+    """게시 작업이 세 번째 수신자에게 보내는 도중 끊김 → 10분 안에는 409 → 10분 뒤 재전달로 남은 사람에게만 이어서 보냄."""
+    from app.services import delivery, mailer
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _make, _status
+
+    _make(client, world)
+    monkeypatch.setattr(get_settings(), "notify_requester_enabled", True)
+    outbox.clear()
+    _approved_not_published(db, world)
+    fake = mailer._deliver
+    order = ["cs1@example.com", "cs2@example.com", "exec1@example.com", "ops1@example.com"]  # 허용 목록 순서(그룹·번호)
+
+    def crash_on_third(to, subject, html, provider="console"):
+        if to == order[2]:
+            raise RuntimeError("서버가 꺼짐(시험)")  # 메일 오류가 아닌 중단: 게시 작업이 여기서 끝난다
+        fake(to, subject, html, provider)
+
+    monkeypatch.setattr(mailer, "_deliver", crash_on_third)
+    delivery.run_publish(1)  # 예외는 run_publish가 기록하고 삼킨다
+    monkeypatch.setattr(mailer, "_deliver", fake)
+    assert _status(db) == "APPROVED"
+    assert _sent_per_recipient(db) == {order[0]: 1, order[1]: 1}
+    rows = db.execute(text("SELECT email, status, error FROM deliveries WHERE report_id = 1 ORDER BY id")).all()
+    assert [tuple(r) for r in rows][2] == (order[2], "FAILED", delivery.IN_FLIGHT_ERROR)  # 보내는 중에 끊긴 기록
+    reviewer = auth(world["reviewer"])
+
+    # 게시 시각에서 10분이 지나기 전: 409 유지, 아무것도 나가지 않는다
+    outbox.clear()
+    res = client.post("/api/reports/1/deliveries", headers=reviewer)
+    assert res.status_code == 409 and "게시 중" in res.json()["message"] and "10분" in res.json()["message"]
+    _age_publish(db, minutes=9)
+    assert client.post("/api/reports/1/deliveries", headers=reviewer).status_code == 409
+    assert delivery.redeliver(db, 1) == 0 and outbox == []
+    detail = client.get("/api/reports/1", headers=reviewer).json()
+    assert detail["redeliver_stale_minutes"] == 10 and detail["status"] == "APPROVED"
+
+    # 10분이 지남: 발송 기록이 없는 수신자(ops1)에게만 보낸다. 보내는 중에 끊긴 exec1은 받았는지 모르므로 건너뛴다
+    _age_publish(db, minutes=2)
+    res = client.post("/api/reports/1/deliveries", headers=reviewer)
+    assert res.status_code == 202 and res.json() == {"queued": 1}
+    assert _recipient_mails(outbox) == [order[3]]
+    assert _sent_per_recipient(db) == {order[0]: 1, order[1]: 1, order[3]: 1}
+    assert _status(db) == "DELIVERY_FAILED"  # exec1은 SENT가 없다
+    assert len(_requester_mails(outbox)) == 1  # 게시 작업 대신 복구가 작성자 알림을 보낸다
+
+    # 이제 게시가 끝난 보고서: 팀장이 확인하고 다시 누르면 exec1에게 보낸다(보내는 중 기록이 10분보다 오래됨)
+    db.execute(text("UPDATE deliveries SET sent_at = sent_at - interval '11 minutes' WHERE error = :e"), {"e": delivery.IN_FLIGHT_ERROR})
+    db.commit()
+    outbox.clear()
+    assert client.post("/api/reports/1/deliveries", headers=reviewer).json() == {"queued": 1}
+    assert _recipient_mails(outbox) == [order[2]]
+    assert _sent_per_recipient(db) == {email: 1 for email, _ in RECIPIENTS} and _status(db) == "DELIVERED"
+
+
+def test_stale_minutes_setting_and_unpublished_approval(client, db, world, outbox, monkeypatch):
+    """REDELIVER_STALE_MINUTES를 따른다. 게시 시각이 없는 승인 보고서(게시 작업이 시작도 못 함)는 복구 대상이 아니다."""
+    from tests.test_review import _make
+
+    _make(client, world)
+    _approved_not_published(db, world)
+    reviewer = auth(world["reviewer"])
+    monkeypatch.setattr(get_settings(), "redeliver_stale_minutes", 3)
+    assert client.post("/api/reports/1/deliveries", headers=reviewer).status_code == 409  # published_at 없음
+    db.execute(text("UPDATE reports SET published_at = now() - interval '2 minutes' WHERE id = 1"))
+    db.commit()
+    assert client.post("/api/reports/1/deliveries", headers=reviewer).status_code == 409
+    _age_publish(db, minutes=2)
+    assert client.post("/api/reports/1/deliveries", headers=reviewer).status_code == 202
+    assert client.get("/api/reports/1", headers=reviewer).json()["redeliver_stale_minutes"] == 3
+
+
+def test_recovery_while_slow_publish_is_still_sending_sends_one_mail_each(client, db, world, outbox, monkeypatch):
+    """게시가 10분 넘게 진행 중(두 번째 수신자에게 보내는 중 멈춤)일 때 복구 재전달이 겹쳐도 수신자별 SENT 1건."""
+    import threading
+
+    from app.services import delivery, mailer
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _make, _status
+
+    _make(client, world)
+    monkeypatch.setattr(get_settings(), "notify_requester_enabled", True)
+    outbox.clear()
+    _approved_not_published(db, world)
+    fake = mailer._deliver
+    sending, release = threading.Event(), threading.Event()
+
+    def stuck_on_second(to, subject, html, provider="console"):
+        if to == "cs2@example.com" and "게시" in subject and not release.is_set():
+            sending.set()
+            assert release.wait(20)
+        fake(to, subject, html, provider)
+
+    monkeypatch.setattr(mailer, "_deliver", stuck_on_second)
+    worker = threading.Thread(target=delivery.run_publish, args=(1,))
+    worker.start()
+    assert sending.wait(20)  # 게시가 cs1에게 보내고 cs2에게 보내는 중
+    _age_publish(db)
+    res = client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"]))
+    assert res.status_code == 202 and res.json() == {"queued": 2}  # cs1(SENT)·cs2(보내는 중)는 건너뜀
+    assert _status(db) == "DELIVERY_FAILED"  # cs2는 아직 결과가 없다
+    # 복구가 끝난 뒤 바로 누른 재전달: cs2는 게시 작업이 보내는 중이라 대상이 아니다
+    assert client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"])).json() == {"queued": 0}
+    release.set()
+    worker.join(timeout=20)
+    expected = {email: 1 for email, _ in RECIPIENTS}
+    assert _sent_per_recipient(db) == expected and _recipient_mails(outbox) == sorted(expected)
+    assert _status(db) == "DELIVERED"  # 늦게 끝난 게시가 기록을 다시 보고 상태를 고친다
+    assert len(_requester_mails(outbox)) == 1  # 알림은 게시를 마무리한 쪽(복구) 한 번만
+
+
+@pytest.mark.parametrize("round_no", range(3))
+def test_recovery_redeliveries_racing_publish_send_one_mail_each(client, db, world, outbox, monkeypatch, round_no):
+    """게시 작업이 보내는 동안 복구 재전달 2회가 동시에 들어와도 수신자별 SENT 1건."""
+    import threading
+    import time
+
+    from app.services import delivery, mailer
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _make, _status
+
+    _make(client, world)
+    monkeypatch.setattr(get_settings(), "notify_requester_enabled", True)
+    outbox.clear()
+    _approved_not_published(db, world)
+    fake = mailer._deliver
+
+    def slow(to, subject, html, provider="console"):
+        time.sleep(0.05)
+        fake(to, subject, html, provider)
+
+    monkeypatch.setattr(mailer, "_deliver", slow)
+    worker = threading.Thread(target=delivery.run_publish, args=(1,))
+    worker.start()
+    deadline = time.monotonic() + 10
+    while db.execute(text("SELECT published_at FROM reports WHERE id = 1")).scalar_one() is None:
+        db.rollback()
+        assert time.monotonic() < deadline
+        time.sleep(0.005)
+    db.rollback()
+    _age_publish(db)  # 게시가 보내는 중인데 게시 시각은 10분이 넘음
+    barrier = threading.Barrier(2)
+    codes = []
+
+    def call():
+        barrier.wait()
+        codes.append(client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"])).status_code)
+
+    threads = [threading.Thread(target=call) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads + [worker]:
+        t.join(timeout=30)
+    assert set(codes) <= {202, 409}
+    expected = {email: 1 for email, _ in RECIPIENTS}
+    assert _sent_per_recipient(db) == expected and _recipient_mails(outbox) == sorted(expected)
+    assert _status(db) == "DELIVERED"
+    assert len(_requester_mails(outbox)) == 1
+
+
 # ---------------------------------------------------------------- 보안 기록 보완 (2단계 인증 오류의 user_id, 사유 확인 없는 승인)
 
 

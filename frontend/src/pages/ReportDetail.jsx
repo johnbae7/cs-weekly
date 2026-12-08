@@ -224,7 +224,13 @@ export default function ReportDetail() {
       {role === "reviewer" && published && (
         <>
           <ReadStatus reportId={report.id} />
-          <DeliveryTable reportId={report.id} status={report.status} onChanged={load} />
+          <DeliveryTable
+            reportId={report.id}
+            status={report.status}
+            publishedAt={report.published_at}
+            staleMinutes={report.redeliver_stale_minutes}
+            onChanged={load}
+          />
         </>
       )}
     </section>

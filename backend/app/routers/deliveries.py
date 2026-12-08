@@ -42,15 +42,18 @@ async def redeliver(report_id: int, request: Request, user: UserDep, db: DbDep, 
     """아직 받지 못한 수신자에게 링크 메일을 다시 보낸다. 승인 전 보고서는 409이고 메일이 나가지 않는다(A4-1).
 
     게시가 끝난(DELIVERED·DELIVERY_FAILED) 보고서만 받는다. 승인 직후 게시 중(APPROVED·AUTO_APPROVED)에는 409다(F-W3-01).
+    다만 게시 시각이 REDELIVER_STALE_MINUTES(기본 10분)보다 오래됐는데 아직 게시 중이면 끊긴 게시로 보고 받는다(T7-4-6):
+    발송 기록이 하나도 없는 수신자에게만 이어서 보낸다.
 
     받는 주소는 허용 목록에서만 고른다. 요청 본문에 주소를 넣어도 쓰지 않는다(A4-4).
     """
     target = f"report:{report_id}"
     report = _for_reviewer(db, user, report_id, "delivery")
     check_access(
-        db, user, "delivery", target=target, state_ok=report.status in delivery.REDELIVERABLE,
+        db, user, "delivery", target=target, state_ok=delivery.can_redeliver(db, report),
         state_message=(
-            "게시 중입니다. 게시가 끝난 뒤 다시 시도해 주십시오."
+            f"게시 중입니다. 게시가 끝난 뒤 다시 시도해 주십시오. 게시 시각에서 {get_settings().redeliver_stale_minutes}분이 "
+            "지나도 끝나지 않으면 재전달로 남은 수신자에게 이어서 보낼 수 있습니다."
             if report.status in delivery.PUBLISHABLE else "게시된 보고서만 재전달할 수 있습니다."
         ),
     )
