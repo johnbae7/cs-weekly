@@ -317,3 +317,35 @@ def test_two_redeliveries_at_once_send_one_mail_each(client, db, world, outbox, 
     expected = {email: 1 for email, _ in RECIPIENTS}
     assert _sent_per_recipient(db) == expected and _recipient_mails(outbox) == sorted(expected)
     assert _status(db) == "DELIVERED"
+
+
+# ---------------------------------------------------------------- 보안 기록 보완 (2단계 인증 오류의 user_id, 사유 확인 없는 승인)
+
+
+def test_wrong_mfa_code_is_recorded_with_user_id(client, db, outbox, monkeypatch):
+    import re
+
+    monkeypatch.setattr(get_settings(), "mfa_reviewer_enabled", True)
+    from tests.conftest import TEST_PASSWORD
+
+    lead = make_user(db, "lead@example.com", "reviewer")
+    ticket = client.post("/api/auth/login", json={"email": "lead@example.com", "password": TEST_PASSWORD}).json()["ticket"]
+    right = re.search(r">(\d{6})<", outbox[-1]["html"]).group(1)
+    wrong = "000000" if right != "000000" else "111111"
+    assert client.post("/api/auth/login/verify", json={"ticket": ticket, "code": wrong}).status_code == 401
+    assert client.post("/api/auth/login/verify", json={"ticket": "not-a-ticket", "code": wrong}).status_code == 401
+    rows = [(e["user_id"], e["target"], e["result"], e["reason"]) for e in events(db, "mfa_verify")]
+    assert rows == [
+        (lead.id, f"user:{lead.id}", "blocked", "bad_code"),   # 서명이 맞는 ticket: 누구의 시도인지 남는다
+        (None, None, "blocked", "bad_code"),                    # 위조·만료 ticket: 사용자를 알 수 없다
+    ]
+
+
+def test_approval_without_confirming_reasons_is_recorded(client, db, world):
+    from tests.test_review import _approve, _make, _status
+
+    _make(client, world)
+    res = _approve(client, world["reviewer"], confirmed=False)
+    assert res.status_code == 400 and res.json()["code"] == "REASONS_NOT_CONFIRMED" and _status(db) == "PENDING_APPROVAL"
+    rows = [(e["user_id"], e["target"], e["result"], e["reason"]) for e in events(db, "report_approve")]
+    assert rows == [(world["reviewer"].id, "report:1", "blocked", "reasons_not_confirmed")]

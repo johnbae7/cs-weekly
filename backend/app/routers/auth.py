@@ -127,7 +127,14 @@ def login_verify(body: MfaVerifyRequest, request: Request, response: Response, d
     try:
         user_id = mfa.verify(body.ticket, body.code)
     except AppError:
-        security_log.record(db, "mfa_verify", security_log.BLOCKED, reason="bad_code")
+        # 서명이 맞는 ticket이면 누구의 시도였는지 함께 남긴다(보안 1차 검증 기록 보완). 없는 계정이면 비워 둔다
+        tried = mfa.ticket_user_id(body.ticket)
+        if tried is not None and db.get(User, tried) is None:
+            tried = None
+        security_log.record(
+            db, "mfa_verify", security_log.BLOCKED, user_id=tried,
+            target=f"user:{tried}" if tried is not None else None, reason="bad_code",
+        )
         raise
     user = db.get(User, user_id)
     if user is None or user.status in ("SUSPENDED", "DELETED"):
