@@ -34,6 +34,11 @@ ISSUE_RULES = ("R2", "R3")
 DEPARTMENTS = RECIPIENT_GROUPS  # 이슈 담당 부서 = 수신 그룹
 
 DELIVERY_STATUSES = ("SENT", "FAILED")
+# 표시용 전달 상태(DB에 저장하지 않음, CHECK 제약 밖의 값). '보내는 중' 기록은 DB에 FAILED + 정해 둔 오류 문구
+# (services/delivery.py IN_FLIGHT_ERROR)로 남고, API-15·화면에는 이 값으로 보인다(T7-4-6, 임시 방식).
+# 발송 실패를 셀 때 status == "FAILED"만 보면 보내는 중 기록까지 실패로 세므로 delivery.is_in_flight()로 빼야 한다.
+# 12/16 동결 뒤 DELIVERY_STATUSES에 SENDING을 더하는 마이그레이션을 검토한다
+DELIVERY_DISPLAY_SENDING = "SENDING"
 SECURITY_RESULTS = ("allowed", "blocked")
 
 FILE_TYPES = ("csv", "xlsx")

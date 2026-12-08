@@ -472,7 +472,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
 |---|---|---|---|---|---|
 | API-10 | POST `/reports/{id}/deliveries` | 검토자 | 없음 | 202 queued | 409 승인 전 보고서(메일을 보내지 않음). 409 게시 중(`APPROVED`·`AUTO_APPROVED`, 2026-12-08 F-W3-01). 받는 경우는 셋이다(`[T7-4-6]`): ① 게시가 끝난 `DELIVERED`·`DELIVERY_FAILED`: SENT 기록이 없는 수신자에게 보낸다. 게시 작업이 보내는 중인 기록(10분 안)이 있는 수신자는 뺀다 ② 게시가 보내는 도중 끊김: 게시 중이고 `published_at`이 `REDELIVER_STALE_MINUTES`(기본 10분, DB 시각)보다 오래됨. 발송 기록이 하나라도 있는 수신자는 건너뛰고 나머지에게 이어서 보낸다 ③ 승인 직후 끊김: 게시 중이고 `published_at`이 비어 있으며 `approved_at`(자동 게시는 생성이 끝난 시각)이 설정 분보다 오래됨. 게시(publish)를 다시 실행하고, 게시 선점은 기존 조건부 UPDATE라 한 번만 일어난다. 판정·대상 계산·발송은 보고서 행 잠금(`SELECT … FOR UPDATE`) 안에서 한다. ②③이 게시를 마무리하면 작성자·2트랙 팀장 알림도 그쪽이 한 번 보낸다 |
-| API-15 | GET `/reports/{id}/deliveries` | 검토자 | 없음 | 200 items[]{id, recipient_group, name, email, status, error, sent_at} | 404 |
+| API-15 | GET `/reports/{id}/deliveries` | 검토자 | 없음 | 200 items[]{id, recipient_group, name, email, status, error, sent_at}. `status`는 `SENT`·`FAILED`·`SENDING`. `SENDING`은 DB 값이 아닌 표시용 값(`enums.DELIVERY_DISPLAY_SENDING`)으로, 게시·재전달 작업이 보내는 중이거나 그 도중 끊겨 결과를 모르는 기록이다(DB에는 `FAILED` + 정해 둔 오류 문구, 실패로 세지 않음) | 404 |
 | API-11 | GET·PUT `/recipients` | 검토자 | PUT items[]{recipient_group, name, email, active} | 200 items[]{id, recipient_group, name, email, active} | 400(400 `DOMAIN_NOT_ALLOWED` 포함). 403(보안 이벤트). 화면: 열람 승인 화면의 알림 메일 칸과 '그 밖에 알림 메일을 받는 주소' |
 | API-22 | POST `/reports/{id}/reads` | 수신 그룹 일치 | 없음(사용자는 토큰에서 읽음) | 201 report_id, first_read_at | 403 다른 그룹·게시 전. 404 |
 | API-23 | GET `/reports/{id}/reads` | 검토자 | 없음 | 200 groups[]{recipient_group, total, read_count, members[]{name, is_read, first_read_at}} | 404 |

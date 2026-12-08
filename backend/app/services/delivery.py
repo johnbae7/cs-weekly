@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.core import database
 from app.core.config import get_settings
 from app.models import Delivery, Issue, Recipient, Report, Upload, User
-from app.models.enums import DELIVERY_ERROR_MAX
+from app.models.enums import DELIVERY_DISPLAY_SENDING, DELIVERY_ERROR_MAX
 from app.services import guardrails, mailer, report_builder, security_log
 from app.services import issues as issue_service
 from app.services.issues import DEPARTMENT_LABEL
@@ -406,7 +406,7 @@ def is_in_flight(row: Delivery) -> bool:
 def display_status(row: Delivery) -> str:
     """API-15에 보이는 상태. '보내는 중' 기록은 SENDING으로 보여 실패로 세지 않게 한다(DB 값은 그대로 FAILED).
     DB CHECK 제약(0001 ck_deliveries_status: SENT·FAILED)이 있어 SENDING을 저장하려면 마이그레이션이 필요하다."""
-    return "SENDING" if is_in_flight(row) else row.status
+    return DELIVERY_DISPLAY_SENDING if is_in_flight(row) else row.status
 
 
 def pending_recipients(db: Session, report: Report) -> list[Recipient]:
