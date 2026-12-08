@@ -6,7 +6,8 @@ const REDELIVERABLE = ["DELIVERED", "DELIVERY_FAILED"];
 const PUBLISHING = ["APPROVED", "AUTO_APPROVED"];
 const DEFAULT_STALE_MINUTES = 10;
 
-const staleMinutesOf = (value) => (Number.isFinite(value) && value > 0 ? value : DEFAULT_STALE_MINUTES);
+// 서버 REDELIVER_STALE_MINUTES 값(API-06). 비어 있으면 기본값. 화면의 분 숫자는 모두 이 함수로 얻는다
+export const staleMinutesOf = (value) => (Number.isFinite(value) && value > 0 ? value : DEFAULT_STALE_MINUTES);
 
 // 게시가 끊긴 것으로 보는 시각(ms). 기준은 게시 시각, 게시가 시작되지 않았으면(게시 시각 없음) 승인 시각.
 // 게시 중이 아니거나 기준 시각이 없으면 null

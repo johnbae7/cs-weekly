@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.js";
 import { RECIPIENT_GROUPS } from "../constants/status.js";
-import { canRedeliver, deliveryBadge, failedCount, redeliverHint, stalledAt } from "../utils/redeliver.js";
+import { canRedeliver, deliveryBadge, failedCount, redeliverHint, staleMinutesOf, stalledAt } from "../utils/redeliver.js";
 
 const time = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -66,7 +66,7 @@ export default function DeliveryTable({ reportId, status, publishedAt, approvedA
       {status === "DELIVERY_FAILED" && failed > 0 && <p className="alert alert-warn">메일 발송에 실패한 기록이 있습니다. 재전달을 눌러 다시 보내십시오.</p>}
       {sending > 0 && (
         <p className="muted" role="status">
-          결과를 확인하기 전인 기록이 {sending}건 있습니다(게시 작업이 보내는 중이거나 그 도중 끊김). 실패로 세지 않으며, 기록 시각에서 {staleMinutes || 10}분이 지나야 재전달 대상이 됩니다.
+          결과를 확인하기 전인 기록이 {sending}건 있습니다(게시 작업이 보내는 중이거나 그 도중 끊김). 실패로 세지 않으며, 기록 시각에서 {staleMinutesOf(staleMinutes)}분이 지나야 재전달 대상이 됩니다.
         </p>
       )}
       {!rows ? (
