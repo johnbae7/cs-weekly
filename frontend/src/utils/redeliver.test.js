@@ -2,7 +2,7 @@
 // 실행: cd frontend && npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canRedeliver, deliveryBadge, failedCount, isStalled, redeliverHint, stalledAt } from "./redeliver.js";
+import { MOCK_RESEND_HINT, canRedeliver, canRemind, deliveryBadge, failedCount, isStalled, redeliverHint, stalledAt } from "./redeliver.js";
 
 const NOW = Date.parse("2026-12-08T10:00:00Z");
 const minutesAgo = (m) => new Date(NOW - m * 60_000).toISOString();
@@ -55,4 +55,18 @@ test("게시가 시작되지 않은 승인 보고서는 승인 시각에서 설�
   }
   // 게시 시각이 있으면 게시 시각이 기준이다
   assert.equal(canRedeliver({ status: "APPROVED", publishedAt: minutesAgo(5), approvedAt: minutesAgo(30), staleMinutes: 10 }, NOW), false);
+});
+
+test("시험용 문장(mock) 보고서는 재전달·재알림을 막고 이유를 보여 준다", () => {
+  for (const status of ["DELIVERED", "DELIVERY_FAILED"]) {
+    assert.equal(canRedeliver({ status, mockText: true }, NOW), false, status);
+    assert.equal(canRedeliver({ status, mockText: false }, NOW), true, status);
+  }
+  const stalled = { status: "APPROVED", publishedAt: minutesAgo(30), staleMinutes: 10 };
+  assert.equal(canRedeliver({ ...stalled, mockText: true }, NOW), false);
+  assert.equal(redeliverHint({ status: "DELIVERED", mockText: true }, NOW), MOCK_RESEND_HINT);
+  assert.equal(redeliverHint({ status: "DELIVERED" }, NOW), "");
+  assert.equal(canRemind({ mockText: true }), false);
+  assert.equal(canRemind({ mockText: false }), true);
+  assert.equal(canRemind({}), true);
 });

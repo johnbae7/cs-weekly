@@ -154,11 +154,26 @@ def outbox(monkeypatch):
 
 
 @pytest.fixture
-def world(client, db, monkeypatch):
-    """작성자·검토자·수신자 계정과 허용 목록, 가짜 LLM(mock). 검토·전달 시험이 함께 쓴다."""
+def fake_named_llm(monkeypatch):
+    """문장은 mock과 같은 함수로 만들지만 업체 이름은 claude로 남긴다(외부 호출 없음).
+
+    시험용 문장(mock) 보고서는 재전달·재알림이 막히므로(T7-4-10) 일반 보고서의 전달 흐름을 시험하려면
+    mock이 아닌 업체 이름으로 만들어야 한다. mock 보고서가 필요한 시험은 llm_provider_order를 mock으로 다시 정한다.
+    """
+    from app.services import llm_client
+
+    settings = get_settings()
+    monkeypatch.setattr(llm_client, "PROVIDERS", {**llm_client.PROVIDERS, "claude": llm_client.PROVIDERS["mock"]})
+    monkeypatch.setattr(settings, "anthropic_api_key", "test-value")
+    monkeypatch.setattr(settings, "claude_model", "test-value")
+    monkeypatch.setattr(settings, "llm_provider_order", "claude")
+
+
+@pytest.fixture
+def world(client, db, monkeypatch, fake_named_llm):
+    """작성자·검토자·수신자 계정과 허용 목록, 가짜 LLM(fake_named_llm). 검토·전달 시험이 함께 쓴다."""
     from tests.helpers import RECIPIENTS, make_recipient, make_user
 
-    monkeypatch.setattr(get_settings(), "llm_provider_order", "mock")
     monkeypatch.setattr(get_settings(), "app_base_url", "https://cs.example.com/")
     w = {
         "uploader": make_user(db, "up@example.com", "uploader", name="작성자"),

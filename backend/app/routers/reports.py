@@ -218,7 +218,7 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
         published_at=report.published_at,
         redeliver_stale_minutes=get_settings().redeliver_stale_minutes,
         approved_at=report.approved_at,
-        mock_text=report.llm_provider == "mock",
+        mock_text=delivery.is_mock(report),
         risk_max=RISK_MAX,
         risk_threshold=get_settings().risk_score_threshold,
         # 지난 보고서를 열었을 때의 안내(열람은 막지 않는다). 보는 사람이 볼 수 있는 게시 보고서 가운데서만 고른다
