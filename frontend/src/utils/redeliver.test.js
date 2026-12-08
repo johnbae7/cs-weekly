@@ -2,7 +2,7 @@
 // 실행: cd frontend && npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MOCK_RESEND_HINT, canRedeliver, canRemind, deliveryBadge, failedCount, isStalled, redeliverHint, stalledAt } from "./redeliver.js";
+import { MOCK_RESEND_HINT, canRedeliver, canRemind, deliveryBadge, failedCount, isStalled, redeliverHint, sendingNotice, stalledAt } from "./redeliver.js";
 
 const NOW = Date.parse("2026-12-08T10:00:00Z");
 const minutesAgo = (m) => new Date(NOW - m * 60_000).toISOString();
@@ -27,7 +27,7 @@ test("게시 시각에서 설정 분이 지나도 게시 중이면 끊긴 게시
     assert.equal(canRedeliver({ status, publishedAt: minutesAgo(9), staleMinutes: 10 }, NOW), false);
     assert.equal(canRedeliver({ status, publishedAt: minutesAgo(11), staleMinutes: 10 }, NOW), true);
     assert.equal(canRedeliver({ status, publishedAt: minutesAgo(4), staleMinutes: 3 }, NOW), true);
-    assert.match(redeliverHint({ status, publishedAt: minutesAgo(11), staleMinutes: 10 }, NOW), /이어서 보냅니다/);
+    assert.match(redeliverHint({ status, publishedAt: minutesAgo(11), staleMinutes: 10 }, NOW), /이어서 보내고/);
   }
   // 게시 시각도 승인 시각도 없으면 버튼을 켜지 않는다
   assert.equal(isStalled({ status: "APPROVED", publishedAt: null, approvedAt: null, staleMinutes: 10 }, NOW), false);
@@ -69,4 +69,23 @@ test("시험용 문장(mock) 보고서는 재전달·재알림을 막고 이유�
   assert.equal(canRemind({ mockText: true }), false);
   assert.equal(canRemind({ mockText: false }), true);
   assert.equal(canRemind({}), true);
+});
+
+test("복구 재전달 흐름의 '결과 확인 전' 안내가 서버 동작과 맞다(PR #7 리뷰 ⑤)", () => {
+  const sending = [{ status: "SENDING", sent_at: minutesAgo(30) }, { status: "SENT", sent_at: minutesAgo(30) }];
+  assert.equal(sendingNotice({ status: "DELIVERED" }, [{ status: "SENT", sent_at: minutesAgo(1) }], NOW), "");
+  // 1) 게시가 끊긴 채(게시 중) 기록이 이미 10분을 넘었어도: 이번 재전달에서는 건너뛰고, 정리 뒤 한 번 더 눌러야 한다
+  const stalled = sendingNotice({ status: "APPROVED", staleMinutes: 10 }, sending, NOW);
+  assert.match(stalled, /1건/);
+  assert.match(stalled, /한 번 더 누르십시오/);
+  assert.doesNotMatch(stalled, /분이 지나야/);
+  assert.match(redeliverHint({ status: "APPROVED", publishedAt: minutesAgo(30), staleMinutes: 10 }, NOW), /한 번 더 눌러야/);
+  // 2) 복구 1회차로 정리된 뒤(DELIVERY_FAILED): 10분이 지난 기록은 다시 보낸다
+  const settled = sendingNotice({ status: "DELIVERY_FAILED", staleMinutes: 10 }, sending, NOW);
+  assert.match(settled, /10분이 지난 1건은 재전달을 누르면 다시 보냅니다/);
+  assert.doesNotMatch(settled, /분이 지나야/);
+  // 3) 게시가 끝났지만 기록이 아직 10분 안이면 기다리라고 안내한다
+  const fresh = sendingNotice({ status: "DELIVERY_FAILED", staleMinutes: 10 }, [{ status: "SENDING", sent_at: minutesAgo(3) }], NOW);
+  assert.match(fresh, /10분이 지나야 재전달 대상/);
+  assert.match(sendingNotice({ status: "DELIVERY_FAILED" }, [{ status: "SENDING", sent_at: minutesAgo(3) }], NOW), /10분/);
 });

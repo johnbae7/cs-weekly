@@ -69,7 +69,11 @@ def purge(db: Session, days: int) -> tuple[int, int]:
             kinds = guardrails.row_r1_kinds(row.content, row.resolution, private, row.product_name)
             content = guardrails.mask_pii(guardrails.mask_values(row.content, private)[0])[0]
             resolution = guardrails.mask_pii(guardrails.mask_values(row.resolution, private)[0])[0] if row.resolution else row.resolution
-            product_name = guardrails.mask_pii(row.product_name)[0] if row.product_name else row.product_name
+            # 상품명도 문의내용·처리내용과 같은 순서: 그 행의 고객명·주소·주문번호를 먼저 가린 뒤 형태로 가린다(T7-4-12)
+            product_name = (
+                guardrails.mask_pii(guardrails.mask_values(row.product_name, private)[0])[0]
+                if row.product_name else row.product_name
+            )
             db.execute(_UPDATE, {
                 "id": row.id, "content": content, "resolution": resolution, "product_name": product_name,
                 "kinds": json.dumps(kinds),

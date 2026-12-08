@@ -228,7 +228,8 @@ def test_issue_action_text_is_masked_when_saved_and_next_report_still_goes_to_tr
         assert leaked not in history and leaked not in events_text
     # 보안 기록: 종류와 칸 수만
     saved = [e["reason"] for e in events(db, "guardrail_mask") if e["target"] == f"issue:{issue_id}"]
-    assert saved == ["issue_save:email,phone fields=1", "issue_save:account,rrn fields=1"]
+    # R1 종류와 그 밖의 종류(이메일, 가린 칸 수)를 나눠 적는다(PR #7 리뷰 ⑥, T7-4-12)
+    assert saved == ["issue_save:phone email=1 fields=1", "issue_save:account,rrn fields=1"]
 
     # 다음 주 보고서: 판정 사유가 없는 평범한 주라 원래는 자동 게시(2트랙) 대상
     _, second = _generate(client, up, [{**ROW, "상담ID": "N-1", "접수일시": "2026-11-30 10:00:00"}], "b.csv")
@@ -766,3 +767,157 @@ def test_approval_without_confirming_reasons_is_recorded(client, db, world):
     assert res.status_code == 400 and res.json()["code"] == "REASONS_NOT_CONFIRMED" and _status(db) == "PENDING_APPROVAL"
     rows = [(e["user_id"], e["target"], e["result"], e["reason"]) for e in events(db, "report_approve")]
     assert rows == [(world["reviewer"].id, "report:1", "blocked", "reasons_not_confirmed")]
+
+
+# ---------------------------------------------------------------- T7-4-12 재전달도 수신자별 기록 먼저(PR #7 리뷰 ①②)
+
+
+def test_redelivery_interrupted_by_non_mail_error_keeps_records_of_sent_recipients(client, db, world, outbox, monkeypatch):
+    """재전달 대상 3명 중 2번째에서 MailError가 아닌 예외로 끊겨도, 이미 보낸 1번째 기록은 남아 다시 보내지 않는다.
+
+    발송하는 순간마다 ① 그 수신자의 '보내는 중' 기록이 다른 연결에서 보이고(커밋됨) ② 보고서 행 잠금이 풀려 있는지
+    (다른 연결에서 FOR UPDATE NOWAIT가 되는지) 확인한다.
+    """
+    from sqlalchemy.exc import OperationalError
+
+    from app.services import delivery, mailer
+    from tests.test_review import _approve, _make, _status
+
+    order = ["cs2@example.com", "exec1@example.com", "ops1@example.com"]  # 재전달 대상(허용 목록 순서)
+    outbox.fail_for = set(order)
+    _make(client, world)
+    _approve(client, world["reviewer"])
+    assert _status(db) == "DELIVERY_FAILED" and _sent_per_recipient(db) == {"cs1@example.com": 1}
+    outbox.clear()
+    outbox.fail_for = set()
+    fake = mailer._deliver
+    checks = []
+
+    def observe(to, subject, html, provider="console"):
+        with db.get_bind().engine.connect() as other:
+            committed = other.execute(
+                text("SELECT count(*) FROM deliveries WHERE report_id = 1 AND email = :e AND error = :x"),
+                {"e": to, "x": delivery.IN_FLIGHT_ERROR},
+            ).scalar_one()
+            try:
+                other.execute(text("SET LOCAL lock_timeout = '100ms'"))
+                other.execute(text("SELECT id FROM reports WHERE id = 1 FOR UPDATE NOWAIT"))
+                unlocked = True
+            except OperationalError:
+                unlocked = False
+            other.rollback()
+        checks.append((to, committed, unlocked))
+        if to == order[1]:
+            raise RuntimeError("서버가 꺼짐(시험)")  # 메일 오류가 아닌 중단
+        fake(to, subject, html, provider)
+
+    monkeypatch.setattr(mailer, "_deliver", observe)
+    delivery.run_redeliver(1)  # 예외는 run_redeliver가 기록하고 삼킨다
+    assert checks == [(order[0], 1, True), (order[1], 1, True)]
+    assert _sent_per_recipient(db) == {"cs1@example.com": 1, order[0]: 1}
+    assert _recipient_mails(outbox) == [order[0]]
+
+    # 다시 재전달: 이미 받은 cs2에게는 보내지 않는다. 끊긴 순간 보내던 exec1은 '보내는 중'(10분 안)이라 건너뛴다
+    monkeypatch.setattr(mailer, "_deliver", fake)
+    res = client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"]))
+    assert res.status_code == 202 and res.json() == {"queued": 1}
+    assert _recipient_mails(outbox) == sorted([order[0], order[2]])  # cs2는 모두 합쳐 1통
+    assert sum(1 for m in outbox if m["to"] == order[0]) == 1
+    assert _sent_per_recipient(db) == {"cs1@example.com": 1, order[0]: 1, order[2]: 1}
+    assert _status(db) == "DELIVERY_FAILED"  # exec1은 받았는지 모름
+
+
+def test_redelivery_sends_outside_the_report_row_lock(client, db, world, outbox, monkeypatch):
+    """재전달이 메일을 보내는 동안 보고서 행 잠금을 쥐고 있지 않다(리뷰 ②). 모든 발송 시점에서 확인한다."""
+    from sqlalchemy.exc import OperationalError
+
+    from app.services import delivery, mailer
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _approve, _make, _status
+
+    outbox.fail_for = {email for email, _ in RECIPIENTS}
+    _make(client, world)
+    _approve(client, world["reviewer"])
+    outbox.clear()
+    outbox.fail_for = set()
+    fake = mailer._deliver
+    locked_while_sending = []
+
+    def observe(to, subject, html, provider="console"):
+        with db.get_bind().engine.connect() as other:
+            try:
+                other.execute(text("SET LOCAL lock_timeout = '100ms'"))
+                other.execute(text("SELECT id FROM reports WHERE id = 1 FOR UPDATE NOWAIT"))
+            except OperationalError:
+                locked_while_sending.append(to)
+            other.rollback()
+        fake(to, subject, html, provider)
+
+    monkeypatch.setattr(mailer, "_deliver", observe)
+    assert delivery.redeliver(db, 1) == len(RECIPIENTS)
+    assert locked_while_sending == []
+    assert _sent_per_recipient(db) == {email: 1 for email, _ in RECIPIENTS} and _status(db) == "DELIVERED"
+
+
+def test_recovery_first_press_only_settles_and_second_press_resends_in_flight_recipient(client, db, world, outbox, monkeypatch):
+    """PR #7 리뷰 ⑤(방식 가): 게시가 마지막 수신자의 '보내는 중' 기록을 남긴 직후 끊김 → 10분 뒤 1회차 재전달은 대상 0건으로
+    보고서만 DELIVERY_FAILED로 정리하고 작성자 알림을 보낸다 → 2회차에 그 수신자에게 보낸다. 화면 안내(sendingNotice)와 같은 흐름."""
+    from app.services import delivery, mailer
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _make, _status
+
+    _make(client, world)
+    monkeypatch.setattr(get_settings(), "notify_requester_enabled", True)
+    outbox.clear()
+    _approved_not_published(db, world)
+    fake = mailer._deliver
+    last = "ops1@example.com"  # 허용 목록 순서의 마지막
+
+    def crash_on_last(to, subject, html, provider="console"):
+        if to == last:
+            raise RuntimeError("서버가 꺼짐(시험)")
+        fake(to, subject, html, provider)
+
+    monkeypatch.setattr(mailer, "_deliver", crash_on_last)
+    delivery.run_publish(1)
+    monkeypatch.setattr(mailer, "_deliver", fake)
+    assert _status(db) == "APPROVED"
+    # 끊긴 지 11분: 게시 시각과 보내는 중 기록 모두 설정 분보다 오래됐다
+    _age_publish(db, minutes=11)
+    db.execute(text("UPDATE deliveries SET sent_at = sent_at - interval '11 minutes' WHERE report_id = 1"))
+    db.commit()
+    reviewer = auth(world["reviewer"])
+
+    outbox.clear()
+    res = client.post("/api/reports/1/deliveries", headers=reviewer)
+    assert res.status_code == 202 and res.json() == {"queued": 0}  # 1회차: 보낼 대상이 없다
+    assert _recipient_mails(outbox) == [] and _status(db) == "DELIVERY_FAILED"
+    assert len(_requester_mails(outbox)) == 1  # 정리하면서 게시 완료 알림은 한 번 나간다
+    items = {i["email"]: i["status"] for i in client.get("/api/reports/1/deliveries", headers=reviewer).json()["items"]}
+    assert items[last] == "SENDING"
+
+    outbox.clear()
+    res = client.post("/api/reports/1/deliveries", headers=reviewer)
+    assert res.status_code == 202 and res.json() == {"queued": 1}  # 2회차: 오래된 보내는 중 기록의 수신자에게 보낸다
+    assert _recipient_mails(outbox) == [last] and _requester_mails(outbox) == []
+    assert _sent_per_recipient(db) == {email: 1 for email, _ in RECIPIENTS} and _status(db) == "DELIVERED"
+
+
+def test_issue_save_masks_email_but_records_it_apart_from_r1_kinds(client, db, world):
+    """이메일만 있는 조치 글: 이메일은 가려 저장하지만(고객 이메일도 개인정보) R1 종류가 아니므로 보안 기록에 '-'와
+    email=칸 수로 남고, 다음 보고서의 R1 근거가 되지 않는다(mask_followups와 같은 기준, PR #7 리뷰 ⑥)."""
+    from app.services import issues as issue_service
+    from tests.test_issues import _approve, _defect_rows, _generate, _patch
+
+    up, ops = world["uploader"], world["ops1"]
+    _, first = _generate(client, up, _defect_rows("T5", 5, "D"))
+    _approve(client, world, first)
+    issue_id = db.execute(text("SELECT id FROM issues")).scalar_one()
+    assert _patch(client, ops, issue_id, status="IN_PROGRESS", action_note="고객 메일 a@b.com 으로 안내").status_code == 200
+    assert _patch(client, ops, issue_id, status="RESOLVED", action_result="교환 안내 완료 c@d.com").status_code == 200
+    stored = db.execute(text("SELECT action_note, action_result FROM issues")).one()
+    assert stored == ("고객 메일 [이메일] 으로 안내", "교환 안내 완료 [이메일]")
+    saved = [e["reason"] for e in events(db, "guardrail_mask") if e["target"] == f"issue:{issue_id}"]
+    assert saved == ["issue_save:- email=1 fields=1", "issue_save:- email=1 fields=1"]
+    rows = [{"action_note": stored[0], "action_result": stored[1]}]
+    assert issue_service.mask_followups(rows) == ([], 0)  # 이메일 자리 표시는 R1 근거가 아니다

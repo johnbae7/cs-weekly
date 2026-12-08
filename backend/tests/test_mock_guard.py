@@ -81,3 +81,4 @@ def test_normal_report_mail_has_no_notice_and_resend_still_works(client, db, wor
     outbox.clear()
     res = client.post("/api/reports/1/remind", headers=auth(world["reviewer"]))
     assert res.status_code == 202 and res.json()["queued"] > 0 and outbox
+
