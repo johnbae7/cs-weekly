@@ -1,0 +1,65 @@
+# 이미지 빌드·업로드 (인프라 담당, docs/contract.md 2·9절)
+# - main에 backend/·frontend/ 변경이 머지되면 두 이미지를 linux/arm64로 빌드해 GHCR에 올립니다.
+# - PR에서는 빌드만 해 보고 올리지 않습니다(Dockerfile이 ARM에서 깨지지 않는지 머지 전에 확인).
+# - 태그는 커밋 SHA(sha-xxxxxxx) 하나입니다. 배포·롤백은 이 태그로 버전을 지정합니다.
+# - 업로드 인증은 워크플로에 주어지는 GITHUB_TOKEN만 씁니다(AWS·개인 토큰 없음).
+name: build-images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/build-images.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/build-images.yml"
+  workflow_dispatch: # Actions 탭이나 gh workflow run으로 직접 실행
+
+permissions:
+  contents: read
+  packages: write # GHCR 업로드
+
+jobs:
+  build:
+    # GitHub 호스팅 ARM 러너(공개 저장소 무료). 노드(AWS Graviton)와 같은 arm64에서 바로 빌드(QEMU 불필요)
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: GHCR 로그인 (main push·직접 실행일 때만)
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 이미지 이름·태그 만들기
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          # 예: ghcr.io/johnbae7/cs-weekly-backend:sha-1a2b3c4
+          images: ghcr.io/${{ github.repository }}-${{ matrix.image }}
+          tags: |
+            type=sha
+
+      - name: 빌드 (main이면 업로드)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.image }}
+          platforms: linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
