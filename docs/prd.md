@@ -253,6 +253,14 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 상담원 | agent | text | 불가 | 내부 정보 | 아니오 |
 | 만족도 | satisfaction | 1~5 | 허용 | | 아니오 |
 
+상품명 열 규칙(2026-12-08, `[T7-4-5]` F-W3-09-02, `[T7-4-6]`에서 고침)
+
+- 줄바꿈·탭은 공백 하나로 바꿔 저장한다(연달아 있으면 한 번만). 앞뒤 공백은 지운다.
+- 길이는 바꾼 뒤 200자까지. 넘으면 업로드 전체를 거부한다(API-02 400, 줄 번호·사유 `상품명: 200자를 넘습니다`).
+- `<`·`>`는 거부하지 않고 원문대로 저장한다(예: `<특가> 무선 이어폰`). 보고서·메일 HTML은 Jinja2 자동 이스케이프, 화면은 React가 글자로 그리고, AI 입력은 데이터 칸의 JSON에서 `\u003c`·`\u003e`로 바꾼다.
+- 문의내용과 같이 지시문 검사·개인정보 가림·R1 판정 대상이다. 보고서 표·집계값·AI 입력에는 가린 이름(`safe_product_name`)만 나가고, SQL은 원문으로 묶어 세므로 R2 건수는 그대로다.
+- 원본 행 조회(API-03)는 `SHOW_PII_IN_RAW_ROWS=false`(기본)면 상품명 속 개인정보 형태를 가린다. 보관 기간이 지난 행은 `scripts/purge_pii.py`가 상품명도 가려 저장한다.
+
 ---
 
 ## 6. 상태 흐름
@@ -438,11 +446,11 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 
 | 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
 |---|---|---|---|---|---|
-| API-02 | POST `/uploads` | 작성자 | multipart file(.csv 또는 .xlsx) | 201 id, file_name, file_type, encoding, row_count, period_start, period_end, week_key, overlap_warning, summary{error_rows(늘 0), by_type[]{name, count}, by_channel[]{name, count}}. 요약에는 개인정보·문의 원문을 넣지 않는다 | 400 `UPLOAD_INVALID`(errors[]{row, reason}, 저장하지 않음). 413 `FILE_TOO_LARGE` |
+| API-02 | POST `/uploads` | 작성자 | multipart file(.csv 또는 .xlsx) | 201 id, file_name, file_type, encoding, row_count, period_start, period_end, week_key, overlap_warning, summary{error_rows(늘 0), by_type[]{name, count}, by_channel[]{name, count}}. 요약에는 개인정보·문의 원문을 넣지 않는다 | 400 `UPLOAD_INVALID`(errors[]{row, reason}, 저장하지 않음. 상품명 200자 초과는 `상품명: 200자를 넘습니다`. `<`·`>`는 오류가 아니고, 줄바꿈·탭은 공백으로 바꿔 저장한다: 5.1). 413 `FILE_TOO_LARGE` |
 | API-14 | GET `/uploads` | 작성자(본인 것), 검토자 | 없음 | 200 items[]{id, file_name, file_type, week_key, period_start, period_end, row_count, overlap_warning, created_at} | 403 수신자 |
-| API-03 | GET `/uploads/{id}/consults` | 작성자(본인 업로드), 검토자 | page, size(쿼리) | 200 items[](15개 열), total. `SHOW_PII_IN_RAW_ROWS=false`(기본)면 고객명·전화번호·이메일·주소·주문번호를 가리고 문의내용·처리내용 속 개인정보 형태도 가림(상담원 이름은 그대로) | 403 수신자·타인 업로드·없는 업로드(작성자, 보안 이벤트). 404(검토자만) |
+| API-03 | GET `/uploads/{id}/consults` | 작성자(본인 업로드), 검토자 | page, size(쿼리) | 200 items[](15개 열), total. `SHOW_PII_IN_RAW_ROWS=false`(기본)면 고객명·전화번호·이메일·주소·주문번호를 가리고 문의내용·처리내용·상품명 속 개인정보 형태도 가림(상담원 이름은 그대로). 상품명의 `<`·`>`는 JSON 값 그대로 주고 화면이 글자로 그린다 | 403 수신자·타인 업로드·없는 업로드(작성자, 보안 이벤트). 404(검토자만) |
 
-업로드 검증: 확장자, 크기, 실제 파일 형식(확장자만 바꾼 파일 거부), 행 수, 15개 열. CSV 인코딩은 UTF-8·UTF-8 BOM·CP949를 판별한다. 엑셀은 첫 시트만 읽는다. `=`, `+`, `-`, `@`로 시작하는 셀은 문자열로 저장한다. 기간이 기존 업로드와 겹치면 저장하고 `overlap_warning`을 참으로 한다.
+업로드 검증: 확장자, 크기, 실제 파일 형식(확장자만 바꾼 파일 거부), 행 수, 15개 열. CSV 인코딩은 UTF-8·UTF-8 BOM·CP949를 판별한다. 엑셀은 첫 시트만 읽는다. `=`, `+`, `-`, `@`로 시작하는 셀은 문자열로 저장한다. 상품명은 줄바꿈·탭을 공백 하나로 바꾸고 200자까지 받는다(5.1). 기간이 기존 업로드와 겹치면 저장하고 `overlap_warning`을 참으로 한다.
 
 ### 8.3 보고서
 
@@ -661,7 +669,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | V-4 | LLM 업체 1곳을 막아도 생성 성공 |
 | V-5 | 열람 기록 누락 0건, 판정된 이슈의 상태 기록 100% |
 
-### 12.4 시험 기록 (2026-12-07 기준)
+### 12.4 시험 기록 (2026-12-08 기준)
 
 자동 시험(pytest는 시험용 DB `cs_weekly_test`, LLM·메일은 가짜로 바꿔 외부로 나가지 않는다)
 
@@ -740,7 +748,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 - `docs/contract.md` 4절 환경 변수(`.env.example`의 운영 값 다수가 없음. 다른 점은 `docs/memo-infra.md`에 적어 둠)
 - REQ-S03의 생성·열람 지표(지금 `/metrics`에 없음, 추가하려면 contract.md 변경과 인프라 리뷰)
 
-### 12.5 가드레일 측정 (공격 시험 준비, 2026-12-07)
+### 12.5 가드레일 측정 (공격 시험 준비, 2026-12-07 작성, 2026-12-08 값 갱신)
 
 공격 시험에서 풀스택이 준비한 것: 형식 안내(`docs/memo-security.md` 7절, 보안 담당과 합의 전 '안'), 정상 문의 200건, 측정 코드. 공격 문장은 보안 담당이 만든다.
 
