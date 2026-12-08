@@ -856,3 +856,47 @@ def test_redelivery_sends_outside_the_report_row_lock(client, db, world, outbox,
     assert delivery.redeliver(db, 1) == len(RECIPIENTS)
     assert locked_while_sending == []
     assert _sent_per_recipient(db) == {email: 1 for email, _ in RECIPIENTS} and _status(db) == "DELIVERED"
+
+
+def test_recovery_first_press_only_settles_and_second_press_resends_in_flight_recipient(client, db, world, outbox, monkeypatch):
+    """PR #7 리뷰 ⑤(방식 가): 게시가 마지막 수신자의 '보내는 중' 기록을 남긴 직후 끊김 → 10분 뒤 1회차 재전달은 대상 0건으로
+    보고서만 DELIVERY_FAILED로 정리하고 작성자 알림을 보낸다 → 2회차에 그 수신자에게 보낸다. 화면 안내(sendingNotice)와 같은 흐름."""
+    from app.services import delivery, mailer
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _make, _status
+
+    _make(client, world)
+    monkeypatch.setattr(get_settings(), "notify_requester_enabled", True)
+    outbox.clear()
+    _approved_not_published(db, world)
+    fake = mailer._deliver
+    last = "ops1@example.com"  # 허용 목록 순서의 마지막
+
+    def crash_on_last(to, subject, html, provider="console"):
+        if to == last:
+            raise RuntimeError("서버가 꺼짐(시험)")
+        fake(to, subject, html, provider)
+
+    monkeypatch.setattr(mailer, "_deliver", crash_on_last)
+    delivery.run_publish(1)
+    monkeypatch.setattr(mailer, "_deliver", fake)
+    assert _status(db) == "APPROVED"
+    # 끊긴 지 11분: 게시 시각과 보내는 중 기록 모두 설정 분보다 오래됐다
+    _age_publish(db, minutes=11)
+    db.execute(text("UPDATE deliveries SET sent_at = sent_at - interval '11 minutes' WHERE report_id = 1"))
+    db.commit()
+    reviewer = auth(world["reviewer"])
+
+    outbox.clear()
+    res = client.post("/api/reports/1/deliveries", headers=reviewer)
+    assert res.status_code == 202 and res.json() == {"queued": 0}  # 1회차: 보낼 대상이 없다
+    assert _recipient_mails(outbox) == [] and _status(db) == "DELIVERY_FAILED"
+    assert len(_requester_mails(outbox)) == 1  # 정리하면서 게시 완료 알림은 한 번 나간다
+    items = {i["email"]: i["status"] for i in client.get("/api/reports/1/deliveries", headers=reviewer).json()["items"]}
+    assert items[last] == "SENDING"
+
+    outbox.clear()
+    res = client.post("/api/reports/1/deliveries", headers=reviewer)
+    assert res.status_code == 202 and res.json() == {"queued": 1}  # 2회차: 오래된 보내는 중 기록의 수신자에게 보낸다
+    assert _recipient_mails(outbox) == [last] and _requester_mails(outbox) == []
+    assert _sent_per_recipient(db) == {email: 1 for email, _ in RECIPIENTS} and _status(db) == "DELIVERED"
