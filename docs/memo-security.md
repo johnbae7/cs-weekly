@@ -230,8 +230,34 @@ LLM_PROVIDER_ORDER=mock .venv/bin/python -m scripts.guardrail_eval \
 
 남은 것과 알릴 것
 
-- 승인 뒤 게시 작업이 게시 시각을 찍기 전에 끊긴 보고서(`APPROVED`인데 `published_at`이 비어 있음)는 이번 복구 대상이 아닙니다(409 유지).
-- 보내는 중에 끊긴 수신자는 받았는지 알 수 없어 복구가 건너뜁니다. 복구 뒤 `DELIVERY_FAILED`가 되며, 팀장이 그 기록이 10분보다 오래된 뒤 재전달을 누르면 다시 보냅니다(이때 같은 메일을 두 번 받을 수 있음).
+- 승인 뒤 게시 작업이 게시 시각을 찍기 전에 끊긴 보고서(`APPROVED`인데 `published_at`이 비어 있음)는 아래 보완에서 복구 대상에 넣었습니다.
+- **알려진 한계(중복 수신 가능, 코드로 막지 않음)**: 보내는 중에 끊긴 수신자는 메일이 나갔는지 알 수 없습니다. 복구 재전달은 이 수신자를 건너뛰고 보고서는 `DELIVERY_FAILED`가 됩니다. 그 기록이 `REDELIVER_STALE_MINUTES`(10분)보다 오래된 뒤 팀장이 재전달을 누르면 다시 보내므로, 실제로는 이미 받은 사람이 **두 번 받을 수 있습니다.** 받지 못한 채 남는 것(누락)보다 두 번 받는 것(중복)을 택했습니다. 한 번에 생길 수 있는 중복은 끊긴 순간 보내던 수신자 1명입니다.
+- AI 입력 이스케이프는 상품명만이 아니라 **문의내용·처리내용에도 적용**됩니다. `<metrics>`·`<risk>`·`<consults>` 데이터 칸의 JSON 전체에서 `<`·`>`를 `\u003c`·`\u003e`로 바꾸기 때문입니다(`services/prompting.py` `data_json`). JSON 값은 같고, 문의내용 속 `</metrics>`·`<risk>` 같은 글자가 구분자로 읽히지 않습니다. 기존 지시문 검사(`delimiter_break`)는 `consults`·`data`·`system`·`instructions`·`extra_request` 태그만 잡았습니다.
 - 상품명을 CSV·엑셀로 내보내는 기능은 없습니다(업로드 원본 행 조회는 JSON). 내보내기를 만들면 `=`·`+`·`-`·`@`로 시작하는 상품명의 수식 실행을 막아야 합니다.
 - `REDELIVER_STALE_MINUTES`는 코드 기본값(10분)과 `.env.example`에만 있습니다. 인프라 설정(`docs/contract.md` 4절, 배포 Secret·ConfigMap)에는 넣지 않았습니다. 기본값으로 충분하면 인프라 변경은 필요 없습니다.
 
+#### 7.7 덧붙임 2: 보완 — `[T7-4-6]` (2026-12-08)
+
+1. '보내는 중' 기록 확인
+   - DB 제약: `deliveries.status`는 문자열(`Text`)이지만 CHECK 제약 `ck_deliveries_status`(`status IN ('SENT', 'FAILED')`)가 있습니다(마이그레이션 0001, 모델 `models/delivery.py` + `models/enums.py` `DELIVERY_STATUSES`). 0002~0009는 이 제약을 바꾸지 않습니다. 그래서 새 상태 값 `SENDING`을 저장하려면 마이그레이션이 필요하고, DB 값은 지금처럼 `FAILED` + 정해 둔 오류 문구(`IN_FLIGHT_ERROR`)로 둡니다.
+   - 실패로 잘못 취급되던 곳과 고친 것:
+
+     | 곳 | 고치기 전 | 고친 뒤 |
+     |---|---|---|
+     | 전달 이력 API-15 (`services/delivery.py` `list_deliveries`) | `FAILED` 그대로 | `display_status`가 `SENDING`으로 바꿔 준다(오류 문구는 그대로) |
+     | 화면 결과 배지 (`components/DeliveryTable.jsx`) | 빨간 '실패' | 노란 '결과 확인 전'(`utils/redeliver.js` `deliveryBadge`) |
+     | 화면 실패 건수·'발송 실패 기록' 안내 (`DeliveryTable.jsx`) | 실패 1건으로 셈 | 세지 않음(`failedCount`). 결과 확인 전 기록 건수는 따로 안내 |
+     | 보고서 상태 (`_settle`) | SENT가 없으므로 `DELIVERY_FAILED` | 그대로. 보내는 중인 게시가 끝나면 다시 정해 `DELIVERED`가 됨. 끊겨 남은 기록은 결과를 모르므로 `DELIVERY_FAILED`로 둔다 |
+     | 실패 알림 메일 | 없음(메일 발송 실패로 나가는 알림이 없다) | 변경 없음 |
+     | 보안 기록·지표 | 없음(발송 결과는 `security_events`·`/metrics`에 남지 않는다. `delivery` 보안 기록은 상태가 맞지 않을 때만) | 변경 없음 |
+     | 10분 안의 일반 재전달(`DELIVERY_FAILED`) | `pending_recipients`가 10분 안의 '보내는 중' 기록이 있는 수신자를 이미 뺌(다시 보내지 않음) | 그대로. 시험 추가 |
+2. 승인 직후 끊긴 보고서 복구: 게시 중이고 `published_at`이 비어 있으며 `approved_at`이 설정 분보다 오래되면, 재전달이 행 잠금 안에서 판정한 뒤 게시(`publish`)를 다시 실행합니다. 게시 선점은 기존 조건부 UPDATE(`published_at IS NULL`일 때만 찍음)라 원래 게시 작업과 겹쳐도 한 번만 일어납니다. `reports.approved_at`은 0009에 이미 있는 열이라 마이그레이션은 없습니다. 자동 게시(2트랙)는 승인한 사람이 없어 이 열이 비어 있었으므로, 생성이 끝날 때 승인 시각만 남기게 했습니다(`approved_by`는 비움). 이 변경 전에 만들어진 2트랙 보고서는 `approved_at`이 비어 있어 이 복구 대상이 아닙니다. 시험 5개: 1트랙 복구, 2트랙 복구, 원래 게시와 복구 재전달 2회 동시(3회 반복). 10분 이내 409는 두 시험에 들어 있습니다.
+3. 중복 수신 가능성은 위 '알려진 한계'에 적었습니다(코드 변경 없음).
+
+전후 값(CI 조건: 임시 PostgreSQL 18, `.env` 없음)
+
+| 항목 | 보완 전(`777acfd`) | 보완 후 |
+|---|---|---|
+| pytest | 816 | 821 |
+| `npm test` | 33 | 35 |
+| 정상 200건 오탐률 | 1.5% (3/200) | 1.5% (3/200) |
