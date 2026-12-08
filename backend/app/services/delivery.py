@@ -194,16 +194,23 @@ def publish(db: Session, report_id: int, *, send_mail: bool = True) -> str | Non
         .where(Report.id == report_id, Report.status.in_(PUBLISHABLE), Report.published_at.is_(None))
         .values(published_at=func.now())
     )
-    if first.rowcount == 1:
-        # 이슈는 처음 게시될 때 판정 사유(R2·R3)로 만든다. 게시 시각과 같은 트랜잭션(2026-12-02 팀장 결정:
-        # 검토 대기·반려·시험 보고서에서는 담당 부서 이슈가 생기지 않게)
-        issue_service.register_for_report(db, report_id)
+    if first.rowcount == 0:
+        # 게시를 먼저 차지한 작업만 발송한다(F-W3-01). 이미 게시 시각이 찍혔으면 다른 작업이 보내는 중이거나 보냈다.
+        # 여기서 또 보내면 같은 수신자에게 메일이 두 번 나간다
+        db.commit()
+        report = db.get(Report, report_id)
+        if report is not None:
+            db.refresh(report)
+        if report is None or report.status not in PUBLISHABLE:
+            state = report.status if report else "missing"
+            security_log.record(db, "delivery", security_log.BLOCKED, target=f"report:{report_id}", reason=f"state {state}")
+        return None
+    # 이슈는 처음 게시될 때 판정 사유(R2·R3)로 만든다. 게시 시각과 같은 트랜잭션(2026-12-02 팀장 결정:
+    # 검토 대기·반려·시험 보고서에서는 담당 부서 이슈가 생기지 않게)
+    issue_service.register_for_report(db, report_id)
     db.commit()
     report = db.get(Report, report_id)
     db.refresh(report)
-    if report.status not in PUBLISHABLE:
-        security_log.record(db, "delivery", security_log.BLOCKED, target=f"report:{report_id}", reason=f"state {report.status}")
-        return None
     upload = db.get(Upload, report.upload_id)
     recipients = allowed_recipients(db, report.track) if send_mail else []
     failed = send_to_recipients(db, report, upload, recipients, reminder=False)
@@ -236,7 +243,9 @@ def run_publish(report_id: int) -> None:
 
 # ── 전달 이력·재전달 (API-15, API-10 / T5-2-3) ──────────────────────────────
 
-REDELIVERABLE = ("APPROVED", "AUTO_APPROVED", "DELIVERED", "DELIVERY_FAILED")  # 승인(또는 자동 게시)된 보고서
+# 재전달은 게시가 끝난 보고서만 받는다(F-W3-01). APPROVED·AUTO_APPROVED는 게시 작업이 메일을 보내는 중이라
+# 그때 재전달이 끼어들면 같은 수신자에게 두 번 나간다
+REDELIVERABLE = ("DELIVERED", "DELIVERY_FAILED")
 
 
 def list_deliveries(db: Session, report_id: int) -> list[dict]:
@@ -264,25 +273,26 @@ def pending_recipients(db: Session, report: Report) -> list[Recipient]:
 def redeliver(db: Session, report_id: int) -> int:
     """실패했거나 아직 받지 못한 수신자에게만 다시 보낸다. 보낸(시도한) 건수를 돌려준다.
 
-    수신 주소는 허용 목록에서만 고른다. 상태는 여기서 다시 확인한다(승인 전이면 아무것도 보내지 않는다).
+    수신 주소는 허용 목록에서만 고른다. 상태는 여기서 다시 확인한다(게시가 끝나지 않았으면 아무것도 보내지 않는다).
+    대상 계산과 발송은 보고서 행 잠금(SELECT … FOR UPDATE) 안에서 한다(F-W3-01): 재전달이 동시에 두 번 들어와도
+    뒤의 것은 앞의 것이 남긴 SENT 이력을 보고 대상을 고르므로 같은 수신자에게 두 번 가지 않는다.
     """
-    report = db.get(Report, report_id)
+    report = db.execute(
+        select(Report).where(Report.id == report_id).with_for_update().execution_options(populate_existing=True)
+    ).scalar_one_or_none()
     if report is None or report.status not in REDELIVERABLE:
-        return 0
-    if report.published_at is None:  # 승인 직후 게시가 끊긴 경우: 게시부터 다시 한다
-        publish(db, report_id)
+        db.rollback()
         return 0
     upload = db.get(Upload, report.upload_id)
     targets = pending_recipients(db, report)
     send_to_recipients(db, report, upload, targets, reminder=False)
     still_pending = len(pending_recipients(db, report))
-    db.flush()
     db.execute(
         update(Report)
         .where(Report.id == report_id, Report.status.in_(REDELIVERABLE))
         .values(status="DELIVERY_FAILED" if still_pending else "DELIVERED")
     )
-    db.commit()
+    db.commit()  # 잠금은 여기서 풀린다
     return len(targets)
 
 

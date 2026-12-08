@@ -183,3 +183,137 @@ def test_clean_issue_action_text_does_not_add_r1(client, db, world):
     assert not [r for r in report["review_reasons"] if r["rule"] == "R1"]
     assert report["metrics_json"]["followups"][0]["action_note"] == "제조사에 원인 확인 요청, 운송장 5012-3456-7890 회수"
     assert [e for e in events(db, "guardrail_mask") if e["target"] == f"report:{second}"] == []
+
+
+# ---------------------------------------------------------------- F-W3-01 승인 직후 재전달이 겹칠 때 메일 중복
+
+
+def _sent_per_recipient(db, report_id=1):
+    return dict(db.execute(
+        text("SELECT email, count(*) FROM deliveries WHERE report_id = :i AND status = 'SENT' GROUP BY email"), {"i": report_id}
+    ).all())
+
+
+def _slow_outbox(outbox, monkeypatch):
+    """메일 한 통에 시간을 조금 들여 겹치는 구간을 넓힌다."""
+    import time
+
+    from app.services import mailer
+
+    fake = mailer._deliver
+
+    def slow(to, subject, html, provider="console"):
+        time.sleep(0.03)
+        fake(to, subject, html, provider)
+
+    monkeypatch.setattr(mailer, "_deliver", slow)
+
+
+def _recipient_mails(outbox):
+    from tests.helpers import RECIPIENTS
+
+    addresses = {email for email, _ in RECIPIENTS}
+    return sorted(m["to"] for m in outbox if m["to"] in addresses and "게시" in m["subject"])
+
+
+@pytest.mark.parametrize("round_no", range(3))
+def test_two_approvals_and_two_redeliveries_at_once_send_one_mail_each(client, db, world, outbox, monkeypatch, round_no):
+    """승인 2회 + 재전달 2회를 동시에 불러도 수신자별 SENT는 1건씩이다."""
+    import threading
+
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _make, _status
+
+    _make(client, world)
+    outbox.clear()
+    _slow_outbox(outbox, monkeypatch)
+    reviewer = auth(world["reviewer"])
+    barrier = threading.Barrier(4)
+    codes: dict[str, list[int]] = {"approve": [], "redeliver": []}
+
+    def call(kind):
+        barrier.wait()
+        if kind == "approve":
+            res = client.post("/api/reports/1/approve", json={"reasons_confirmed": True}, headers=reviewer)
+        else:
+            res = client.post("/api/reports/1/deliveries", headers=reviewer)
+        codes[kind].append(res.status_code)
+
+    threads = [threading.Thread(target=call, args=(k,)) for k in ("approve", "redeliver", "approve", "redeliver")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert sorted(codes["approve"]) == [200, 409]  # 승인은 한 번만 된다
+    assert set(codes["redeliver"]) <= {202, 409}   # 게시 전·게시 중이면 409, 게시가 끝난 뒤면 202(보낼 대상 없음)
+    expected = {email: 1 for email, _ in RECIPIENTS}
+    assert _sent_per_recipient(db) == expected
+    assert _recipient_mails(outbox) == sorted(expected)
+    assert _status(db) == "DELIVERED"
+
+
+def test_redelivery_right_after_approval_is_409_and_publish_sends_once(client, db, world, outbox):
+    """승인 직후(게시 중, APPROVED)에 재전달 1회: 409이고 아무것도 나가지 않는다. 게시가 수신자별로 한 번만 보낸다."""
+    from app.services import delivery
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _make, _status
+
+    _make(client, world)
+    outbox.clear()
+    # 승인 API가 상태를 바꾼 직후, 게시 작업(백그라운드)이 아직 돌기 전의 상태
+    db.execute(text("UPDATE reports SET status = 'APPROVED', approved_by = :u, approved_at = now() WHERE id = 1"), {"u": world["reviewer"].id})
+    db.commit()
+    res = client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"]))
+    assert res.status_code == 409 and res.json()["code"] == "STATE_CONFLICT" and "게시 중" in res.json()["message"]
+    assert outbox == [] and _sent_per_recipient(db) == {}
+    assert delivery.redeliver(db, 1) == 0 and outbox == []  # 서비스 함수를 직접 불러도 보내지 않는다
+
+    delivery.run_publish(1)
+    expected = {email: 1 for email, _ in RECIPIENTS}
+    assert _sent_per_recipient(db) == expected and _status(db) == "DELIVERED"
+    # 게시가 끝난 뒤의 재전달: 받을 사람이 없어 아무것도 나가지 않는다
+    assert client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"])).json() == {"queued": 0}
+    assert _sent_per_recipient(db) == expected and _recipient_mails(outbox) == sorted(expected)
+
+
+def test_publish_does_nothing_when_another_worker_already_claimed_it(client, db, world, outbox):
+    """게시 시각을 찍는 조건부 UPDATE가 0행이면(다른 작업이 먼저 차지) 발송하지 않고 끝낸다."""
+    from app.services import delivery
+    from tests.test_review import _make, _status
+
+    _make(client, world)
+    outbox.clear()
+    db.execute(text("UPDATE reports SET status = 'APPROVED', published_at = now() WHERE id = 1"))
+    db.commit()
+    assert delivery.publish(db, 1) is None
+    assert outbox == [] and _sent_per_recipient(db) == {} and _status(db) == "APPROVED"
+
+
+def test_two_redeliveries_at_once_send_one_mail_each(client, db, world, outbox, monkeypatch):
+    """발송 실패 뒤 재전달이 동시에 두 번 들어와도 행 잠금으로 수신자별 SENT는 1건씩이다."""
+    import threading
+
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _approve, _make, _status
+
+    outbox.fail_for = {email for email, _ in RECIPIENTS}
+    _make(client, world)
+    _approve(client, world["reviewer"])
+    assert _status(db) == "DELIVERY_FAILED" and _sent_per_recipient(db) == {}
+    outbox.clear()
+    outbox.fail_for = set()
+    _slow_outbox(outbox, monkeypatch)
+    barrier = threading.Barrier(2)
+
+    def call():
+        barrier.wait()
+        client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"]))
+
+    threads = [threading.Thread(target=call) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    expected = {email: 1 for email, _ in RECIPIENTS}
+    assert _sent_per_recipient(db) == expected and _recipient_mails(outbox) == sorted(expected)
+    assert _status(db) == "DELIVERED"

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.js";
 import { RECIPIENT_GROUPS } from "../constants/status.js";
+import { canRedeliver, redeliverHint } from "../utils/redeliver.js";
 
 const time = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -43,10 +44,11 @@ export default function DeliveryTable({ reportId, status, onChanged }) {
     <div className="card card-pad section">
       <div className="section-head">
         <h2>전달 이력<span className="count">{rows?.length ?? 0}</span></h2>
-        <button type="button" className="btn btn-sm" onClick={redeliver} disabled={busy}>
+        <button type="button" className="btn btn-sm" onClick={redeliver} disabled={busy || !canRedeliver(status)} title={redeliverHint(status) || undefined}>
           받지 못한 수신자에게 재전달
         </button>
       </div>
+      {redeliverHint(status) && <p className="muted" role="status">{redeliverHint(status)}</p>}
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
       {status === "DELIVERY_FAILED" && failed > 0 && <p className="alert alert-warn">메일 발송에 실패한 기록이 있습니다. 재전달을 눌러 다시 보내십시오.</p>}
