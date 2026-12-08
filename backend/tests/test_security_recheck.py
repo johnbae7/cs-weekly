@@ -456,6 +456,15 @@ def test_interrupted_publish_is_resumed_by_redelivery_after_stale_minutes(client
     assert _status(db) == "DELIVERY_FAILED"  # exec1은 SENT가 없다
     assert len(_requester_mails(outbox)) == 1  # 게시 작업 대신 복구가 작성자 알림을 보낸다
 
+    # 전달 이력(API-15): 보내는 중에 끊긴 기록은 실패가 아니라 SENDING으로 보인다(DB 값은 FAILED)
+    items = {i["email"]: i for i in client.get("/api/reports/1/deliveries", headers=reviewer).json()["items"]}
+    assert items[order[2]]["status"] == "SENDING" and items[order[2]]["error"] == delivery.IN_FLIGHT_ERROR
+    assert [i["status"] for i in items.values()].count("FAILED") == 0
+    # 기록이 10분 안이면 일반 재전달(DELIVERY_FAILED)도 그 수신자에게 다시 보내지 않는다
+    outbox.clear()
+    assert client.post("/api/reports/1/deliveries", headers=reviewer).json() == {"queued": 0}
+    assert _recipient_mails(outbox) == []
+
     # 이제 게시가 끝난 보고서: 팀장이 확인하고 다시 누르면 exec1에게 보낸다(보내는 중 기록이 10분보다 오래됨)
     db.execute(text("UPDATE deliveries SET sent_at = sent_at - interval '11 minutes' WHERE error = :e"), {"e": delivery.IN_FLIGHT_ERROR})
     db.commit()

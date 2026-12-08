@@ -30,3 +30,15 @@ export const redeliverHint = (report = {}, now = Date.now()) => {
   }
   return `게시 중입니다. 게시가 끝나면 재전달할 수 있습니다. 게시 시각에서 ${staleMinutesOf(report.staleMinutes)}분이 지나도 끝나지 않으면 남은 수신자에게 이어서 보낼 수 있습니다.`;
 };
+
+// 전달 이력 한 줄의 결과 표시(T7-4-6). SENDING은 게시 작업이 보내는 중이거나 그 도중 끊겨 결과를 모르는 기록이다.
+// 실패로 세지 않는다(재전달 안내·실패 건수에 넣지 않음)
+const DELIVERY_BADGES = {
+  SENT: { className: "ok", label: "성공" },
+  FAILED: { className: "bad", label: "실패" },
+  SENDING: { className: "warn", label: "결과 확인 전" },
+};
+
+export const deliveryBadge = (status) => DELIVERY_BADGES[status] ?? DELIVERY_BADGES.FAILED;
+
+export const failedCount = (rows) => (rows ?? []).filter((r) => r.status === "FAILED").length;

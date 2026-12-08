@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.js";
 import { RECIPIENT_GROUPS } from "../constants/status.js";
-import { canRedeliver, redeliverHint, stalledAt } from "../utils/redeliver.js";
+import { canRedeliver, deliveryBadge, failedCount, redeliverHint, stalledAt } from "../utils/redeliver.js";
 
 const time = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -50,7 +50,8 @@ export default function DeliveryTable({ reportId, status, publishedAt, staleMinu
     setBusy(false);
   };
 
-  const failed = rows?.filter((r) => r.status === "FAILED").length ?? 0;
+  const failed = failedCount(rows);
+  const sending = rows?.filter((r) => r.status === "SENDING").length ?? 0;
   return (
     <div className="card card-pad section">
       <div className="section-head">
@@ -63,6 +64,11 @@ export default function DeliveryTable({ reportId, status, publishedAt, staleMinu
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
       {status === "DELIVERY_FAILED" && failed > 0 && <p className="alert alert-warn">메일 발송에 실패한 기록이 있습니다. 재전달을 눌러 다시 보내십시오.</p>}
+      {sending > 0 && (
+        <p className="muted" role="status">
+          결과를 확인하기 전인 기록이 {sending}건 있습니다(게시 작업이 보내는 중이거나 그 도중 끊김). 실패로 세지 않으며, 기록 시각에서 {staleMinutes || 10}분이 지나야 재전달 대상이 됩니다.
+        </p>
+      )}
       {!rows ? (
         <p className="muted">불러오는 중…</p>
       ) : rows.length === 0 ? (
@@ -77,7 +83,7 @@ export default function DeliveryTable({ reportId, status, publishedAt, staleMinu
                   <td><strong>{r.name ?? "–"}</strong><div className="muted small">{r.email}</div></td>
                   <td data-label="그룹">{RECIPIENT_GROUPS[r.recipient_group] ?? "–"}</td>
                   <td data-label="결과">
-                    <span className={`badge ${r.status === "SENT" ? "ok" : "bad"}`}>{r.status === "SENT" ? "성공" : "실패"}</span>
+                    <span className={`badge ${deliveryBadge(r.status).className}`}>{deliveryBadge(r.status).label}</span>
                     {r.error && <div className="muted small">{r.error}</div>}
                   </td>
                   <td data-label="시각">{time(r.sent_at)}</td>

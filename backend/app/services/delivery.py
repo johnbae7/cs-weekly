@@ -352,11 +352,22 @@ def list_deliveries(db: Session, report_id: int) -> list[dict]:
     ).all()
     return [
         {
-            "id": d.id, "recipient_group": group, "name": name, "email": d.email, "status": d.status,
+            "id": d.id, "recipient_group": group, "name": name, "email": d.email, "status": display_status(d),
             "error": d.error, "sent_at": d.sent_at,
         }
         for d, group, name in rows
     ]
+
+
+def is_in_flight(row: Delivery) -> bool:
+    """게시 작업이 보내기 직전에 남긴 '보내는 중' 기록인가. DB 상태 값은 FAILED지만 발송 실패가 아니다."""
+    return row.status == "FAILED" and row.error == IN_FLIGHT_ERROR
+
+
+def display_status(row: Delivery) -> str:
+    """API-15에 보이는 상태. '보내는 중' 기록은 SENDING으로 보여 실패로 세지 않게 한다(DB 값은 그대로 FAILED).
+    DB CHECK 제약(0001 ck_deliveries_status: SENT·FAILED)이 있어 SENDING을 저장하려면 마이그레이션이 필요하다."""
+    return "SENDING" if is_in_flight(row) else row.status
 
 
 def pending_recipients(db: Session, report: Report) -> list[Recipient]:

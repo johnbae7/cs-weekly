@@ -2,7 +2,7 @@
 // 실행: cd frontend && npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canRedeliver, isStalled, redeliverHint, stalledAt } from "./redeliver.js";
+import { canRedeliver, deliveryBadge, failedCount, isStalled, redeliverHint, stalledAt } from "./redeliver.js";
 
 const NOW = Date.parse("2026-12-08T10:00:00Z");
 const minutesAgo = (m) => new Date(NOW - m * 60_000).toISOString();
@@ -36,4 +36,12 @@ test("게시 시각에서 설정 분이 지나도 게시 중이면 끊긴 게시
   assert.equal(stalledAt({ status: "APPROVED", publishedAt: minutesAgo(0) }), NOW + 10 * 60_000);
   // 게시가 끝난 보고서와 반려 보고서는 시각과 상관없다
   assert.equal(stalledAt({ status: "REJECTED", publishedAt: minutesAgo(30) }), null);
+});
+
+test("보내는 중(SENDING) 기록은 실패로 보이거나 세지 않는다", () => {
+  assert.deepEqual(deliveryBadge("SENDING"), { className: "warn", label: "결과 확인 전" });
+  assert.equal(deliveryBadge("SENT").label, "성공");
+  assert.equal(deliveryBadge("FAILED").label, "실패");
+  assert.equal(failedCount([{ status: "SENT" }, { status: "SENDING" }, { status: "FAILED" }]), 1);
+  assert.equal(failedCount(null), 0);
 });
