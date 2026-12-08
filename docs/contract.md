@@ -26,7 +26,7 @@
 - 실행 사용자를 숫자 UID로 지정해, Kubernetes `runAsNonRoot: true` 검사를 통과할 수 있게 했습니다.
 - 이미지는 `linux/arm64`로 빌드합니다(노드가 ARM, AWS Graviton). 새 라이브러리를 추가할 때 ARM(aarch64) 지원 여부를 확인해 주세요.
   - 2026-12-03 점검(빌드는 하지 않음): `backend/requirements.txt`의 라이브러리는 모두 aarch64 휠이 있습니다(psycopg[binary], pandas, bcrypt, cryptography, uvicorn[standard], anthropic 포함). 프론트 `package-lock.json`에 esbuild·rollup의 linux-arm64-musl 패키지가 들어 있어 `node:24-alpine`(arm64)에서 `npm ci`가 됩니다. GitHub의 기본 실행기는 x86이므로 arm64 이미지는 buildx(QEMU) 또는 ARM 실행기로 빌드해야 합니다.
-- backend 이미지에는 지금 `app/`, `alembic.ini`, `migrations/`만 들어갑니다. `tests/`는 넣지 않습니다.
+- backend 이미지에는 `app/`, `alembic.ini`, `migrations/`, **`scripts/`**가 들어갑니다(`scripts/`는 B-11 A안, 인프라 담당 PR). `tests/`는 넣지 않습니다.
 - **B-11 확정: A안**(이미지에 `scripts/` 포함, 소유자 계정 비밀값은 Job·CronJob에만). `scripts/`를 넣는 Dockerfile 변경은 인프라 담당 PR로 합니다(이 저장소의 다른 PR에서는 Dockerfile을 바꾸지 않음). 실행 방법은 8절.
 
 ## 3. 경로
@@ -212,7 +212,7 @@
 - 테이블을 새로 만드는 마이그레이션이 생기면 2번을 다시 실행합니다(여러 번 실행해도 결과가 같음).
 - 스크립트(`seed`·`load_samples`·`backfill_reports`·`purge_pii`·`admin_sql_log`)는 DB 주소가 로컬이 아니면 멈추고 `--allow-remote`를 줄 때만 실행합니다. pytest는 로컬 시험 DB만 허용합니다.
 - **B-11 확정: A안.** 이미지에 `scripts/`를 넣고(Dockerfile 변경은 인프라 담당 PR), 2번은 마이그레이션 Job, `purge_pii`는 CronJob으로 돌립니다. 소유자 계정 비밀값은 Job·CronJob에만 줍니다. Job 명령에 `--allow-remote`를 명시합니다.
-- **순서 의존:** `apply_roles` Job은 인프라 담당의 Dockerfile PR(B-11, 이미지에 `scripts/` 포함)이 반영된 이미지에서만 동작합니다. 그 전 이미지에는 `scripts/`가 없습니다.
+- **순서 의존:** `apply_roles` Job은 인프라 담당의 Dockerfile PR(B-11, 이미지에 `scripts/` 포함)이 반영된 이미지에서만 동작합니다. 그 전 이미지에는 `scripts/`가 없습니다. (반영: 이미지 빌드 워크플로 `build-images.yml`과 같은 PR)
 - **2번 실행 계정 조건:** 테이블 소유자이면서 `cs_app`을 만들고 비밀번호를 바꿀 수 있어야 합니다(`CREATEROLE`, PostgreSQL 16 이상은 `cs_app`에 대한 `ADMIN` 권한 → `cs_app`을 만든 계정 또는 RDS 마스터 계정). 권한이 없으면 아무것도 바꾸지 않고 오류 코드(42501)와 안내만 출력하고 멈춥니다(연결 문자열·비밀번호는 출력하지 않음). **어느 계정으로 Job을 돌릴지는 인프라 담당 결정 사항**입니다(질문: `docs/memo-infra.md` 11번).
 - **비밀번호는 평문으로 보내지 않습니다**(2026-12-03): `apply_roles`가 SCRAM-SHA-256 값을 만들어 `ALTER ROLE … PASSWORD '<SCRAM 값>'`으로 보냅니다. DB 서버 문장 로그(`log_statement`)에 평문이 남지 않습니다. SASLprep 정규화를 하지 않으므로 비밀번호는 ASCII로 정합니다. **배포용 cs_app 비밀번호는 인프라 담당이 ASCII 값(`openssl rand -base64 32` 등)으로 생성**합니다(PR #4 답변, 2026-12-03).
 - **PostgreSQL 15 미만이면** `public` 스키마의 CREATE 권한이 PUBLIC에 남아 `cs_app`도 테이블을 만들 수 있으므로 `REVOKE CREATE ON SCHEMA public FROM PUBLIC;`을 한 번 실행해야 합니다(15 이상은 기본으로 없음). RDS 버전 확인 필요(질문: `docs/memo-infra.md` 11번).
