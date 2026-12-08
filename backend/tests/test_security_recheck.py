@@ -766,3 +766,93 @@ def test_approval_without_confirming_reasons_is_recorded(client, db, world):
     assert res.status_code == 400 and res.json()["code"] == "REASONS_NOT_CONFIRMED" and _status(db) == "PENDING_APPROVAL"
     rows = [(e["user_id"], e["target"], e["result"], e["reason"]) for e in events(db, "report_approve")]
     assert rows == [(world["reviewer"].id, "report:1", "blocked", "reasons_not_confirmed")]
+
+
+# ---------------------------------------------------------------- T7-4-12 재전달도 수신자별 기록 먼저(PR #7 리뷰 ①②)
+
+
+def test_redelivery_interrupted_by_non_mail_error_keeps_records_of_sent_recipients(client, db, world, outbox, monkeypatch):
+    """재전달 대상 3명 중 2번째에서 MailError가 아닌 예외로 끊겨도, 이미 보낸 1번째 기록은 남아 다시 보내지 않는다.
+
+    발송하는 순간마다 ① 그 수신자의 '보내는 중' 기록이 다른 연결에서 보이고(커밋됨) ② 보고서 행 잠금이 풀려 있는지
+    (다른 연결에서 FOR UPDATE NOWAIT가 되는지) 확인한다.
+    """
+    from sqlalchemy.exc import OperationalError
+
+    from app.services import delivery, mailer
+    from tests.test_review import _approve, _make, _status
+
+    order = ["cs2@example.com", "exec1@example.com", "ops1@example.com"]  # 재전달 대상(허용 목록 순서)
+    outbox.fail_for = set(order)
+    _make(client, world)
+    _approve(client, world["reviewer"])
+    assert _status(db) == "DELIVERY_FAILED" and _sent_per_recipient(db) == {"cs1@example.com": 1}
+    outbox.clear()
+    outbox.fail_for = set()
+    fake = mailer._deliver
+    checks = []
+
+    def observe(to, subject, html, provider="console"):
+        with db.get_bind().engine.connect() as other:
+            committed = other.execute(
+                text("SELECT count(*) FROM deliveries WHERE report_id = 1 AND email = :e AND error = :x"),
+                {"e": to, "x": delivery.IN_FLIGHT_ERROR},
+            ).scalar_one()
+            try:
+                other.execute(text("SET LOCAL lock_timeout = '100ms'"))
+                other.execute(text("SELECT id FROM reports WHERE id = 1 FOR UPDATE NOWAIT"))
+                unlocked = True
+            except OperationalError:
+                unlocked = False
+            other.rollback()
+        checks.append((to, committed, unlocked))
+        if to == order[1]:
+            raise RuntimeError("서버가 꺼짐(시험)")  # 메일 오류가 아닌 중단
+        fake(to, subject, html, provider)
+
+    monkeypatch.setattr(mailer, "_deliver", observe)
+    delivery.run_redeliver(1)  # 예외는 run_redeliver가 기록하고 삼킨다
+    assert checks == [(order[0], 1, True), (order[1], 1, True)]
+    assert _sent_per_recipient(db) == {"cs1@example.com": 1, order[0]: 1}
+    assert _recipient_mails(outbox) == [order[0]]
+
+    # 다시 재전달: 이미 받은 cs2에게는 보내지 않는다. 끊긴 순간 보내던 exec1은 '보내는 중'(10분 안)이라 건너뛴다
+    monkeypatch.setattr(mailer, "_deliver", fake)
+    res = client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"]))
+    assert res.status_code == 202 and res.json() == {"queued": 1}
+    assert _recipient_mails(outbox) == sorted([order[0], order[2]])  # cs2는 모두 합쳐 1통
+    assert sum(1 for m in outbox if m["to"] == order[0]) == 1
+    assert _sent_per_recipient(db) == {"cs1@example.com": 1, order[0]: 1, order[2]: 1}
+    assert _status(db) == "DELIVERY_FAILED"  # exec1은 받았는지 모름
+
+
+def test_redelivery_sends_outside_the_report_row_lock(client, db, world, outbox, monkeypatch):
+    """재전달이 메일을 보내는 동안 보고서 행 잠금을 쥐고 있지 않다(리뷰 ②). 모든 발송 시점에서 확인한다."""
+    from sqlalchemy.exc import OperationalError
+
+    from app.services import delivery, mailer
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _approve, _make, _status
+
+    outbox.fail_for = {email for email, _ in RECIPIENTS}
+    _make(client, world)
+    _approve(client, world["reviewer"])
+    outbox.clear()
+    outbox.fail_for = set()
+    fake = mailer._deliver
+    locked_while_sending = []
+
+    def observe(to, subject, html, provider="console"):
+        with db.get_bind().engine.connect() as other:
+            try:
+                other.execute(text("SET LOCAL lock_timeout = '100ms'"))
+                other.execute(text("SELECT id FROM reports WHERE id = 1 FOR UPDATE NOWAIT"))
+            except OperationalError:
+                locked_while_sending.append(to)
+            other.rollback()
+        fake(to, subject, html, provider)
+
+    monkeypatch.setattr(mailer, "_deliver", observe)
+    assert delivery.redeliver(db, 1) == len(RECIPIENTS)
+    assert locked_while_sending == []
+    assert _sent_per_recipient(db) == {email: 1 for email, _ in RECIPIENTS} and _status(db) == "DELIVERED"

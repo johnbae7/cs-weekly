@@ -173,7 +173,12 @@ def _link_mail(db: Session, report: Report, upload: Upload, *, reminder: bool) -
 
 
 def send_to_recipients(db: Session, report: Report, upload: Upload, recipients: list[Recipient], *, reminder: bool) -> int:
-    """링크 메일을 보내고 deliveries에 남긴다. 실패 건수를 돌려준다. 커밋은 호출한 쪽이 한다."""
+    """링크 메일을 보내고 deliveries에 남긴다. 실패 건수를 돌려준다. 커밋은 호출한 쪽이 한다.
+
+    모두 보낸 뒤 한 번에 기록하므로 도중에 끊기면 기록이 남지 않는다. 그래서 대상이 발송 기록으로 정해지지 않는
+    미열람 재알림(API-24, 대상은 읽음 기록으로 정함)에만 쓴다. 게시·재전달은 수신자별로 기록을 먼저 커밋하는
+    _send_one_claimed를 쓴다(T7-4-12).
+    """
     subject, html = _link_mail(db, report, upload, reminder=reminder)
     rows, failed = [], 0
     for recipient in recipients:
@@ -203,28 +208,53 @@ def _lock(db: Session, report_id: int) -> Report | None:
     ).scalar_one_or_none()
 
 
-def _send_one_claimed(db: Session, report_id: int, recipient: Recipient, subject: str, html: str) -> bool:
-    """게시 작업의 수신자 1명 발송. 게시가 이미 끝났으면(복구 재전달이 마무리함) False를 돌려 발송을 멈춘다.
+# 수신자 1명을 차지할 때의 판정 결과(_send_one_claimed). SEND: 기록을 남기고 보낸다, SKIP: 이 사람은 건너뛴다,
+# STOP: 보고서가 더 이상 이 작업으로 보낼 상태가 아니므로 남은 수신자도 보내지 않는다
+SEND, SKIP, STOP = "send", "skip", "stop"
 
-    잠금 안에서 그 수신자의 발송 기록이 없을 때만 '보내는 중' 기록을 남기고 커밋한 뒤(잠금 풀림) 보낸다.
-    복구 재전달은 기록이 있는 수신자를 건너뛰므로, 게시가 아직 돌고 있어도 같은 수신자에게 두 번 가지 않는다.
+
+def _publish_claim(db: Session, report: Report, recipient: Recipient) -> str:
+    """게시 작업: 게시 중일 때만, 그 수신자의 발송 기록이 하나도 없을 때만 보낸다(복구 재전달이 먼저 보냈을 수 있다)."""
+    if report.status not in PUBLISHABLE:
+        return STOP  # 복구 재전달이 게시를 마무리했다
+    recorded = db.scalar(
+        select(Delivery.id).where(Delivery.report_id == report.id, Delivery.recipient_id == recipient.id).limit(1)
+    )
+    return SKIP if recorded is not None else SEND
+
+
+def _redeliver_claim(db: Session, report: Report, recipient: Recipient) -> str:
+    """재전달: 잠금 안에서 지금의 상태로 대상(pending_recipients)을 다시 계산해, 그 수신자가 아직 대상일 때만 보낸다.
+
+    동시에 들어온 다른 재전달·게시 작업이 이 수신자에게 '보내는 중' 기록이나 SENT를 먼저 남겼으면 건너뛴다.
+    허용 목록에서 빠졌거나 계정이 막힌 수신자도 여기서 빠진다.
+    """
+    if report.status not in PUBLISHABLE + REDELIVERABLE:
+        return STOP
+    return SEND if any(r.id == recipient.id for r in pending_recipients(db, report)) else SKIP
+
+
+def _send_one_claimed(
+    db: Session, report_id: int, recipient: Recipient, subject: str, html: str, claim=_publish_claim
+) -> bool:
+    """수신자 1명 발송(게시 작업·재전달 공용, F-W3-01·T7-4-12). 남은 수신자를 계속 보내도 되면 True, 멈추면 False.
+
+    불변식: ① 메일을 보내기 전에 그 수신자의 '보내는 중' 기록이 커밋되어 있다 ② 보고서 행 잠금을 쥔 구간에서
+    mailer.send()를 부르지 않는다. 잠금 안에서 claim으로 보낼지 정하고 기록을 남긴 뒤 커밋(잠금 풀림)하고 보낸다.
+    그래서 어디서 끊겨도(MailError가 아닌 예외, 프로세스 종료) 이미 보낸 수신자의 기록이 남아 다음 재전달이
+    그 사람을 건너뛴다. 끊긴 순간 보내던 수신자만 '보내는 중'으로 남는다(받았는지 알 수 없음, memo-security 7.7).
     """
     report = _lock(db, report_id)
-    if report is None or report.status not in PUBLISHABLE:
+    decision = STOP if report is None else claim(db, report, recipient)
+    if decision != SEND:
         db.commit()
-        return False
-    recorded = db.scalar(
-        select(Delivery.id).where(Delivery.report_id == report_id, Delivery.recipient_id == recipient.id).limit(1)
-    )
-    if recorded is not None:
-        db.commit()
-        return True
+        return decision == SKIP
     row_id = db.scalar(
         insert(Delivery)
         .values(report_id=report_id, recipient_id=recipient.id, email=recipient.email, status="FAILED", error=IN_FLIGHT_ERROR)
         .returning(Delivery.id)
     )
-    db.commit()
+    db.commit()  # 기록을 먼저 커밋하고 잠금을 푼 뒤 보낸다
     try:
         mailer.send(recipient.email, subject, html)
         result = {"status": "SENT", "error": None}
@@ -402,9 +432,11 @@ def redeliver(db: Session, report_id: int) -> int:
     """아직 받지 못한 수신자에게만 보낸다. 보낸(시도한) 건수를 돌려준다.
 
     수신 주소는 허용 목록에서만 고른다. 상태는 여기서 다시 확인한다(게시가 끝났거나 끊긴 보고서만, can_redeliver).
-    판정·대상 계산·발송은 보고서 행 잠금(SELECT … FOR UPDATE) 안에서 한다(F-W3-01, T7-4-6): 재전달이 동시에 두 번
-    들어와도, 게시 작업이 아직 돌고 있어도 뒤의 것은 앞의 것이 남긴 기록을 보고 대상을 고르므로 같은 수신자에게
-    두 번 가지 않는다. 끊긴 게시를 이어서 마무리했으면 게시 작업 대신 팀장·작성자 알림도 보낸다.
+    상태 판정과 대상 후보 계산은 보고서 행 잠금(SELECT … FOR UPDATE) 안에서 하고, 발송은 게시 작업과 같은 수신자별
+    방식(_send_one_claimed + _redeliver_claim)으로 한다(F-W3-01, T7-4-6, T7-4-12): 수신자마다 잠금 안에서 아직
+    대상인지 다시 보고 '보내는 중' 기록을 커밋한 뒤 잠금 밖에서 보낸다. 재전달이 동시에 두 번 들어와도, 게시 작업이
+    아직 돌고 있어도, 도중에 끊겨도 같은 수신자에게 두 번 가지 않는다(끊긴 순간 보내던 1명은 '보내는 중'으로 남음).
+    끊긴 게시를 이어서 마무리했으면 게시 작업 대신 팀장·작성자 알림도 보낸다.
     """
     report = _lock(db, report_id)
     if report is None or not can_redeliver(db, report):
@@ -422,8 +454,12 @@ def redeliver(db: Session, report_id: int) -> int:
         logger.warning("게시가 끊긴 보고서 복구 재전달: report=%s published_at=%s", report_id, report.published_at)
     upload = db.get(Upload, report.upload_id)
     targets = pending_recipients(db, report)
-    send_to_recipients(db, report, upload, targets, reminder=False)
-    before = _settle(db, report_id)  # 상태를 정하고 커밋한다. 잠금은 여기서 풀린다
+    subject, html = _link_mail(db, report, upload, reminder=False)
+    db.commit()  # 대상 후보만 정하고 잠금을 푼다. 보낼지는 수신자마다 잠금 안에서 다시 판정한다(_redeliver_claim)
+    for recipient in targets:
+        if not _send_one_claimed(db, report_id, recipient, subject, html, claim=_redeliver_claim):
+            break
+    before = _settle(db, report_id)  # 상태를 정하고 커밋한다
     if recovering and before in PUBLISHABLE:
         _after_publish(db, report_id)
     return len(targets)
