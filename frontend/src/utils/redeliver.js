@@ -64,6 +64,7 @@ export const sendingNotice = (report = {}, rows = [], now = Date.now()) => {
   if (sending.length === 0) return "";
   const minutes = staleMinutesOf(report.staleMinutes);
   const head = `결과를 확인하기 전인 기록이 ${sending.length}건 있습니다(게시 작업이 보내는 중이거나 그 도중 끊김). 실패로 세지 않습니다.`;
+  if (report.mockText) return head; // 시험용 문장 보고서는 재전달하지 않는다(이유는 redeliverHint가 보여 준다)
   if (PUBLISHING.includes(report.status)) {
     return `${head} 게시가 끝나지 않은 동안에는 이 수신자를 재전달 대상에서 뺍니다. 복구 재전달을 누르면 나머지에게만 보내고 보고서를 정리하며, 이 수신자에게 다시 보내려면 정리된 뒤 재전달을 한 번 더 누르십시오(이미 받았을 수 있어 두 번 받을 수 있습니다).`;
   }

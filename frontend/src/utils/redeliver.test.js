@@ -69,6 +69,13 @@ test("시험용 문장(mock) 보고서는 재전달·재알림을 막고 이유�
   assert.equal(canRemind({ mockText: true }), false);
   assert.equal(canRemind({ mockText: false }), true);
   assert.equal(canRemind({}), true);
+  // 복구 재전달 안내(T7-4-12)도 mock 보고서에서는 다시 누르라고 하지 않는다
+  const rows = [{ status: "SENDING", sent_at: minutesAgo(30) }];
+  for (const status of ["APPROVED", "DELIVERY_FAILED"]) {
+    const notice = sendingNotice({ status, staleMinutes: 10, mockText: true }, rows, NOW);
+    assert.match(notice, /1건/, status);
+    assert.doesNotMatch(notice, /누르/, status);
+  }
 });
 
 test("복구 재전달 흐름의 '결과 확인 전' 안내가 서버 동작과 맞다(PR #7 리뷰 ⑤)", () => {

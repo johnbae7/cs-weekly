@@ -82,3 +82,20 @@ def test_normal_report_mail_has_no_notice_and_resend_still_works(client, db, wor
     res = client.post("/api/reports/1/remind", headers=auth(world["reviewer"]))
     assert res.status_code == 202 and res.json()["queued"] > 0 and outbox
 
+
+def test_mock_report_is_not_resent_by_service_redeliver_paths(client, db, world, outbox, monkeypatch):
+    """API 밖의 재전달 경로(서비스 함수, 복구 재전달·게시 다시 실행)도 mock 보고서는 보내지 않는다(T7-4-12 병합)."""
+    _mock_report(client, db, world, outbox, monkeypatch, fail_for={"ops1@example.com"})
+    outbox.clear()
+    outbox.fail_for = set()
+    before = _deliveries(db)
+    assert delivery.redeliver(db, 1) == 0 and outbox == [] and _deliveries(db) == before
+    # 게시가 끊긴 채 오래된 mock 보고서(복구 대상 조건)도 보내지 않는다
+    db.execute(text("UPDATE reports SET status = 'APPROVED', published_at = now() - interval '30 minutes' WHERE id = 1"))
+    db.commit()
+    res = client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"]))
+    assert res.status_code == 409 and res.json()["code"] == "MOCK_REPORT"
+    assert delivery.redeliver(db, 1) == 0 and outbox == [] and _deliveries(db) == before
+    db.execute(text("UPDATE reports SET published_at = NULL, approved_at = now() - interval '30 minutes' WHERE id = 1"))
+    db.commit()
+    assert delivery.redeliver(db, 1) == 0 and outbox == [] and _status(db) == "APPROVED"

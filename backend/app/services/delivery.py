@@ -456,7 +456,9 @@ def redeliver(db: Session, report_id: int) -> int:
     끊긴 게시를 이어서 마무리했으면 게시 작업 대신 팀장·작성자 알림도 보낸다.
     """
     report = _lock(db, report_id)
-    if report is None or not can_redeliver(db, report):
+    if report is None or not can_redeliver(db, report) or is_mock(report):
+        # 시험용 문장(mock) 보고서는 다시 보내지 않는다(T7-4-10). API-10은 라우터에서 409 MOCK_REPORT로 먼저 막고,
+        # 여기서도 한 번 더 막는다(복구 재전달·게시 다시 실행 경로 포함)
         db.rollback()
         return 0
     if report.published_at is None:
