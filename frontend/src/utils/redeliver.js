@@ -8,10 +8,12 @@ const DEFAULT_STALE_MINUTES = 10;
 
 const staleMinutesOf = (value) => (Number.isFinite(value) && value > 0 ? value : DEFAULT_STALE_MINUTES);
 
-// 게시가 끊긴 것으로 보는 시각(ms). 게시 중이 아니거나 게시 시각이 없으면 null
-export const stalledAt = ({ status, publishedAt, staleMinutes } = {}) => {
-  if (!PUBLISHING.includes(status) || !publishedAt) return null;
-  const at = Date.parse(publishedAt);
+// 게시가 끊긴 것으로 보는 시각(ms). 기준은 게시 시각, 게시가 시작되지 않았으면(게시 시각 없음) 승인 시각.
+// 게시 중이 아니거나 기준 시각이 없으면 null
+export const stalledAt = ({ status, publishedAt, approvedAt, staleMinutes } = {}) => {
+  const base = publishedAt || approvedAt;
+  if (!PUBLISHING.includes(status) || !base) return null;
+  const at = Date.parse(base);
   return Number.isNaN(at) ? null : at + staleMinutesOf(staleMinutes) * 60_000;
 };
 
@@ -25,10 +27,13 @@ export const canRedeliver = (report = {}, now = Date.now()) =>
 
 export const redeliverHint = (report = {}, now = Date.now()) => {
   if (!PUBLISHING.includes(report.status)) return "";
+  if (isStalled(report, now) && !report.publishedAt) {
+    return "게시가 시작되지 않았습니다(승인 직후 작업이 끊겼을 수 있습니다). 재전달을 누르면 게시를 다시 실행해 수신자에게 보냅니다.";
+  }
   if (isStalled(report, now)) {
     return "게시가 끝나지 않았습니다(작업이 중간에 끊겼을 수 있습니다). 재전달을 누르면 아직 발송 기록이 없는 수신자에게만 이어서 보냅니다.";
   }
-  return `게시 중입니다. 게시가 끝나면 재전달할 수 있습니다. 게시 시각에서 ${staleMinutesOf(report.staleMinutes)}분이 지나도 끝나지 않으면 남은 수신자에게 이어서 보낼 수 있습니다.`;
+  return `게시 중입니다. 게시가 끝나면 재전달할 수 있습니다. 게시 시각(게시가 시작되지 않았으면 승인 시각)에서 ${staleMinutesOf(report.staleMinutes)}분이 지나도 끝나지 않으면 이어서 보낼 수 있습니다.`;
 };
 
 // 전달 이력 한 줄의 결과 표시(T7-4-6). SENDING은 게시 작업이 보내는 중이거나 그 도중 끊겨 결과를 모르는 기록이다.

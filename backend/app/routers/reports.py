@@ -217,6 +217,7 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
         rejected_reason=report.rejected_reason,
         published_at=report.published_at,
         redeliver_stale_minutes=get_settings().redeliver_stale_minutes,
+        approved_at=report.approved_at,
         mock_text=report.llm_provider == "mock",
         risk_max=RISK_MAX,
         risk_threshold=get_settings().risk_score_threshold,

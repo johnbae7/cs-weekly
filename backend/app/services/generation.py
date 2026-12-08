@@ -262,6 +262,9 @@ def _generate(
             risk_score=risk.score if risk else None,
             risk_reasons=risk.as_reasons() if risk else [],
             llm_provider=provider,
+            # 자동 게시(2트랙)는 승인한 사람이 없으므로 approved_by는 비우고 승인 시각만 남긴다(T7-4-6 보완).
+            # 게시 작업이 시작도 못 하고 끊기면 이 시각부터 REDELIVER_STALE_MINUTES 뒤에 재전달로 다시 게시할 수 있다
+            **({"approved_at": func.now()} if decision.status == "AUTO_APPROVED" else {}),
         )
     )
     saved = result.rowcount == 1

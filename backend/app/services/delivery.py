@@ -332,15 +332,24 @@ def _db_now(db: Session) -> datetime:
     return db.scalar(select(func.now()))
 
 
+def _older_than_stale(db: Session, at: datetime | None) -> bool:
+    return at is not None and at < _db_now(db) - timedelta(minutes=get_settings().redeliver_stale_minutes)
+
+
 def is_stalled(db: Session, report: Report) -> bool:
-    """게시가 끊긴 보고서인가: 게시 중(APPROVED·AUTO_APPROVED)이고 게시 시각이 설정 분보다 오래됐다. 시각은 DB 기준."""
-    if report.status not in PUBLISHABLE or report.published_at is None:
-        return False
-    return report.published_at < _db_now(db) - timedelta(minutes=get_settings().redeliver_stale_minutes)
+    """게시가 보내는 도중 끊긴 보고서인가: 게시 중(APPROVED·AUTO_APPROVED)이고 게시 시각이 설정 분보다 오래됐다.
+    시각은 DB 기준."""
+    return report.status in PUBLISHABLE and report.published_at is not None and _older_than_stale(db, report.published_at)
+
+
+def is_unpublished_stalled(db: Session, report: Report) -> bool:
+    """승인 직후 끊긴 보고서인가: 게시 중인데 게시 시각이 비어 있고(게시 작업이 선점도 못 함), 승인 시각
+    (approved_at, 자동 게시는 생성이 끝난 시각)이 설정 분보다 오래됐다. 재전달이 게시(publish)를 다시 실행한다."""
+    return report.status in PUBLISHABLE and report.published_at is None and _older_than_stale(db, report.approved_at)
 
 
 def can_redeliver(db: Session, report: Report) -> bool:
-    return report.status in REDELIVERABLE or is_stalled(db, report)
+    return report.status in REDELIVERABLE or is_stalled(db, report) or is_unpublished_stalled(db, report)
 
 
 def list_deliveries(db: Session, report_id: int) -> list[dict]:
@@ -401,6 +410,13 @@ def redeliver(db: Session, report_id: int) -> int:
     if report is None or not can_redeliver(db, report):
         db.rollback()
         return 0
+    if report.published_at is None:
+        # 승인 직후 끊김(T7-4-6 보완): 게시를 처음부터 다시 실행한다. 게시 선점은 publish()의 조건부 UPDATE
+        # (published_at IS NULL일 때만 찍음) 그대로라 원래 게시 작업이 늦게 돌아도 한쪽만 보낸다
+        count = len(allowed_recipients(db, report.track))
+        db.rollback()  # 잠금을 풀고 게시에 맡긴다
+        logger.warning("승인 뒤 게시가 시작되지 않은 보고서 복구 게시: report=%s", report_id)
+        return count if publish(db, report_id) is not None else 0
     recovering = report.status in PUBLISHABLE
     if recovering:
         logger.warning("게시가 끊긴 보고서 복구 재전달: report=%s published_at=%s", report_id, report.published_at)

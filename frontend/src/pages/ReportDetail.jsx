@@ -221,13 +221,15 @@ export default function ReportDetail() {
         </details>
       )}
 
-      {role === "reviewer" && published && (
+      {/* 승인됐지만 게시가 시작되지 않은 보고서도 전달 이력·재전달(게시 다시 실행)을 보여 준다(T7-4-6 보완) */}
+      {role === "reviewer" && (published || ["APPROVED", "AUTO_APPROVED"].includes(report.status)) && (
         <>
-          <ReadStatus reportId={report.id} />
+          {published && <ReadStatus reportId={report.id} />}
           <DeliveryTable
             reportId={report.id}
             status={report.status}
             publishedAt={report.published_at}
+            approvedAt={report.approved_at}
             staleMinutes={report.redeliver_stale_minutes}
             onChanged={load}
           />

@@ -29,8 +29,8 @@ test("게시 시각에서 설정 분이 지나도 게시 중이면 끊긴 게시
     assert.equal(canRedeliver({ status, publishedAt: minutesAgo(4), staleMinutes: 3 }, NOW), true);
     assert.match(redeliverHint({ status, publishedAt: minutesAgo(11), staleMinutes: 10 }, NOW), /이어서 보냅니다/);
   }
-  // 게시 시각이 없으면(게시 작업이 시작도 못 함) 버튼을 켜지 않는다
-  assert.equal(isStalled({ status: "APPROVED", publishedAt: null, staleMinutes: 10 }, NOW), false);
+  // 게시 시각도 승인 시각도 없으면 버튼을 켜지 않는다
+  assert.equal(isStalled({ status: "APPROVED", publishedAt: null, approvedAt: null, staleMinutes: 10 }, NOW), false);
   // 설정값이 이상하면 기본 10분
   assert.equal(canRedeliver({ status: "APPROVED", publishedAt: minutesAgo(9), staleMinutes: 0 }, NOW), false);
   assert.equal(stalledAt({ status: "APPROVED", publishedAt: minutesAgo(0) }), NOW + 10 * 60_000);
@@ -44,4 +44,15 @@ test("보내는 중(SENDING) 기록은 실패로 보이거나 세지 않는다",
   assert.equal(deliveryBadge("FAILED").label, "실패");
   assert.equal(failedCount([{ status: "SENT" }, { status: "SENDING" }, { status: "FAILED" }]), 1);
   assert.equal(failedCount(null), 0);
+});
+
+test("게시가 시작되지 않은 승인 보고서는 승인 시각에서 설정 분이 지나면 재전달(게시 다시 실행)을 허용한다", () => {
+  for (const status of ["APPROVED", "AUTO_APPROVED"]) {
+    const base = { status, publishedAt: null, staleMinutes: 10 };
+    assert.equal(canRedeliver({ ...base, approvedAt: minutesAgo(9) }, NOW), false);
+    assert.equal(canRedeliver({ ...base, approvedAt: minutesAgo(11) }, NOW), true);
+    assert.match(redeliverHint({ ...base, approvedAt: minutesAgo(11) }, NOW), /게시를 다시 실행/);
+  }
+  // 게시 시각이 있으면 게시 시각이 기준이다
+  assert.equal(canRedeliver({ status: "APPROVED", publishedAt: minutesAgo(5), approvedAt: minutesAgo(30), staleMinutes: 10 }, NOW), false);
 });

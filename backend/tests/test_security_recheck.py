@@ -579,6 +579,111 @@ def test_recovery_redeliveries_racing_publish_send_one_mail_each(client, db, wor
     assert len(_requester_mails(outbox)) == 1
 
 
+# ---------------------------------------------------------------- T7-4-6 보완: 승인 직후(게시 시각 없음) 끊긴 보고서
+
+
+def _age_approval(db, minutes=11, report_id=1):
+    db.execute(
+        text("UPDATE reports SET approved_at = approved_at - make_interval(mins => :m) WHERE id = :i"),
+        {"m": minutes, "i": report_id},
+    )
+    db.commit()
+
+
+def test_approved_but_never_published_report_is_published_by_redelivery(client, db, world, outbox, monkeypatch):
+    """승인 직후 게시 작업이 시작도 못 하고 끊김(APPROVED, published_at 없음) → 승인 시각에서 10분 안에는 409 →
+    10분 뒤 재전달이 게시를 다시 실행해 수신자별 1건씩 보낸다."""
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _make, _status
+
+    _make(client, world)
+    monkeypatch.setattr(get_settings(), "notify_requester_enabled", True)
+    outbox.clear()
+    _approved_not_published(db, world)
+    reviewer = auth(world["reviewer"])
+    res = client.post("/api/reports/1/deliveries", headers=reviewer)
+    assert res.status_code == 409 and "승인 시각" in res.json()["message"]
+    _age_approval(db, minutes=9)
+    assert client.post("/api/reports/1/deliveries", headers=reviewer).status_code == 409
+    assert outbox == [] and _report(db)["published_at"] is None
+    assert client.get("/api/reports/1", headers=reviewer).json()["approved_at"] is not None
+
+    _age_approval(db, minutes=2)
+    res = client.post("/api/reports/1/deliveries", headers=reviewer)
+    assert res.status_code == 202 and res.json() == {"queued": len(RECIPIENTS)}
+    expected = {email: 1 for email, _ in RECIPIENTS}
+    assert _sent_per_recipient(db) == expected and _recipient_mails(outbox) == sorted(expected)
+    assert _status(db) == "DELIVERED" and _report(db)["published_at"] is not None
+    assert len(_requester_mails(outbox)) == 1
+    # 게시가 끝난 뒤 다시 누르면 보낼 사람이 없다
+    assert client.post("/api/reports/1/deliveries", headers=reviewer).json() == {"queued": 0}
+    assert _sent_per_recipient(db) == expected
+
+
+def test_auto_published_report_that_never_started_publishing_is_recovered(client, db, world, outbox, monkeypatch):
+    """2트랙(AUTO_APPROVED): 생성이 끝날 때 승인 시각을 남긴다. 게시가 시작되지 않고 끊기면 10분 뒤 재전달로 게시한다."""
+    from app.services import delivery
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _make, _status
+
+    monkeypatch.setattr(get_settings(), "auto_publish_enabled", True)
+    monkeypatch.setattr(get_settings(), "notify_requester_enabled", True)
+    real_publish = delivery.publish
+    monkeypatch.setattr(delivery, "publish", lambda *a, **k: None)  # 생성 직후 게시 작업이 돌지 못함
+    _make(client, world, review=False)
+    monkeypatch.setattr(delivery, "publish", real_publish)
+    report = _report(db)
+    assert report["status"] == "AUTO_APPROVED" and report["published_at"] is None
+    assert report["approved_at"] is not None and report["approved_by"] is None
+    outbox.clear()
+    reviewer = auth(world["reviewer"])
+    assert client.post("/api/reports/1/deliveries", headers=reviewer).status_code == 409
+    _age_approval(db)
+    assert client.post("/api/reports/1/deliveries", headers=reviewer).status_code == 202
+    expected = {email: 1 for email, _ in RECIPIENTS if email != "exec1@example.com"}  # 2트랙은 cs·ops
+    assert _sent_per_recipient(db) == expected and _status(db) == "DELIVERED"
+    assert any("자동 게시" in m["subject"] for m in outbox)  # 팀장 자동 게시 알림도 한 번
+
+
+@pytest.mark.parametrize("round_no", range(3))
+def test_republish_recovery_racing_original_publish_sends_one_mail_each(client, db, world, outbox, monkeypatch, round_no):
+    """승인 시각이 10분 넘은 APPROVED(게시 시각 없음)에서 원래 게시 작업과 복구 재전달 2회가 동시에 돌아도
+    게시 선점은 한 번이고 수신자별 SENT 1건."""
+    import threading
+
+    from app.services import delivery
+    from tests.helpers import RECIPIENTS
+    from tests.test_review import _make, _status
+
+    _make(client, world)
+    monkeypatch.setattr(get_settings(), "notify_requester_enabled", True)
+    outbox.clear()
+    _approved_not_published(db, world)
+    _age_approval(db)
+    _slow_outbox(outbox, monkeypatch)
+    barrier = threading.Barrier(3)
+    codes = []
+
+    def original():
+        barrier.wait()
+        delivery.run_publish(1)
+
+    def recovery():
+        barrier.wait()
+        codes.append(client.post("/api/reports/1/deliveries", headers=auth(world["reviewer"])).status_code)
+
+    threads = [threading.Thread(target=original), threading.Thread(target=recovery), threading.Thread(target=recovery)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert set(codes) <= {202, 409}
+    expected = {email: 1 for email, _ in RECIPIENTS}
+    assert _sent_per_recipient(db) == expected and _recipient_mails(outbox) == sorted(expected)
+    assert _status(db) == "DELIVERED"
+    assert len(_requester_mails(outbox)) == 1  # 게시를 선점한 쪽만 알림을 보낸다
+
+
 # ---------------------------------------------------------------- 보안 기록 보완 (2단계 인증 오류의 user_id, 사유 확인 없는 승인)
 
 

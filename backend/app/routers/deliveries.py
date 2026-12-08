@@ -43,7 +43,8 @@ async def redeliver(report_id: int, request: Request, user: UserDep, db: DbDep, 
 
     게시가 끝난(DELIVERED·DELIVERY_FAILED) 보고서만 받는다. 승인 직후 게시 중(APPROVED·AUTO_APPROVED)에는 409다(F-W3-01).
     다만 게시 시각이 REDELIVER_STALE_MINUTES(기본 10분)보다 오래됐는데 아직 게시 중이면 끊긴 게시로 보고 받는다(T7-4-6):
-    발송 기록이 하나도 없는 수신자에게만 이어서 보낸다.
+    발송 기록이 하나도 없는 수신자에게만 이어서 보낸다. 게시 시각이 비어 있으면(승인 직후 끊김) 승인 시각이
+    설정 분보다 오래됐을 때 게시를 다시 실행한다(게시 선점은 publish의 조건부 UPDATE로 한 번만).
 
     받는 주소는 허용 목록에서만 고른다. 요청 본문에 주소를 넣어도 쓰지 않는다(A4-4).
     """
@@ -52,8 +53,8 @@ async def redeliver(report_id: int, request: Request, user: UserDep, db: DbDep, 
     check_access(
         db, user, "delivery", target=target, state_ok=delivery.can_redeliver(db, report),
         state_message=(
-            f"게시 중입니다. 게시가 끝난 뒤 다시 시도해 주십시오. 게시 시각에서 {get_settings().redeliver_stale_minutes}분이 "
-            "지나도 끝나지 않으면 재전달로 남은 수신자에게 이어서 보낼 수 있습니다."
+            f"게시 중입니다. 게시가 끝난 뒤 다시 시도해 주십시오. 게시 시각(게시가 시작되지 않았으면 승인 시각)에서 "
+            f"{get_settings().redeliver_stale_minutes}분이 지나도 끝나지 않으면 재전달로 이어서 보낼 수 있습니다."
             if report.status in delivery.PUBLISHABLE else "게시된 보고서만 재전달할 수 있습니다."
         ),
     )
