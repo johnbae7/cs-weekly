@@ -72,6 +72,22 @@ def test_purge_masks_product_name_and_keeps_kinds_recalculation(client, db, worl
     assert after["P-3"] == (None, [])
 
 
+def test_purge_masks_customer_values_in_product_name(client, db, world):
+    """상품명에 그 행의 고객명·주문번호가 적혀 있어도 정리한 뒤에는 남지 않는다(PR #7 리뷰 ④, T7-4-12)."""
+    rows = [{
+        **ROW, "상담ID": "P-9", "고객명": "홍비밀", "주문번호": "ORD-20261123-0099",
+        "상품명": "홍비밀님 텀블러 ORD-20261123-0099", "문의내용": "배송이 늦어요",
+    }]
+    upload(client, world["uploader"], "a.csv", csv_bytes(rows))
+    db.execute(text("UPDATE consults SET received_at = now() - interval '100 days'"))
+    db.commit()
+    assert purge_pii.purge(db, 90)[0] == 1
+    after = db.execute(text("SELECT product_name, customer_name, order_no, pii_kinds FROM consults WHERE consult_id = 'P-9'")).one()
+    assert "홍비밀" not in after.product_name and "ORD-20261123-0099" not in after.product_name
+    assert "텀블러" in after.product_name and (after.customer_name, after.order_no) == ("", None)
+    assert "customer" in after.pii_kinds
+
+
 def test_admin_sql_log_keeps_no_personal_data(db):
     admin_sql_log.log(db, "issues", "시험 이슈 삭제\n010-1234-5678 kim@example.com " + "가" * 200, 2)
     event = db.execute(text("SELECT action, target, result, reason FROM security_events")).one()
