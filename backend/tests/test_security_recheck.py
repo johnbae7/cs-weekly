@@ -203,11 +203,9 @@ def test_safe_product_names_keep_items_apart():
 # ---------------------------------------------------------------- F-W3-09-03 이슈 조치 내용 속 개인정보
 
 
-def test_issue_action_text_is_masked_in_next_report_and_sends_it_to_track_1(client, db, world):
-    """조치 내용·결과에 개인정보 형태가 있으면 다음 보고서 8절·metrics_json에는 가려서 싣고, R1 사유로 1트랙에 보낸다.
-
-    이슈 테이블의 원문은 그대로다(저장할 때 가리기는 이번 범위가 아니다).
-    """
+def test_issue_action_text_is_masked_when_saved_and_next_report_still_goes_to_track_1(client, db, world):
+    """저장할 때 가리기(T7-4-7): 조치 내용·결과의 개인정보 형태를 가려 저장하고(이력 포함) 보안 기록을 남긴다.
+    다음 보고서는 가림 표시를 R1 근거로 보아 8절에 가려 싣고 R1 사유로 1트랙에 보낸다."""
     from tests.test_issues import _approve, _defect_rows, _generate, _patch
 
     up, ops = world["uploader"], world["ops1"]
@@ -216,8 +214,21 @@ def test_issue_action_text_is_masked_in_next_report_and_sends_it_to_track_1(clie
     issue_id = db.execute(text("SELECT id FROM issues")).scalar_one()
     note = "담당 김대리 010-2345-6795로 확인 요청, 메일 staff@example.com"
     result = "환불 계좌 110 123 456789 로 입금, 주민번호 900101 1234567 확인"
-    assert _patch(client, ops, issue_id, status="IN_PROGRESS", action_note=note).status_code == 200
+    res = _patch(client, ops, issue_id, status="IN_PROGRESS", action_note=note)
+    assert res.status_code == 200 and res.json()["action_note"] == "담당 김대리 [전화번호]로 확인 요청, 메일 [이메일]"
     assert _patch(client, ops, issue_id, status="RESOLVED", action_result=result).status_code == 200
+
+    # DB(이슈·이력)에 원문이 없다
+    raw = (("010-2345-6795", "staff@example.com", "110 123 456789", "900101 1234567"))
+    stored = db.execute(text("SELECT action_note, action_result FROM issues")).one()
+    assert stored == ("담당 김대리 [전화번호]로 확인 요청, 메일 [이메일]", "환불 계좌 [계좌번호] 로 입금, 주민번호 [주민번호] 확인")
+    history = " ".join(n or "" for (n,) in db.execute(text("SELECT note FROM issue_history")).all())
+    events_text = " ".join(e["reason"] or "" for e in events(db))
+    for leaked in raw:
+        assert leaked not in history and leaked not in events_text
+    # 보안 기록: 종류와 칸 수만
+    saved = [e["reason"] for e in events(db, "guardrail_mask") if e["target"] == f"issue:{issue_id}"]
+    assert saved == ["issue_save:email,phone fields=1", "issue_save:account,rrn fields=1"]
 
     # 다음 주 보고서: 판정 사유가 없는 평범한 주라 원래는 자동 게시(2트랙) 대상
     _, second = _generate(client, up, [{**ROW, "상담ID": "N-1", "접수일시": "2026-11-30 10:00:00"}], "b.csv")
@@ -227,16 +238,57 @@ def test_issue_action_text_is_masked_in_next_report_and_sends_it_to_track_1(clie
     assert followup["action_result"] == "환불 계좌 [계좌번호] 로 입금, 주민번호 [주민번호] 확인"
     detail = client.get(f"/api/reports/{second}", headers=auth(up)).json()
     whole = json.dumps(detail, ensure_ascii=False)
-    for leaked in ("010-2345-6795", "110 123 456789", "900101 1234567", "staff@example.com"):
+    for leaked in raw:
         assert leaked not in whole
     assert "[계좌번호]" in detail["report_html"]
     r1 = [r["detail"] for r in report["review_reasons"] if r["rule"] == "R1"]
-    assert len(r1) == 1 and "지난 이슈 조치 내용에서" in r1[0] and "계좌번호" in r1[0]
+    assert r1 == ["지난 이슈 조치 내용에서 계좌번호·전화번호·주민번호 형태 발견(가림)"]
     assert report["status"] == "PENDING_APPROVAL" and report["track"] != "AUTO"
     masks = [e["reason"] for e in events(db, "guardrail_mask") if e["target"] == f"report:{second}"]
     assert masks == ["followups:account,phone,rrn rows=1"]
-    # 원문은 이슈에 그대로 남는다
-    assert db.execute(text("SELECT action_note, action_result FROM issues")).one() == (note, result)
+
+
+def test_issue_text_saved_before_save_time_masking_is_still_masked_in_report(client, db, world):
+    """저장할 때 가리기 전에 원문으로 저장된 조치 내용(기존 데이터)도 보고서를 만들 때 가려지고 R1이 된다."""
+    from tests.test_issues import _approve, _defect_rows, _generate, _patch
+
+    up, ops = world["uploader"], world["ops1"]
+    _, first = _generate(client, up, _defect_rows("T5", 5, "D"))
+    _approve(client, world, first)
+    issue_id = db.execute(text("SELECT id FROM issues")).scalar_one()
+    assert _patch(client, ops, issue_id, status="IN_PROGRESS", action_note="확인 중").status_code == 200
+    # 예전 코드가 원문으로 저장해 둔 상태를 만든다(시험 DB에서만)
+    db.execute(text("UPDATE issues SET action_note = '담당 연락처 010-2345-6795' WHERE id = :i"), {"i": issue_id})
+    db.commit()
+    _, second = _generate(client, up, [{**ROW, "상담ID": "N-1", "접수일시": "2026-11-30 10:00:00"}], "b.csv")
+    report = _report(db, second)
+    assert report["metrics_json"]["followups"][0]["action_note"] == "담당 연락처 [전화번호]"
+    assert [r["detail"] for r in report["review_reasons"] if r["rule"] == "R1"] == [
+        "지난 이슈 조치 내용에서 전화번호 형태 발견(가림)"
+    ]
+    assert report["track"] != "AUTO"
+
+
+def test_mask_tokens_count_as_r1_only_in_issue_action_text(client, db, world):
+    """가림 표시([전화번호] 등)를 R1 근거로 보는 것은 이슈 조치 글뿐이다. 문의내용·처리내용·상품명에 같은 글자가
+    있어도 R1 종류·건수가 늘지 않는다(실제 개인정보 형태가 있는 행만 센다)."""
+    from app.services import issues as issue_service
+    from tests.test_issues import _generate
+
+    up = world["uploader"]
+    rows = [
+        {**ROW, "상담ID": "M-1", "문의내용": "고객이 받은 문자에 [전화번호] [계좌번호] 라고만 적혀 있었어요", "처리내용": "[주민번호] 표시 안내"},
+        {**ROW, "상담ID": "M-2", "상품명": "[카드번호] 지갑", "문의내용": "배송 문의"},
+        {**ROW, "상담ID": "M-3", "문의내용": "연락처 010-2345-6795로 연락 주세요"},
+    ]
+    _, report_id = _generate(client, up, rows)
+    kinds = dict(db.execute(text("SELECT consult_id, pii_kinds FROM consults")).all())
+    assert kinds == {"M-1": [], "M-2": [], "M-3": ["phone"]}  # 가림 표시만 있는 행은 R1이 아니다
+    r1 = [r["detail"] for r in _report(db, report_id)["review_reasons"] if r["rule"] == "R1"]
+    assert r1 == ["문의내용에서 전화번호 형태 발견"]
+    # 함수 단위: 이슈 조치 글 전용 함수만 가림 표시를 본다
+    assert issue_service.masked_r1_kinds("[전화번호] [계좌번호] [이메일]") == ["account", "phone"]
+    assert g.find_r1("[전화번호] [계좌번호]") == [] and g.row_r1_kinds("[전화번호]", "[주민번호]", [], "[카드번호]") == []
 
 
 def test_clean_issue_action_text_does_not_add_r1(client, db, world):

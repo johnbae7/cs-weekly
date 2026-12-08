@@ -278,6 +278,10 @@ function IssueCard({ issue, role, accounts, onChanged }) {
         </p>
       )}
 
+      {canAct && issue.status !== "RESOLVED" && (
+        <p className="muted small">전화번호·계좌번호·주민번호는 저장할 때 자동으로 가려집니다.</p>
+      )}
+
       {canAct && issue.status === "OPEN" && (
         <>
           <label className="field">
