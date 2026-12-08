@@ -9,7 +9,7 @@ from app.services import guardrails
 from app.services.upload_parser import ParsedUpload
 
 PII_COLUMNS = ("customer_name", "phone", "email", "address", "order_no")
-TEXT_COLUMNS = ("content", "resolution")  # 본문 속 개인정보 형태만 가린다
+TEXT_COLUMNS = ("content", "resolution", "product_name")  # 본문·상품명 속 개인정보 형태만 가린다
 _INSERT_CHUNK = 1000
 
 
@@ -43,6 +43,7 @@ def save_upload(db: Session, uploader: User, parsed: ParsedUpload) -> Upload:
                 "pii_kinds": guardrails.row_r1_kinds(
                     row.get("content"), row.get("resolution"),
                     [row.get("customer_name"), row.get("address"), row.get("order_no")],
+                    row.get("product_name"),
                 ),
             }
             for row in parsed.rows[start : start + _INSERT_CHUNK]

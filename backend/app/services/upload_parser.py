@@ -46,6 +46,8 @@ _DATE_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y
 
 MAX_ERRORS = 50  # 응답에 싣는 오류 수 상한
 MAX_CELL_CHARS = 5000  # 한 셀 글자 수 상한
+MAX_PRODUCT_NAME_CHARS = 100  # 상품명 글자 수 상한(F-W3-09-02)
+_PRODUCT_NAME_FORBIDDEN = ('<', '>', '\n', '\r')  # 상품명은 보고서 표·AI 입력에 그대로 쓰이므로 태그·줄바꿈을 받지 않는다
 MAX_XLSX_UNZIPPED = 50 * 1024 * 1024  # 엑셀 압축을 풀었을 때 크기 상한(압축 폭탄 방지)
 _ZIP_MAGIC = b"PK\x03\x04"
 
@@ -249,6 +251,11 @@ def parse_upload(file_name: str, data: bytes) -> ParsedUpload:
                 continue
             if len(text) > MAX_CELL_CHARS:
                 add_error(row_no, f"{column}: {MAX_CELL_CHARS:,}자를 넘습니다")
+            if column == "상품명":
+                if len(text) > MAX_PRODUCT_NAME_CHARS:
+                    add_error(row_no, f"상품명: {MAX_PRODUCT_NAME_CHARS}자를 넘습니다")
+                if any(ch in text for ch in _PRODUCT_NAME_FORBIDDEN):
+                    add_error(row_no, "상품명: '<', '>', 줄바꿈은 쓸 수 없습니다")
             if column in _ENUMS and text not in _ENUMS[column]:
                 add_error(row_no, f"{column}: 허용되지 않는 값 (허용: {', '.join(_ENUMS[column])})")
             record[db_column] = text

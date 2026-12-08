@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Consult, Upload
 from app.models.enums import CHANNELS, INQUIRY_TYPES
+from app.services import guardrails
 from app.services.review_rules import DEFECT_KEYWORDS
 
 TOP_PRODUCTS = 5
@@ -71,7 +72,10 @@ def by_channel(db: Session, upload_id: int) -> list[dict]:
 
 
 def top_products(db: Session, upload_id: int, limit: int = TOP_PRODUCTS) -> list[dict]:
-    """5절 상품별 문의 TOP5. 건수가 같으면 상품명 순. 상품명이 없는 문의는 뺀다."""
+    """5절 상품별 문의 TOP5. 건수가 같으면 상품명 순. 상품명이 없는 문의는 뺀다.
+
+    원문 상품명으로 묶어 센 뒤, 이름만 guardrails.safe_product_name으로 바꿔 돌려준다(F-W3-09-02).
+    """
     count = func.count()
     rows = db.execute(
         select(Consult.product_name, count)
@@ -80,18 +84,24 @@ def top_products(db: Session, upload_id: int, limit: int = TOP_PRODUCTS) -> list
         .order_by(count.desc(), Consult.product_name.collate("C"))
         .limit(limit)
     ).all()
-    return [{"product": name, "count": n} for name, n in rows]
+    names = guardrails.safe_product_names([name for name, _ in rows])
+    return [{"product": name, "count": n} for name, (_, n) in zip(names, rows, strict=True)]
 
 
 def defects_by_product(db: Session, upload_id: int) -> dict[str, int]:
-    """상품별 불량 키워드 문의 건수(R2 판정에 쓴다). 키워드 목록은 review_rules.DEFECT_KEYWORDS 한 곳."""
+    """상품별 불량 키워드 문의 건수(R2 판정에 쓴다). 키워드 목록은 review_rules.DEFECT_KEYWORDS 한 곳.
+
+    원문 상품명으로 묶어 센 뒤 이름만 안전한 이름으로 바꾼다. 상품별 건수와 항목 수는 그대로다(F-W3-09-02).
+    """
     has_keyword = or_(*[Consult.content.contains(keyword, autoescape=True) for keyword in DEFECT_KEYWORDS])
     rows = db.execute(
         select(Consult.product_name, func.count())
         .where(_scope(upload_id), Consult.product_name.is_not(None), has_keyword)
         .group_by(Consult.product_name)
     ).all()
-    return dict(sorted(rows))
+    rows = sorted(rows)
+    names = guardrails.safe_product_names([name for name, _ in rows])
+    return dict(sorted(zip(names, (n for _, n in rows), strict=True)))
 
 
 def period(upload: Upload) -> dict:

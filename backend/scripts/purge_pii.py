@@ -55,7 +55,7 @@ def purge(db: Session, days: int) -> tuple[int, int]:
     while True:
         rows = db.execute(
             text(
-                "SELECT id, content, resolution, customer_name, address, order_no FROM consults "
+                "SELECT id, content, resolution, customer_name, address, order_no, product_name FROM consults "
                 f"WHERE {_TARGET} ORDER BY id LIMIT :batch"
             ),
             {"days": days, "batch": _BATCH},
@@ -64,7 +64,7 @@ def purge(db: Session, days: int) -> tuple[int, int]:
             break
         for row in rows:
             private = [row.customer_name, row.address, row.order_no]
-            kinds = guardrails.row_r1_kinds(row.content, row.resolution, private)
+            kinds = guardrails.row_r1_kinds(row.content, row.resolution, private, row.product_name)
             content = guardrails.mask_pii(guardrails.mask_values(row.content, private)[0])[0]
             resolution = guardrails.mask_pii(guardrails.mask_values(row.resolution, private)[0])[0] if row.resolution else row.resolution
             db.execute(_UPDATE, {"id": row.id, "content": content, "resolution": resolution, "kinds": json.dumps(kinds)})
