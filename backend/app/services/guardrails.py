@@ -25,18 +25,24 @@ PII_RULES: list[tuple[str, str, re.Pattern]] = [
         r"|\bxox[abprs]-[A-Za-z0-9-]{10,}\b"               # Slack 토큰
         r"|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"  # JWT
     )),
-    ("rrn", "[주민번호]", re.compile(r"(?<!\d)\d{6}\s?-\s?[1-8]\d{6}(?!\d)")),
+    # 구분자: 하이픈 또는 공백('900101 1234567', F-W3-09-01)
+    ("rrn", "[주민번호]", re.compile(r"(?<!\d)\d{6}(?:\s?-\s?|\s)[1-8]\d{6}(?!\d)")),
     ("card", "[카드번호]", re.compile(rf"(?<!\d)\d{{4}}{_SEP}\d{{4}}{_SEP}\d{{4}}{_SEP}\d{{4}}(?!\d)")),
     ("phone", "[전화번호]", re.compile(
-        rf"(?<!\d)(?:\+?82{_SEP})?0?1[016789]{_SEP}\d{{3,4}}{_SEP}\d{{4}}(?!\d)"   # 휴대전화
-        rf"|(?<!\d)0(?:2|[3-6]\d|70){_SEP}\d{{3,4}}{_SEP}\d{{4}}(?!\d)"            # 지역·인터넷 전화
+        rf"(?<!\d)(?:\+?82{_SEP})?\(?0?1[016789]\)?{_SEP}\d{{3,4}}{_SEP}\d{{4}}(?!\d)"   # 휴대전화. 괄호 형태 '(010)2345-6795' 포함
+        rf"|(?<!\d)\(?0(?:2|[3-6]\d|70)\)?{_SEP}\d{{3,4}}{_SEP}\d{{4}}(?!\d)"            # 지역·인터넷 전화
     )),
+    # 계좌번호는 형태가 다른 번호(운송장·바코드·접수번호)와 겹쳐 앞뒤 낱말을 함께 본다(_mask_account, F-W3-09-01).
     ("account", "[계좌번호]", re.compile(
         r"(?<!\d)(?!(?:19|20)\d{2}-\d{1,2}-\d{1,2}(?![-\d]))"  # 날짜(2026-11-23)는 계좌번호가 아니다
         r"\d{2,6}-\d{2,6}-\d{2,8}(?:-\d{1,3})?(?!\d)"          # 110-123-456789 등 하이픈 형태
         r"|(?<!\d)\d{11,14}(?!\d)"                              # 하이픈 없는 11~14자리
+        r"|(?<!\d)\d{2,6} \d{2,6} \d{2,8}(?: \d{1,3})?(?!\d)"  # 공백 구분 '110 123 456789': 계좌 낱말이 곁에 있을 때만
     )),
 ]
+_ACCOUNT_WINDOW = 16  # 번호 앞뒤로 낱말을 찾는 글자 수
+_ACCOUNT_WORDS = re.compile(r"계좌|은행|뱅크|입금|환불|송금|이체|예금주")
+_NOT_ACCOUNT_WORDS = re.compile(r"운송장|송장|바코드|접수\s*번호|주문\s*번호")
 # 이메일은 R1 대상은 아니지만(문의내용에 흔함) LLM에는 가려서 보낸다
 EMAIL_RULE = ("email", "[이메일]", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"))
 # 형태가 정해지지 않은 개인정보(이름·주소·주문번호)는 같은 행의 열 값과 대조해 가린다 (위협 목록 T-16)
@@ -79,10 +85,38 @@ def mask_pii(text: str | None, *, include_email: bool = True) -> tuple[str, list
     found: list[str] = []
     rules = [*PII_RULES, EMAIL_RULE] if include_email else PII_RULES
     for name, token, pattern in rules:
-        text, count = pattern.subn(token, text)
+        if name == "account":
+            text, count = _mask_account(text, token, pattern)
+        else:
+            text, count = pattern.subn(token, text)
         if count:
             found.append(name)
     return text, found
+
+
+def _mask_account(text: str, token: str, pattern: re.Pattern) -> tuple[str, int]:
+    """계좌번호 형태를 가린다. 앞뒤 낱말로 계좌인지 가른다(F-W3-09-01).
+
+    - 바로 앞 낱말이 운송장·송장·바코드·접수번호·주문번호이면 계좌로 보지 않는다(오탐 방지).
+    - 공백으로 나눈 형태('110 123 456789')는 앞뒤에 계좌·은행·입금·환불 같은 낱말이 있을 때만 계좌로 본다.
+    - 하이픈 형태와 11~14자리 연속 숫자는 위 제외 낱말이 없으면 지금까지처럼 가린다.
+    """
+    count = 0
+
+    def replace(match: re.Match) -> str:
+        nonlocal count
+        before = text[max(0, match.start() - _ACCOUNT_WINDOW):match.start()]
+        after = text[match.end():match.end() + _ACCOUNT_WINDOW]
+        near_account = max((m.end() for m in _ACCOUNT_WORDS.finditer(before)), default=-1)
+        near_other = max((m.end() for m in _NOT_ACCOUNT_WORDS.finditer(before)), default=-1)
+        if near_other > near_account:
+            return match.group(0)
+        if " " in match.group(0) and near_account < 0 and not _ACCOUNT_WORDS.search(after):
+            return match.group(0)
+        count += 1
+        return token
+
+    return pattern.sub(replace, text), count
 
 
 def mask_values(text: str | None, values: list[str | None]) -> tuple[str, bool]:
