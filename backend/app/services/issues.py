@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import AppError
 from app.models import Issue, IssueHistory, Report, Upload, User
-from app.services import security_log
+from app.services import guardrails, security_log
 from app.services.reports import can_view, can_view_overview
 from app.services.review_rules import IssueDraft, department_for
 
@@ -172,6 +172,29 @@ def followups(db: Session) -> list[dict]:
         }
         for i in rows
     ]
+
+
+FOLLOWUP_TEXT_KEYS = ("action_note", "action_result", "note")  # 8절·metrics_json에 실리는 사람이 쓴 글(메모는 지금은 싣지 않지만 실리면 같이 가린다)
+
+
+def mask_followups(rows: list[dict]) -> tuple[list[str], int]:
+    """8절에 실을 조치 내용·결과·메모의 개인정보 형태를 가린다(F-W3-09-03, 보고서를 만들 때 가리기).
+
+    rows를 그 자리에서 고치고 (발견한 R1 종류, 가린 이슈 수)를 돌려준다. 이슈 테이블의 원문은 바꾸지 않는다
+    (저장할 때 가리기는 보안 담당 답을 받은 뒤 따로 정한다).
+    """
+    kinds: set[str] = set()
+    hit_rows = 0
+    for row in rows:
+        hit = False
+        for key in FOLLOWUP_TEXT_KEYS:
+            if row.get(key):
+                row[key], found = guardrails.mask_pii(row[key])
+                r1 = [k for k in found if k in guardrails.R1_KINDS]
+                kinds.update(r1)
+                hit = hit or bool(r1)
+        hit_rows += hit
+    return sorted(kinds), hit_rows
 
 
 def _serialize(

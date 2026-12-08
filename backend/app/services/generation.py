@@ -153,6 +153,13 @@ def _generate(
     if metrics["compare"] is not None:
         metrics["compare"]["reference_only"] = reference_only
     metrics["followups"] = issue_service.followups(db)  # 8절: 지난 이슈 후속 상태(코드가 채운다)
+    # 담당 부서가 쓴 조치 내용·결과에 개인정보 형태가 있으면 가려서 싣고 R1로 1트랙에 보낸다(F-W3-09-03)
+    followup_pii, followup_rows = issue_service.mask_followups(metrics["followups"])
+    if followup_pii:
+        security_log.record(
+            db, "guardrail_mask", security_log.BLOCKED, user_id=report.requested_by, target=target,
+            reason=f"followups:{','.join(followup_pii)} rows={followup_rows}", commit=False,
+        )
 
     # 4) 입력 가드레일
     checked = guardrails.check_input(_llm_rows(db, upload.id), report.extra_request)
@@ -229,6 +236,7 @@ def _generate(
     decision = review_rules.judge(
         input_pii=checked.pii_kinds,
         output_pii=output.pii_kinds,
+        followup_pii=followup_pii,
         request_review=request_review,
         resubmit_note=resubmit_note,
         invalid_evidence=len(output.invalid_evidence_ids),
