@@ -6,8 +6,8 @@ import { canRedeliver, deliveryBadge, failedCount, redeliverHint, sendingNotice,
 
 const time = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export default function DeliveryTable({ reportId, status, publishedAt, approvedAt, staleMinutes, onChanged }) {
-  const gate = { status, publishedAt, approvedAt, staleMinutes };
+export default function DeliveryTable({ reportId, status, publishedAt, approvedAt, staleMinutes, mockText, onChanged }) {
+  const gate = { status, publishedAt, approvedAt, staleMinutes, mockText };
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");

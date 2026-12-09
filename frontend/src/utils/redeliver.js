@@ -1,4 +1,4 @@
-// 재전달 버튼을 누를 수 있는 상태(서버 API-10과 같은 조건, F-W3-01·T7-4-6).
+// 재전달 버튼을 누를 수 있는 상태(서버 API-10과 같은 조건, F-W3-01·T7-4-6·T7-4-10).
 // 게시가 끝난 보고서(DELIVERED·DELIVERY_FAILED)는 재전달할 수 있다. 승인 직후 게시 중(APPROVED·AUTO_APPROVED)에는
 // 서버가 409로 답한다. 다만 게시 시각(published_at)에서 staleMinutes(서버 REDELIVER_STALE_MINUTES)가 지났는데도
 // 게시 중이면 게시가 끊긴 것으로 보고 재전달(이어서 보내기)을 허용한다. 최종 판정은 서버가 DB 시각으로 한다.
@@ -23,10 +23,16 @@ export const isStalled = (report = {}, now = Date.now()) => {
   return at !== null && now > at;
 };
 
+// 시험용 문장(mock) 보고서는 재전달·재알림을 막는다(서버 409 MOCK_REPORT와 같은 조건, T7-4-10)
+export const MOCK_RESEND_HINT = "시험용 문장으로 만든 보고서라 수신자에게 다시 보낼 수 없습니다(재전달·재알림 불가).";
+
 export const canRedeliver = (report = {}, now = Date.now()) =>
-  REDELIVERABLE.includes(report.status) || isStalled(report, now);
+  !report.mockText && (REDELIVERABLE.includes(report.status) || isStalled(report, now));
+
+export const canRemind = (report = {}) => !report.mockText;
 
 export const redeliverHint = (report = {}, now = Date.now()) => {
+  if (report.mockText) return MOCK_RESEND_HINT;
   if (!PUBLISHING.includes(report.status)) return "";
   if (isStalled(report, now) && !report.publishedAt) {
     return "게시가 시작되지 않았습니다(승인 직후 작업이 끊겼을 수 있습니다). 재전달을 누르면 게시를 다시 실행해 수신자에게 보냅니다.";
@@ -58,6 +64,7 @@ export const sendingNotice = (report = {}, rows = [], now = Date.now()) => {
   if (sending.length === 0) return "";
   const minutes = staleMinutesOf(report.staleMinutes);
   const head = `결과를 확인하기 전인 기록이 ${sending.length}건 있습니다(게시 작업이 보내는 중이거나 그 도중 끊김). 실패로 세지 않습니다.`;
+  if (report.mockText) return head; // 시험용 문장 보고서는 재전달하지 않는다(이유는 redeliverHint가 보여 준다)
   if (PUBLISHING.includes(report.status)) {
     return `${head} 게시가 끝나지 않은 동안에는 이 수신자를 재전달 대상에서 뺍니다. 복구 재전달을 누르면 나머지에게만 보내고 보고서를 정리하며, 이 수신자에게 다시 보내려면 정리된 뒤 재전달을 한 번 더 누르십시오(이미 받았을 수 있어 두 번 받을 수 있습니다).`;
   }

@@ -34,6 +34,15 @@ REDELIVERABLE = ("DELIVERED", "DELIVERY_FAILED")
 # 같은 이메일의 계정이 이 상태면 수신자 목록에 켜져 있어도 보내지 않는다.
 # 승인 전·거절은 팀장이 열람을 허락하지 않은 계정이다(2026-12-03 추가). 계정이 없는 주소는 목록만으로 받는다
 BLOCKED_ACCOUNT_STATUSES = ("DISABLED", "SUSPENDED", "PENDING", "REJECTED")
+# 시험용 문장(mock) 보고서(T7-4-10): AI 대신 가짜 업체가 정해진 문장을 넣은 보고서. 숫자는 실제 집계다.
+# 메일에는 이 표시를 넣고, 재전달(API-10)·재알림(API-24)으로 수신자에게 다시 보내지 않는다
+MOCK_NOTICE = "시험용 문장으로 만든 보고서입니다. 문장 절은 AI가 아니라 정해진 시험용 문장이고, 숫자는 실제 집계입니다."
+MOCK_RESEND_BLOCKED = "시험용 문장으로 만든 보고서는 수신자에게 다시 보낼 수 없습니다(재전달·재알림 불가)."
+
+
+def is_mock(report: Report) -> bool:
+    """AI 대신 가짜 업체(mock)의 시험용 문장이 들어간 보고서인지(API-06 mock_text와 같은 기준)."""
+    return report.llm_provider == "mock"
 
 
 def _md(day) -> str:
@@ -71,6 +80,7 @@ def _context(db: Session, report: Report, upload: Upload) -> dict:
         "ai_notice": report_builder.AI_NOTICE,
         "edited_notice": report_builder.EDITED_NOTICE if report.edited_by is not None else None,
         "publish_note": report_builder.publish_note(report.status, report.track),
+        "mock_notice": MOCK_NOTICE if is_mock(report) else None,
     }
 
 
@@ -446,7 +456,9 @@ def redeliver(db: Session, report_id: int) -> int:
     끊긴 게시를 이어서 마무리했으면 게시 작업 대신 팀장·작성자 알림도 보낸다.
     """
     report = _lock(db, report_id)
-    if report is None or not can_redeliver(db, report):
+    if report is None or not can_redeliver(db, report) or is_mock(report):
+        # 시험용 문장(mock) 보고서는 다시 보내지 않는다(T7-4-10). API-10은 라우터에서 409 MOCK_REPORT로 먼저 막고,
+        # 여기서도 한 번 더 막는다(복구 재전달·게시 다시 실행 경로 포함)
         db.rollback()
         return 0
     if report.published_at is None:

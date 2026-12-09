@@ -2,10 +2,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.js";
 import { RECIPIENT_GROUPS } from "../constants/status.js";
+import { MOCK_RESEND_HINT, canRemind } from "../utils/redeliver.js";
 
 const time = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export default function ReadStatus({ reportId }) {
+export default function ReadStatus({ reportId, mockText }) {
+  const blocked = !canRemind({ mockText });
   const [groups, setGroups] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -39,10 +41,11 @@ export default function ReadStatus({ reportId }) {
     <div className="card card-pad section">
       <div className="section-head">
         <h2>열람 현황</h2>
-        <button type="button" className="btn btn-sm" onClick={remind} disabled={busy || unread === 0}>
+        <button type="button" className="btn btn-sm" onClick={remind} disabled={busy || unread === 0 || blocked} title={blocked ? MOCK_RESEND_HINT : undefined}>
           미열람 재알림{unread > 0 ? ` (${unread}명)` : ""}
         </button>
       </div>
+      {blocked && <p className="muted" role="status">{MOCK_RESEND_HINT}</p>}
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
       {!groups ? (

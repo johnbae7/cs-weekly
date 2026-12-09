@@ -26,6 +26,17 @@ def _for_reviewer(db, user, report_id: int, action: str) -> Report:
     return report
 
 
+def _not_mock(db, user, action: str, report: Report) -> None:
+    """시험용 문장(mock) 보고서는 수신자에게 다시 보내지 않는다(409 MOCK_REPORT, T7-4-10).
+
+    가짜 업체의 정해진 문장이 실제 보고서처럼 수신자에게 나가지 않게 한다. 숫자는 실제 집계라 화면에서는 볼 수 있다.
+    """
+    check_access(
+        db, user, action, target=f"report:{report.id}", state_ok=not delivery.is_mock(report),
+        state_code="MOCK_REPORT", state_message=delivery.MOCK_RESEND_BLOCKED,
+    )
+
+
 def _mail_interval(db, user, action: str, report_id: int) -> None:
     """같은 보고서의 재알림을 잇달아 누르지 못하게 한다(발신 계정 보호: T-23).
 
@@ -41,7 +52,7 @@ def _mail_interval(db, user, action: str, report_id: int) -> None:
 async def redeliver(report_id: int, request: Request, user: UserDep, db: DbDep, tasks: BackgroundTasks):
     """아직 받지 못한 수신자에게 링크 메일을 다시 보낸다. 승인 전 보고서는 409이고 메일이 나가지 않는다(A4-1).
 
-    게시가 끝난(DELIVERED·DELIVERY_FAILED) 보고서만 받는다. 승인 직후 게시 중(APPROVED·AUTO_APPROVED)에는 409다(F-W3-01).
+    시험용 문장(mock) 보고서는 409 MOCK_REPORT다(T7-4-10). 게시가 끝난(DELIVERED·DELIVERY_FAILED) 보고서만 받는다. 승인 직후 게시 중(APPROVED·AUTO_APPROVED)에는 409다(F-W3-01).
     다만 게시 시각이 REDELIVER_STALE_MINUTES(기본 10분)보다 오래됐는데 아직 게시 중이면 끊긴 게시로 보고 받는다(T7-4-6):
     발송 기록이 하나도 없는 수신자에게만 이어서 보낸다. 게시 시각이 비어 있으면(승인 직후 끊김) 승인 시각이
     설정 분보다 오래됐을 때 게시를 다시 실행한다(게시 선점은 publish의 조건부 UPDATE로 한 번만).
@@ -50,6 +61,7 @@ async def redeliver(report_id: int, request: Request, user: UserDep, db: DbDep, 
     """
     target = f"report:{report_id}"
     report = _for_reviewer(db, user, report_id, "delivery")
+    _not_mock(db, user, "delivery", report)
     check_access(
         db, user, "delivery", target=target, state_ok=delivery.can_redeliver(db, report),
         state_message=(
@@ -91,8 +103,9 @@ def read_status(report_id: int, user: UserDep, db: DbDep):
 
 @router.post("/reports/{report_id}/remind", status_code=202, response_model=Queued, summary="API-24 미열람 재알림")
 def remind(report_id: int, user: UserDep, db: DbDep, tasks: BackgroundTasks):
-    """미열람자에게만 다시 알린다. 게시 전 보고서는 409."""
+    """미열람자에게만 다시 알린다. 게시 전 보고서는 409, 시험용 문장(mock) 보고서는 409 MOCK_REPORT(T7-4-10)."""
     report = _for_reviewer(db, user, report_id, "remind")
+    _not_mock(db, user, "remind", report)
     check_access(
         db, user, "remind", target=f"report:{report_id}", state_ok=report.published_at is not None,
         state_message="게시된 보고서만 다시 알릴 수 있습니다.",

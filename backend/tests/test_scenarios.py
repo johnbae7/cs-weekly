@@ -19,10 +19,9 @@ def _signup(client, name, email):
     assert client.post("/api/auth/signup", json={"name": name, "email": email, "password": PW}).status_code == 201
 
 
-def test_full_flow_from_signup_to_withdrawal(client, db, outbox, monkeypatch):
+def test_full_flow_from_signup_to_withdrawal(client, db, outbox, monkeypatch, fake_named_llm):
     from tests.helpers import make_user
 
-    monkeypatch.setattr(get_settings(), "llm_provider_order", "mock")
     lead = make_user(db, "lead@example.com", "reviewer", name="김팀장")
     make_user(db, "lead2@example.com", "reviewer", name="부팀장")  # 마지막 검토자 보호에 걸리지 않게
     _, lead_h = _login(client, "lead@example.com", "test-password-1")
