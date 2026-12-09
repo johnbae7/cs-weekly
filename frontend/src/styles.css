@@ -510,6 +510,10 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .resubmit-reason strong { margin-right: 8px; }
 .tag.resubmit { background: var(--accent-soft); color: var(--accent); margin-right: 4px; }
 .restoring { padding: 64px 16px; }
+/* 새로고침했는데 서버에 닿지 못했을 때의 안내(로그인 화면으로 보내지 않는다, 2026-12-07) */
+.unreachable { padding: 64px 16px; }
+.unreachable p { margin: 6px 0 0; }
+.unreachable-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
 /* 이슈 조치 이력 */
 .issue-history { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
 .issue-history summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--accent); }

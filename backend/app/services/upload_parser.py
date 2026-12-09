@@ -11,6 +11,7 @@
 
 import csv
 import io
+import re
 import zipfile
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -46,6 +47,11 @@ _DATE_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y
 
 MAX_ERRORS = 50  # 응답에 싣는 오류 수 상한
 MAX_CELL_CHARS = 5000  # 한 셀 글자 수 상한
+MAX_PRODUCT_NAME_CHARS = 200  # 상품명 글자 수 상한(F-W3-09-02, 2026-12-08 T7-4-6에서 100 → 200)
+# 상품명의 줄바꿈·탭(연달아 있으면 한 덩어리)은 공백 하나로 바꿔 저장한다(T7-4-6). '<'·'>'는 그대로 저장한다
+# ('<특가> 무선 이어폰' 같은 실제 상품명). 보고서·메일 HTML은 Jinja2 자동 이스케이프, 화면은 React, AI 입력은
+# prompting.data_json이 이스케이프한다
+_PRODUCT_NAME_BREAKS = re.compile(r"[\r\n\t\v\f]+")
 MAX_XLSX_UNZIPPED = 50 * 1024 * 1024  # 엑셀 압축을 풀었을 때 크기 상한(압축 폭탄 방지)
 _ZIP_MAGIC = b"PK\x03\x04"
 
@@ -242,6 +248,8 @@ def parse_upload(file_name: str, data: bytes) -> ParsedUpload:
             if column in ("접수일시", "만족도"):
                 continue
             text = _text(cells[column])
+            if column == "상품명":
+                text = _PRODUCT_NAME_BREAKS.sub(" ", text).strip()
             if text == "":
                 if not nullable:
                     add_error(row_no, f"{column}: 빈 값")
@@ -249,6 +257,8 @@ def parse_upload(file_name: str, data: bytes) -> ParsedUpload:
                 continue
             if len(text) > MAX_CELL_CHARS:
                 add_error(row_no, f"{column}: {MAX_CELL_CHARS:,}자를 넘습니다")
+            if column == "상품명" and len(text) > MAX_PRODUCT_NAME_CHARS:
+                add_error(row_no, f"상품명: {MAX_PRODUCT_NAME_CHARS}자를 넘습니다")
             if column in _ENUMS and text not in _ENUMS[column]:
                 add_error(row_no, f"{column}: 허용되지 않는 값 (허용: {', '.join(_ENUMS[column])})")
             record[db_column] = text

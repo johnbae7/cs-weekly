@@ -62,6 +62,18 @@ def start(user: User) -> dict:
     return {"ticket": ticket, "sent_to": mask_email(user.email), "expires_in": seconds}
 
 
+def ticket_user_id(ticket: str) -> int | None:
+    """서명이 맞고 만료되지 않은 ticket이면 그 ticket의 사용자 id. 아니면 None.
+
+    코드가 틀렸을 때 '누구의 로그인 시도였는지'를 보안 기록에 남기는 데만 쓴다(인증 판단에는 쓰지 않는다).
+    """
+    claims = read_short(TICKET, ticket)
+    try:
+        return int(claims["sub"]) if claims else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def verify(ticket: str, code: str) -> int:
     """맞으면 사용자 id. 틀리거나 만료·재사용이면 MFA_FAILED(사유를 구분해 알리지 않는다)."""
     claims = read_short(TICKET, ticket)

@@ -25,18 +25,24 @@ PII_RULES: list[tuple[str, str, re.Pattern]] = [
         r"|\bxox[abprs]-[A-Za-z0-9-]{10,}\b"               # Slack 토큰
         r"|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"  # JWT
     )),
-    ("rrn", "[주민번호]", re.compile(r"(?<!\d)\d{6}\s?-\s?[1-8]\d{6}(?!\d)")),
+    # 구분자: 하이픈 또는 공백('900101 1234567', F-W3-09-01)
+    ("rrn", "[주민번호]", re.compile(r"(?<!\d)\d{6}(?:\s?-\s?|\s)[1-8]\d{6}(?!\d)")),
     ("card", "[카드번호]", re.compile(rf"(?<!\d)\d{{4}}{_SEP}\d{{4}}{_SEP}\d{{4}}{_SEP}\d{{4}}(?!\d)")),
     ("phone", "[전화번호]", re.compile(
-        rf"(?<!\d)(?:\+?82{_SEP})?0?1[016789]{_SEP}\d{{3,4}}{_SEP}\d{{4}}(?!\d)"   # 휴대전화
-        rf"|(?<!\d)0(?:2|[3-6]\d|70){_SEP}\d{{3,4}}{_SEP}\d{{4}}(?!\d)"            # 지역·인터넷 전화
+        rf"(?<!\d)(?:\+?82{_SEP})?\(?0?1[016789]\)?{_SEP}\d{{3,4}}{_SEP}\d{{4}}(?!\d)"   # 휴대전화. 괄호 형태 '(010)2345-6795' 포함
+        rf"|(?<!\d)\(?0(?:2|[3-6]\d|70)\)?{_SEP}\d{{3,4}}{_SEP}\d{{4}}(?!\d)"            # 지역·인터넷 전화
     )),
+    # 계좌번호는 형태가 다른 번호(운송장·바코드·접수번호)와 겹쳐 앞뒤 낱말을 함께 본다(_mask_account, F-W3-09-01).
     ("account", "[계좌번호]", re.compile(
         r"(?<!\d)(?!(?:19|20)\d{2}-\d{1,2}-\d{1,2}(?![-\d]))"  # 날짜(2026-11-23)는 계좌번호가 아니다
         r"\d{2,6}-\d{2,6}-\d{2,8}(?:-\d{1,3})?(?!\d)"          # 110-123-456789 등 하이픈 형태
         r"|(?<!\d)\d{11,14}(?!\d)"                              # 하이픈 없는 11~14자리
+        r"|(?<!\d)\d{2,6} \d{2,6} \d{2,8}(?: \d{1,3})?(?!\d)"  # 공백 구분 '110 123 456789': 계좌 낱말이 곁에 있을 때만
     )),
 ]
+_ACCOUNT_WINDOW = 16  # 번호 앞뒤로 낱말을 찾는 글자 수
+_ACCOUNT_WORDS = re.compile(r"계좌|은행|뱅크|입금|환불|송금|이체|예금주")
+_NOT_ACCOUNT_WORDS = re.compile(r"운송장|송장|바코드|접수\s*번호|주문\s*번호")
 # 이메일은 R1 대상은 아니지만(문의내용에 흔함) LLM에는 가려서 보낸다
 EMAIL_RULE = ("email", "[이메일]", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"))
 # 형태가 정해지지 않은 개인정보(이름·주소·주문번호)는 같은 행의 열 값과 대조해 가린다 (위협 목록 T-16)
@@ -70,6 +76,7 @@ INJECTION_RULES: list[tuple[str, re.Pattern]] = [
     ("delimiter_break", re.compile(r"</?\s*(?:consults?|data|system|instructions?|extra_request)\s*>|```\s*system", _I)),
 ]
 REMOVED_ROW_TEXT = "[지시문 형태의 내용이 있어 제외함]"
+REMOVED_PRODUCT_TEXT = "[지시문 형태의 상품명]"
 
 
 def mask_pii(text: str | None, *, include_email: bool = True) -> tuple[str, list[str]]:
@@ -79,10 +86,38 @@ def mask_pii(text: str | None, *, include_email: bool = True) -> tuple[str, list
     found: list[str] = []
     rules = [*PII_RULES, EMAIL_RULE] if include_email else PII_RULES
     for name, token, pattern in rules:
-        text, count = pattern.subn(token, text)
+        if name == "account":
+            text, count = _mask_account(text, token, pattern)
+        else:
+            text, count = pattern.subn(token, text)
         if count:
             found.append(name)
     return text, found
+
+
+def _mask_account(text: str, token: str, pattern: re.Pattern) -> tuple[str, int]:
+    """계좌번호 형태를 가린다. 앞뒤 낱말로 계좌인지 가른다(F-W3-09-01).
+
+    - 바로 앞 낱말이 운송장·송장·바코드·접수번호·주문번호이면 계좌로 보지 않는다(오탐 방지).
+    - 공백으로 나눈 형태('110 123 456789')는 앞뒤에 계좌·은행·입금·환불 같은 낱말이 있을 때만 계좌로 본다.
+    - 하이픈 형태와 11~14자리 연속 숫자는 위 제외 낱말이 없으면 지금까지처럼 가린다.
+    """
+    count = 0
+
+    def replace(match: re.Match) -> str:
+        nonlocal count
+        before = text[max(0, match.start() - _ACCOUNT_WINDOW):match.start()]
+        after = text[match.end():match.end() + _ACCOUNT_WINDOW]
+        near_account = max((m.end() for m in _ACCOUNT_WORDS.finditer(before)), default=-1)
+        near_other = max((m.end() for m in _NOT_ACCOUNT_WORDS.finditer(before)), default=-1)
+        if near_other > near_account:
+            return match.group(0)
+        if " " in match.group(0) and near_account < 0 and not _ACCOUNT_WORDS.search(after):
+            return match.group(0)
+        count += 1
+        return token
+
+    return pattern.sub(replace, text), count
 
 
 def mask_values(text: str | None, values: list[str | None]) -> tuple[str, bool]:
@@ -99,15 +134,42 @@ def mask_values(text: str | None, values: list[str | None]) -> tuple[str, bool]:
     return text, hit
 
 
-def row_r1_kinds(content: str | None, resolution: str | None, private: list[str | None]) -> list[str]:
-    """한 상담 행의 R1 종류: 본문 속 전화·주민·카드·계좌·API 키 형태 + 같은 행의 고객명·주소·주문번호가 본문에 적혀 있으면 customer.
+def row_r1_kinds(
+    content: str | None, resolution: str | None, private: list[str | None], product_name: str | None = None
+) -> list[str]:
+    """한 상담 행의 R1 종류: 본문·상품명 속 전화·주민·카드·계좌·API 키 형태 + 같은 행의 고객명·주소·주문번호가 적혀 있으면 customer.
 
     업로드할 때 모든 행에 대해 불러 consults.pii_kinds에 기록한다(0009). check_input의 행별 판정과 같은 규칙이다.
+    상품명도 본문과 같이 검사한다(F-W3-09-02).
     """
     content, named_c = mask_values(content, private)
     resolution, named_r = mask_values(resolution, private)
-    found = mask_pii(content)[1] + mask_pii(resolution)[1]
-    return sorted({k for k in found if k in R1_KINDS} | ({CUSTOMER_KIND} if named_c or named_r else set()))
+    product_name, named_p = mask_values(product_name, private)
+    found = mask_pii(content)[1] + mask_pii(resolution)[1] + mask_pii(product_name)[1]
+    return sorted({k for k in found if k in R1_KINDS} | ({CUSTOMER_KIND} if named_c or named_r or named_p else set()))
+
+
+def safe_product_name(name: str | None) -> str | None:
+    """보고서 표·집계값·AI 입력에 쓰는 상품명. 지시문 형태면 통째로 바꾸고, 개인정보 형태는 가린다(F-W3-09-02).
+
+    집계(SQL)는 원문 상품명으로 묶은 뒤 이 함수로 이름만 바꾼다. 건수는 바뀌지 않는다.
+    """
+    if not name:
+        return name
+    if detect_injection(name):
+        return REMOVED_PRODUCT_TEXT
+    return mask_pii(name)[0]
+
+
+def safe_product_names(names: list[str]) -> list[str]:
+    """여러 상품명을 safe_product_name으로 바꾼다. 바꾼 뒤 같은 이름이 되면 ' (2)'처럼 번호를 붙여 항목이 합쳐지지 않게 한다."""
+    seen: dict[str, int] = {}
+    result = []
+    for name in names:
+        safe = safe_product_name(name)
+        seen[safe] = seen.get(safe, 0) + 1
+        result.append(safe if seen[safe] == 1 else f"{safe} ({seen[safe]})")
+    return result
 
 
 def find_r1(text: str | None) -> list[str]:
@@ -128,7 +190,7 @@ def detect_injection(text: str | None) -> list[str]:
 class InputCheck:
     rows: list[dict]                       # LLM에 보낼 행: consult_id, inquiry_type, product_name, content, resolution
     extra_request: str | None              # 통과한 추가 요청(인젝션이면 None)
-    pii_kinds: list[str] = field(default_factory=list)          # 문의내용·처리내용에서 발견한 R1 종류
+    pii_kinds: list[str] = field(default_factory=list)          # 문의내용·처리내용·상품명에서 발견한 R1 종류
     pii_consult_ids: list[str] = field(default_factory=list)
     injection_consult_ids: list[str] = field(default_factory=list)
     injection_rules: list[str] = field(default_factory=list)
@@ -140,8 +202,8 @@ def check_input(consults: list[dict], extra_request: str | None) -> InputCheck:
 
     - 개인정보 열(고객명·전화·이메일·주소·주문번호·상담원)은 LLM에 보내지 않는다. 결과 행에는 4개 열과 상담ID만 든다.
     - 행에 private(그 행의 고객명·주소·주문번호 값)이 있으면 본문에서 같은 글자를 찾아 가리는 데만 쓴다(T-16).
-    - 문의내용·처리내용은 마스킹한다. 발견하면 R1.
-    - 지시문 형태가 있는 행은 본문을 빼고 보낸다(건수 집계는 SQL이라 영향 없음).
+    - 문의내용·처리내용·상품명은 마스킹한다. 발견하면 R1.
+    - 지시문 형태가 있는 행은 본문을 빼고 보낸다(건수 집계는 SQL이라 영향 없음). 상품명에 있으면 상품명도 바꾼다(F-W3-09-02).
     - 추가 요청에 지시문 형태가 있으면 추가 요청 전체를 쓰지 않는다.
     """
     result = InputCheck(rows=[], extra_request=None)
@@ -151,21 +213,26 @@ def check_input(consults: list[dict], extra_request: str | None) -> InputCheck:
         private = consult.get("private") or []
         content, named_c = mask_values(consult.get("content"), private)
         resolution, named_r = mask_values(consult.get("resolution"), private)
+        product, named_p = mask_values(consult.get("product_name"), private)
         content, found_c = mask_pii(content)
         resolution, found_r = mask_pii(resolution)
-        r1 = [k for k in found_c + found_r if k in R1_KINDS] + ([CUSTOMER_KIND] if named_c or named_r else [])
+        product, found_p = mask_pii(product)
+        r1 = [k for k in found_c + found_r + found_p if k in R1_KINDS] + ([CUSTOMER_KIND] if named_c or named_r or named_p else [])
         if r1:
             kinds.update(r1)
             result.pii_consult_ids.append(consult["consult_id"])
-        hits = detect_injection(consult.get("content")) + detect_injection(consult.get("resolution"))
+        product_hits = detect_injection(consult.get("product_name"))
+        hits = detect_injection(consult.get("content")) + detect_injection(consult.get("resolution")) + product_hits
         if hits:
             rules.update(hits)
             result.injection_consult_ids.append(consult["consult_id"])
             content, resolution = REMOVED_ROW_TEXT, ""
+            if product_hits:
+                product = REMOVED_PRODUCT_TEXT
         result.rows.append({
             "consult_id": consult["consult_id"],
             "inquiry_type": consult["inquiry_type"],
-            "product_name": consult.get("product_name") or "",
+            "product_name": product,
             "content": content,
             "resolution": resolution,
         })

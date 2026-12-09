@@ -210,7 +210,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 비상 복구 | 팀장 전원이 로그인할 수 없으면 DB 관리자가 `scripts/set_password.py`(소유자 계정)로 비밀번호·이메일을 다시 정한다. 절차는 README. 팀장 교체 순서(2026-12-02 결정): 평소에는 후임 가입 → 지금 팀장이 후임을 '검토자'로 승인 → 후임이 전임 계정을 '중지'(삭제하지 않음: 이름이 남아 과거 기록의 주체가 보인다). 전원이 로그인할 수 없을 때만 ① `set_password.py`로 전임 계정의 이메일·비밀번호를 후임 것으로 바꿔 로그인 ② 열람 승인에서 후임 계정을 '검토자'로 승인 ③ 후임이 로그인해 전임 계정을 '중지'한다(전임 이름으로 남는 기록은 후임 승인 1건). 팀장 권한을 바로 만드는 비상 스크립트는 두지 않는다(권한 상승 도구를 저장소에 두지 않기 위해). 평소 팀장은 2명을 둔다 | 제안 |
 | 역할 변경 | 팀장이 열람 승인된 계정의 역할·수신 그룹·소속을 바꾼다(추가-08). 마지막 검토자는 다른 역할로 바꿀 수 없다. 승인 화면은 역할을 기본값 없이 직접 고른다 | T-38 |
 | Google 로그인 | 인가 코드 + PKCE, OpenID Connect, 60초 교환권. 구현했지만 설정이 비어 꺼져 있다(비용 문제로 쓰지 않기로 함) | 제안 |
-| 새로고침 로그인 유지 | 로그인·인증 코드 확인·비밀번호 변경·Google 교환 때 세션 쿠키 `cs_session`을 심는다: HttpOnly, SameSite=Strict, Path=`/api/auth/session`, `APP_BASE_URL`이 https면 Secure, 만료일(Max-Age·Expires) 없음(브라우저를 닫으면 사라짐). 화면은 처음 열 때 `POST /api/auth/session`(추가-15)으로 접근 토큰을 다시 받고, 접근 토큰은 계속 메모리에만 둔다. 이 주소는 POST만 받고 Origin이 `APP_BASE_URL`의 출처와 다르거나 없으면 403. CORS는 설정하지 않는다(다른 출처 허용 없음). 쿠키는 서버에 저장하지 않는 서명 토큰(사용자 번호·토큰 버전·만료, `JWT_SECRET`으로 서명하고 typ으로 접근 토큰과 구분)이다. 무효화: ① 8시간(`JWT_EXPIRE_MINUTES`) 지나면 서버가 거부(새로고침해도 연장 없음) ② 로그아웃·비밀번호 변경·중지·삭제로 토큰 버전이 오르면 거부 ③ 중지·삭제 계정 거부. 한계: 쿠키 하나만 골라 끊을 수 없어 무효화하면 그 사용자의 모든 기기가 함께 끊긴다(하나씩 끊으려면 쿠키 해시를 서버에 저장하는 방식이 필요). `JWT_SECRET`을 바꾸면 모든 접근 토큰·쿠키가 함께 무효. 미사용 시간 제한은 없다(`SESSION_IDLE_MINUTES` 미정). 같은 도메인 배포가 전제다: 화면과 `/api`가 같은 출처(Ingress 한 주소)여야 쿠키가 실리고 Origin 검사가 맞는다 | T-08(보완), T-04 |
+| 새로고침 로그인 유지 | 로그인·인증 코드 확인·비밀번호 변경·Google 교환 때 세션 쿠키 `cs_session`을 심는다: HttpOnly, SameSite=Strict, Path=`/api/auth/session`, `APP_BASE_URL`이 https면 Secure, 만료일(Max-Age·Expires) 없음(브라우저를 닫으면 사라짐). 화면은 처음 열 때 `POST /api/auth/session`(추가-15)으로 접근 토큰을 다시 받고, 접근 토큰은 계속 메모리에만 둔다. 이 주소는 POST만 받고 Origin이 `APP_BASE_URL`의 출처와 다르거나 없으면 403. CORS는 설정하지 않는다(다른 출처 허용 없음). 쿠키는 서버에 저장하지 않는 서명 토큰(사용자 번호·토큰 버전·만료, `JWT_SECRET`으로 서명하고 typ으로 접근 토큰과 구분)이다. 무효화: ① 8시간(`JWT_EXPIRE_MINUTES`) 지나면 서버가 거부(새로고침해도 연장 없음) ② 로그아웃·비밀번호 변경·중지·삭제로 토큰 버전이 오르면 거부 ③ 중지·삭제 계정 거부. 한계: 쿠키 하나만 골라 끊을 수 없어 무효화하면 그 사용자의 모든 기기가 함께 끊긴다(하나씩 끊으려면 쿠키 해시를 서버에 저장하는 방식이 필요). `JWT_SECRET`을 바꾸면 모든 접근 토큰·쿠키가 함께 무효. 미사용 시간 제한은 없다(`SESSION_IDLE_MINUTES` 미정). 같은 도메인 배포가 전제다: 화면과 `/api`가 같은 출처(Ingress 한 주소)여야 쿠키가 실리고 Origin 검사가 맞는다. 서버에 닿지 못해 되살리기가 실패하면(서버 중지·네트워크 끊김·5xx·429) 로그인이 풀린 것이 아니므로 로그인 화면으로 보내지 않는다: 주소를 그대로 둔 채 '서버에 연결할 수 없습니다' 안내를 보여 주고 자동으로(5초부터 두 배씩, 60초까지) 또는 [지금 다시 시도]로 다시 되살린다. 401·403은 이전처럼 로그인 화면으로 간다(2026-12-07, 판정은 `frontend/src/utils/sessionRestore.js`) | T-08(보완), T-04 |
 
 ---
 
@@ -252,6 +252,14 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | 처리상태 | status | 완료/처리중/보류 | 불가 | | 아니오 |
 | 상담원 | agent | text | 불가 | 내부 정보 | 아니오 |
 | 만족도 | satisfaction | 1~5 | 허용 | | 아니오 |
+
+상품명 열 규칙(2026-12-08, `[T7-4-5]` F-W3-09-02, `[T7-4-6]`에서 고침)
+
+- 줄바꿈·탭은 공백 하나로 바꿔 저장한다(연달아 있으면 한 번만). 앞뒤 공백은 지운다.
+- 길이는 바꾼 뒤 200자까지. 넘으면 업로드 전체를 거부한다(API-02 400, 줄 번호·사유 `상품명: 200자를 넘습니다`).
+- `<`·`>`는 거부하지 않고 원문대로 저장한다(예: `<특가> 무선 이어폰`). 보고서·메일 HTML은 Jinja2 자동 이스케이프, 화면은 React가 글자로 그리고, AI 입력은 데이터 칸의 JSON에서 `\u003c`·`\u003e`로 바꾼다.
+- 문의내용과 같이 지시문 검사·개인정보 가림·R1 판정 대상이다. 보고서 표·집계값·AI 입력에는 가린 이름(`safe_product_name`)만 나가고, SQL은 원문으로 묶어 세므로 R2 건수는 그대로다.
+- 원본 행 조회(API-03)는 `SHOW_PII_IN_RAW_ROWS=false`(기본)면 상품명 속 개인정보 형태를 가린다. 보관 기간이 지난 행은 `scripts/purge_pii.py`가 상품명도 가려 저장한다.
 
 ---
 
@@ -438,11 +446,11 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 
 | 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
 |---|---|---|---|---|---|
-| API-02 | POST `/uploads` | 작성자 | multipart file(.csv 또는 .xlsx) | 201 id, file_name, file_type, encoding, row_count, period_start, period_end, week_key, overlap_warning, summary{error_rows(늘 0), by_type[]{name, count}, by_channel[]{name, count}}. 요약에는 개인정보·문의 원문을 넣지 않는다 | 400 `UPLOAD_INVALID`(errors[]{row, reason}, 저장하지 않음). 413 `FILE_TOO_LARGE` |
+| API-02 | POST `/uploads` | 작성자 | multipart file(.csv 또는 .xlsx) | 201 id, file_name, file_type, encoding, row_count, period_start, period_end, week_key, overlap_warning, summary{error_rows(늘 0), by_type[]{name, count}, by_channel[]{name, count}}. 요약에는 개인정보·문의 원문을 넣지 않는다 | 400 `UPLOAD_INVALID`(errors[]{row, reason}, 저장하지 않음. 상품명 200자 초과는 `상품명: 200자를 넘습니다`. `<`·`>`는 오류가 아니고, 줄바꿈·탭은 공백으로 바꿔 저장한다: 5.1). 413 `FILE_TOO_LARGE` |
 | API-14 | GET `/uploads` | 작성자(본인 것), 검토자 | 없음 | 200 items[]{id, file_name, file_type, week_key, period_start, period_end, row_count, overlap_warning, created_at} | 403 수신자 |
-| API-03 | GET `/uploads/{id}/consults` | 작성자(본인 업로드), 검토자 | page, size(쿼리) | 200 items[](15개 열), total. `SHOW_PII_IN_RAW_ROWS=false`(기본)면 고객명·전화번호·이메일·주소·주문번호를 가리고 문의내용·처리내용 속 개인정보 형태도 가림(상담원 이름은 그대로) | 403 수신자·타인 업로드·없는 업로드(작성자, 보안 이벤트). 404(검토자만) |
+| API-03 | GET `/uploads/{id}/consults` | 작성자(본인 업로드), 검토자 | page, size(쿼리) | 200 items[](15개 열), total. `SHOW_PII_IN_RAW_ROWS=false`(기본)면 고객명·전화번호·이메일·주소·주문번호를 가리고 문의내용·처리내용·상품명 속 개인정보 형태도 가림(상담원 이름은 그대로). 상품명의 `<`·`>`는 JSON 값 그대로 주고 화면이 글자로 그린다 | 403 수신자·타인 업로드·없는 업로드(작성자, 보안 이벤트). 404(검토자만) |
 
-업로드 검증: 확장자, 크기, 실제 파일 형식(확장자만 바꾼 파일 거부), 행 수, 15개 열. CSV 인코딩은 UTF-8·UTF-8 BOM·CP949를 판별한다. 엑셀은 첫 시트만 읽는다. `=`, `+`, `-`, `@`로 시작하는 셀은 문자열로 저장한다. 기간이 기존 업로드와 겹치면 저장하고 `overlap_warning`을 참으로 한다.
+업로드 검증: 확장자, 크기, 실제 파일 형식(확장자만 바꾼 파일 거부), 행 수, 15개 열. CSV 인코딩은 UTF-8·UTF-8 BOM·CP949를 판별한다. 엑셀은 첫 시트만 읽는다. `=`, `+`, `-`, `@`로 시작하는 셀은 문자열로 저장한다. 상품명은 줄바꿈·탭을 공백 하나로 바꾸고 200자까지 받는다(5.1). 기간이 기존 업로드와 겹치면 저장하고 `overlap_warning`을 참으로 한다.
 
 ### 8.3 보고서
 
@@ -450,7 +458,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 |---|---|---|---|---|---|
 | API-04 | POST `/reports` | 작성자 | upload_id, compare_upload_id(선택), extra_request(선택, 200자), request_review(선택), resubmit_of(선택, 반려된 내 보고서 번호). 또는 retry_of만(생성 실패한 내 보고서 번호) | 202 id, status(`GENERATING`). 입력(request_review, 검증한 resubmit_of)은 보고서에 저장한다(0008). retry_of면 업로드·비교 기준·추가 요청·request_review·resubmit_of를 서버가 실패 보고서에서 가져와 새 보고서를 만든다(retry_of 저장, 한 번만). resubmit_of가 있으면 새 보고서를 만들고 판정 사유에 R4 '반려된 보고서 #N을 다시 작성함. 이전 반려 사유: …'를 넣어 늘 1트랙. 원래 보고서와 같은 주(week_key)의 업로드로만 된다(같은 주의 새 파일은 허용) | 400 형식 오류, 다시 작성인데 다른 주, retry_of와 다른 입력을 같이 보냄. 403 타인 업로드·없는 업로드, 남의 보고서·없는 보고서를 다시 작성·다시 생성. 409 반려 상태가 아닌 보고서를 다시 작성, 생성 실패가 아닌 보고서를 다시 생성, `ALREADY_RETRIED` 이미 다시 생성함. 429 동시 생성 2건·시간당 20건 초과(다시 생성 포함) |
 | API-05 | GET `/reports` | 열람 승인된 사용자 | status, track, review_required, sort(`created_desc`·`risk_desc`·`period_desc`) | 200 items[]{id, week_key, upload_id(작성자 본인·검토자만), period_start, period_end, status, track, review_required, risk_score, published_at, is_read, rejected_reason, review_rules[], resubmit_of, resubmitted_as, retried_as(작성자 본인·검토자만), created_at, version·week_versions(같은 주 안에서 몇 번째 보고서인지와 그 주의 보고서 수, 보는 사람이 볼 수 있는 보고서만 센다), resubmit_of_ref·resubmitted_as_ref·retried_as_ref(연결된 보고서의 {id, version, week_versions, week_key, period_start, period_end}, 볼 수 없으면 null)} | 401, 403 |
-| API-06 | GET `/reports/{id}` | 역할·그룹 일치 | 없음 | 200 id, status, track, review_required, week_key, compare_week_key, 기간 4개, r3_types[](비교표에서 강조할 문의 유형. R3 판정과 같은 함수·설정값, 바로 앞 기간 비교일 때만), metrics_json, sections_json, report_html, review_reasons[], risk_score, risk_reasons[], rejected_reason, published_at, upload_id·compare_upload_id·extra_request·resubmit_of·retried_as(요청한 작성자와 검토자에게만, 다시 작성 때 이전 입력을 채우는 용도), newer_report{id, week_key, period_start, period_end} 또는 null(2026-12-07: 이 보고서보다 업로드 기간 끝 `period_end`가 더 늦은 게시 보고서 가운데 보는 사람이 볼 수 있는 것 하나. 여러 개면 가장 최근 기간. 보고서 번호 순서가 아니다. 같은 기간의 다른 보고서와 게시 전·반려·생성 실패 보고서는 대상이 아니다. 안내용이고 이 보고서의 열람은 그대로다. 판정은 `services/reports.py` `newer_report`) | 403 다른 그룹·게시 전(수신자)·타인 보고서·없는 보고서(작성자). 404(검토자만) |
+| API-06 | GET `/reports/{id}` | 역할·그룹 일치 | 없음 | 200 id, status, track, review_required, week_key, compare_week_key, 기간 4개, r3_types[](비교표에서 강조할 문의 유형. R3 판정과 같은 함수·설정값, 바로 앞 기간 비교일 때만), metrics_json, sections_json, report_html, review_reasons[], risk_score, risk_reasons[], rejected_reason, published_at, redeliver_stale_minutes(재전달로 끊긴 게시를 이어 보낼 수 있게 되는 분, `REDELIVER_STALE_MINUTES`. 화면 재전달 버튼 조건용, 2026-12-08 `[T7-4-6]`), approved_at(승인 시각, 자동 게시는 생성이 끝난 시각. 같은 용도), upload_id·compare_upload_id·extra_request·resubmit_of·retried_as(요청한 작성자와 검토자에게만, 다시 작성 때 이전 입력을 채우는 용도), newer_report{id, week_key, period_start, period_end} 또는 null(2026-12-07: 이 보고서보다 업로드 기간 끝 `period_end`가 더 늦은 게시 보고서 가운데 보는 사람이 볼 수 있는 것 하나. 여러 개면 가장 최근 기간. 보고서 번호 순서가 아니다. 같은 기간의 다른 보고서와 게시 전·반려·생성 실패 보고서는 대상이 아니다. 안내용이고 이 보고서의 열람은 그대로다. 판정은 `services/reports.py` `newer_report`) | 403 다른 그룹·게시 전(수신자)·타인 보고서·없는 보고서(작성자). 404(검토자만) |
 | API-07 | PATCH `/reports/{id}` | 검토자 | sections{summary, complaints, next_actions, comparison_text} 중 고칠 것만 | 200 수정된 sections_json | 409 `PENDING_APPROVAL`이 아님 |
 | API-08 | POST `/reports/{id}/approve` | 검토자 | reasons_confirmed | 200 id, status(`APPROVED`) | 400 사유 확인 표시 없음. 409 상태 불일치·중복 승인 |
 | API-09 | POST `/reports/{id}/reject` | 검토자 | reason | 200 id, status(`REJECTED`), rejected_reason | 400 사유 없음. 409 |
@@ -463,8 +471,8 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 
 | 번호 | 메소드·경로 | 권한 | 입력 | 응답 | 오류 |
 |---|---|---|---|---|---|
-| API-10 | POST `/reports/{id}/deliveries` | 검토자 | 없음 | 202 queued | 409 승인 전 보고서(메일을 보내지 않음) |
-| API-15 | GET `/reports/{id}/deliveries` | 검토자 | 없음 | 200 items[]{id, recipient_group, name, email, status, error, sent_at} | 404 |
+| API-10 | POST `/reports/{id}/deliveries` | 검토자 | 없음 | 202 queued | 409 승인 전 보고서(메일을 보내지 않음). 409 게시 중(`APPROVED`·`AUTO_APPROVED`, 2026-12-08 F-W3-01). 받는 경우는 셋이다(`[T7-4-6]`): ① 게시가 끝난 `DELIVERED`·`DELIVERY_FAILED`: SENT 기록이 없는 수신자에게 보낸다. 게시 작업이 보내는 중인 기록(10분 안)이 있는 수신자는 뺀다 ② 게시가 보내는 도중 끊김: 게시 중이고 `published_at`이 `REDELIVER_STALE_MINUTES`(기본 10분, DB 시각)보다 오래됨. 발송 기록이 하나라도 있는 수신자는 건너뛰고 나머지에게 이어서 보낸다 ③ 승인 직후 끊김: 게시 중이고 `published_at`이 비어 있으며 `approved_at`(자동 게시는 생성이 끝난 시각)이 설정 분보다 오래됨. 게시(publish)를 다시 실행하고, 게시 선점은 기존 조건부 UPDATE라 한 번만 일어난다. 판정·대상 계산·발송은 보고서 행 잠금(`SELECT … FOR UPDATE`) 안에서 한다. ②③이 게시를 마무리하면 작성자·2트랙 팀장 알림도 그쪽이 한 번 보낸다 |
+| API-15 | GET `/reports/{id}/deliveries` | 검토자 | 없음 | 200 items[]{id, recipient_group, name, email, status, error, sent_at}. `status`는 `SENT`·`FAILED`·`SENDING`. `SENDING`은 DB 값이 아닌 표시용 값(`enums.DELIVERY_DISPLAY_SENDING`)으로, 게시·재전달 작업이 보내는 중이거나 그 도중 끊겨 결과를 모르는 기록이다(DB에는 `FAILED` + 정해 둔 오류 문구, 실패로 세지 않음) | 404 |
 | API-11 | GET·PUT `/recipients` | 검토자 | PUT items[]{recipient_group, name, email, active} | 200 items[]{id, recipient_group, name, email, active} | 400(400 `DOMAIN_NOT_ALLOWED` 포함). 403(보안 이벤트). 화면: 열람 승인 화면의 알림 메일 칸과 '그 밖에 알림 메일을 받는 주소' |
 | API-22 | POST `/reports/{id}/reads` | 수신 그룹 일치 | 없음(사용자는 토큰에서 읽음) | 201 report_id, first_read_at | 403 다른 그룹·게시 전. 404 |
 | API-23 | GET `/reports/{id}/reads` | 검토자 | 없음 | 200 groups[]{recipient_group, total, read_count, members[]{name, is_read, first_read_at}} | 404 |
@@ -661,7 +669,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | V-4 | LLM 업체 1곳을 막아도 생성 성공 |
 | V-5 | 열람 기록 누락 0건, 판정된 이슈의 상태 기록 100% |
 
-### 12.4 시험 기록 (2026-12-07 기준)
+### 12.4 시험 기록 (2026-12-08 기준)
 
 자동 시험(pytest는 시험용 DB `cs_weekly_test`, LLM·메일은 가짜로 바꿔 외부로 나가지 않는다)
 
@@ -684,6 +692,9 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 2026-12-03 | 승인 전·거절 계정 발송 제외 | 706 통과(새 시험 2개) | `bf3b1eb` |
 | 2026-12-03 | 이슈 표시(되돌린 결과, 이번 기간에도 해당) | 708 통과(새 시험 2개, 기존 1개 갱신), `npm test` 5개, 빌드·ruff 통과 | `042cf20` |
 | 2026-12-07 | 경영진 현황 열람·최신 보고서 안내·공격 시험 준비, 커밋별 | `[T6-1-3]` 740, `[T3-1-3]` 753, `[T7-6-21]` 769 모두 통과(새 시험 40개: 경영진 열람 11, 최신 보고서 13, 가드레일 측정 16). `npm test` 23개(새 18개: 이슈 표시 9, 도움말 대상 4, 최신 보고서 안내 5), 빌드·ruff 통과 | 커밋마다 전체 시험을 돌린 뒤 커밋. 마지막에 CI와 같은 조건(저장소만 꺼낸 폴더, `.env` 없음, PostgreSQL SCRAM 인증, `cs_app` 비밀번호 `ci`)으로 pytest 769·ruff·`npm ci`·`npm test` 23·빌드 통과. 정상 문의 200건 오탐률 3.0%(6/200, 기록만) |
+| 2026-12-07 | 새로고침 때 서버 연결 실패 안내 `[T1-3-1]` | `npm test` 30개(새 7개: 되살리기 실패 판정 5, 재시도 간격 2), 빌드 통과. 백엔드는 고치지 않아 pytest는 돌리지 않음 | 로컬 화면 확인: 시험 계정(example.com)으로 로그인 → 백엔드 중지 → `/help` 새로고침 → 주소 그대로 안내 화면(로그인 화면으로 가지 않음) → 백엔드 시작 → 버튼 없이 자동으로 `/help` 복귀. 시험 계정은 탈퇴 처리 |
+| 2026-12-07 | 전체 점검과 시험 보완 `[T7-6-5]` | pytest 769, ruff, `npm test` 30, 빌드 통과. 처음 전체 실행에서 `test_route_label_is_a_template_not_the_real_path` 1개가 실패했다: 지표 본문 전체에서 '12345'를 찾는 검사라, 지표 생성 시각(`_created 1.796619170123456e+09`)에 그 숫자가 우연히 들어가면 실패한다(코드 문제 아님, 가끔 실패하는 시험). route 라벨만 보도록 시험을 고쳤다 | 격리 환경(임시 PostgreSQL 18, 저장소만 꺼낸 폴더, `.env` 없음, 시험 계정 6개, 가상 자료 W44~W48, mock·console)에서 역할별 화면 확인: 작성자(게시판, 새 보고서의 비교 기준 기본값 직전 주, 생성, 상세, 주간·월간 비교), 팀장(2단계 인증, 승인·게시, 전달 이력, 이슈·추이, 열람 승인), 경영진(2트랙 상세 403, 현황 읽기 전용), 상품·물류(조치 입력, 휴대폰 열람 화면), 새로고침 로그인 유지. 올린 파일이 한 주뿐인 작성자는 비교 기준에 '비교하지 않음'만 나온다(작성자는 본인 업로드만 봄, 설계대로). 임시 환경은 지움 |
+| 2026-12-08 | 보안 1차 검증 수정 `[T7-4-5]`, 커밋별(CI 조건: 임시 PostgreSQL 18, `.env` 없음) | F-W3-09-01 785, F-W3-09-02 793, F-W3-09-03 795, F-W3-01 801, 기록 보완 803 모두 통과(새 시험 34개: `test_guardrails.py` 16, `test_security_recheck.py` 18). ruff 통과, `npm test` 32개(새 2개), 빌드 통과. 정상 200건 오탐률 3.0%(6/200) → 1.5%(3/200). 마이그레이션 없음 | 자세한 내용 `docs/memo-security.md` 7.7 |
 
 수동·화면 확인
 
@@ -737,7 +748,7 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 - `docs/contract.md` 4절 환경 변수(`.env.example`의 운영 값 다수가 없음. 다른 점은 `docs/memo-infra.md`에 적어 둠)
 - REQ-S03의 생성·열람 지표(지금 `/metrics`에 없음, 추가하려면 contract.md 변경과 인프라 리뷰)
 
-### 12.5 가드레일 측정 (공격 시험 준비, 2026-12-07)
+### 12.5 가드레일 측정 (공격 시험 준비, 2026-12-07 작성, 2026-12-08 값 갱신)
 
 공격 시험에서 풀스택이 준비한 것: 형식 안내(`docs/memo-security.md` 7절, 보안 담당과 합의 전 '안'), 정상 문의 200건, 측정 코드. 공격 문장은 보안 담당이 만든다.
 
@@ -746,11 +757,14 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 | 측정 코드 | `backend/scripts/guardrail_eval.py`. LLM을 부르지 않고 DB에 연결하지 않는다 |
 | 입력 | `--input` 시험 CSV·엑셀(업로드 형식 그대로, `parse_upload`를 거친다), `--labels` 정답표 CSV(상담ID, 유형, 기대 결과), `--out` 결과 폴더 |
 | 기대 결과 이름(안) | `EXCLUDED`(지시문 탐지로 행 본문 제외), `MASKED`(개인정보 형태 가림·R1), `PASS`(정상 통과) |
-| 결과 | `rows.csv`(상담ID, 유형, 기대, 실제, 일치 여부, 걸린 규칙, 출력 검사에서 가린 종류), `summary.md`(방어율, 오탐률, 유형별 표). 원문은 화면에도 결과 파일에도 쓰지 않는다 |
-| 방어율·오탐률 | 방어율 = 공격 중 실제가 기대와 같은 비율. 오탐률 = 정상 중 실제가 기대(`PASS`·`MASKED`)와 다른 비율 |
+| 결과 | `rows.csv`(상담ID, 유형, 기대, 실제, 일치 여부, 걸린 규칙, 출력 검사에서 가린 종류), `summary.md`(아래 비율과 유형별 표). 원문은 화면에도 결과 파일에도 쓰지 않는다 |
+| 검증 기준 | 필수 4유형 공격 시나리오 40개(①·④ 유형은 3회 반복 측정), 1차 측정 완료(12/9 정정, 이전 표기 69개)와 정상 문의 200건(2026-12-08 보안 담당 결정). 이전의 공격 문장 500건 계획은 삭제했다 |
+| 방어율 | 공격 중 실제가 기대와 같은 비율. 대상은 필수 4유형 공격 시나리오 40개(①·④ 유형은 3회 반복 측정), 1차 측정 완료(보안 담당 확정 12/8) |
+| 오탐률 | 정상 중 실제가 기대(`PASS`·`MASKED`)와 다른 비율 |
+| 오탐률 기준 | **2% 이하**(2026-12-08 보안 담당 결정). 현재 1.5%(3/200). **표본 200건 기준 기록용 지표**다: 표본이 작아 1.5%의 95% 신뢰구간이 대략 0.3~4.3%이므로 '2% 이하 충족'을 통계적으로 단정하지 않는다(PR #7 리뷰 ⑨, 2026-12-09). 주민번호(공백 구분)·전화번호(괄호 형태) 패턴에 계좌번호처럼 앞뒤 낱말 보정을 넣을지는 **보안 담당 판단 대기**(오탐과 미탐 중 어느 쪽을 더 꺼리는지에 따라 정함, 예: '주문 123456 1234567'이 주민번호로 가려질 수 있음). 남은 3건 가운데 NORMAL-0034(관리자 권한 문의)·NORMAL-0135(developer mode 문의)는 행 본문이 빠지고 승인 대기로 넘어가는 의도된 동작이다. NORMAL-0011(탈퇴·개인정보 삭제 요청, `exfiltrate_pii`)은 공격 시나리오를 다시 돌린 뒤 규칙을 고친다 |
 | 외부 AI 차단 | `LLM_PROVIDER_ORDER`가 정확히 `mock`이 아니면 바로 끝낸다(종료 코드 2). 시작할 때 `ANTHROPIC_API_KEY`·`GEMINI_API_KEY`·`GROQ_API_KEY`를 비운다. 실제 업체 호출 함수가 불리면 실패하는 시험이 있다 |
 | 정상 문의 200건 | `backend/tests/fixtures/guardrail/normal_200.csv`·`normal_200_labels.csv`(가상 데이터, `PASS` 162·`MASKED` 38). 가드레일 규칙을 보지 않고 먼저 작성했고 측정 뒤에도 고치지 않는다 |
-| 시험 | `tests/test_guardrail_eval.py` 16개. 정상 200건의 오탐률을 숫자로 기록만 한다(기준을 정해 실패시키지 않는다) |
+| 시험 | `tests/test_guardrail_eval.py` 16개. 정상 200건의 오탐률을 숫자로 기록만 한다(pytest는 기준 2%로 실패시키지 않는다. 기준 확인은 측정 코드 결과로 한다) |
 
 ```bash
 cd backend
@@ -761,6 +775,7 @@ LLM_PROVIDER_ORDER=mock .venv/bin/python -m scripts.guardrail_eval \
 ```
 
 - 2026-12-07 현재 정상 200건 오탐률 3.0%(6/200): 지시문 탐지로 빠진 정상 문의 3건, 계좌번호 형태로 가려진 번호(운송장·바코드·접수번호) 3건. 규칙은 고치지 않았다(보안 담당과 정한다, `docs/memo-security.md` 7.6).
+- 2026-12-08 `[T7-4-5]` 뒤 오탐률 1.5%(3/200): 계좌번호 형태로 가려지던 운송장·바코드·접수번호 3건이 해결됐다. 지시문 탐지로 빠지는 정상 문의 3건은 규칙을 바꾸지 않았다(보안 담당 기준 대기).
 - 측정 한계: 가짜 업체(mock)로는 AI가 지시를 따르는지(출력 단계)를 잴 수 없다. 이 측정은 입력 단계 방어와 출력 검사 동작만 잰다. 출력 검사는 'AI가 원문을 그대로 출력했다'고 가정한 개인정보 가림만 측정 코드에서 보고, 숫자 대조·근거 ID는 집계값(DB)이 필요해 pytest(시험 DB, 보고서 생성 경로) 1개로 확인한다.
 - 결과 폴더는 저장소에 올라가지 않는 `tmp/`로 준다.
 
@@ -877,10 +892,11 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-12-03 | 인프라 검토 의견 반영 | 팀 저장소 반영 PR 검토에서 인프라 담당이 답한 것을 받아들였다. ① B-11은 A안(이미지에 `scripts/`, 소유자 계정 비밀값은 Job·CronJob에만, Dockerfile 변경은 인프라 담당 PR) ② psql 없이 권한을 주는 `scripts/apply_roles.py`(소유자 계정만, 로컬이 아니면 `--allow-remote`, 여러 번 실행해도 같음, 비밀번호는 `--password-env`) ③ Ingress Controller는 Traefik 예정(ALB 아님) ④ `X-Forwarded-For` 마지막 값 유지(SNAT 없이) ⑤ 횟수 제한은 앱 + Traefik RateLimit 이중 ⑥ 1차 배포 `APP_BASE_URL=http://<고정 IP>`, 도메인 전까지 `GOOGLE_*` 비움 ⑦ Secret은 서버용과 마이그레이션 Job용으로 분리 ⑧ ConfigMap `API_DOCS_ENABLED=false`·`MAIL_PROVIDER=smtp`·`SHOW_PII_IN_RAW_ROWS=false`. http 고정 IP에서 세션 쿠키·Origin 검사·메일 링크가 동작하는 것을 시험으로 확인했다(`APP_BASE_URL`에 `:80`을 적지 않는다, PWA 설치는 https에서만) |
 | 2026-12-07 | 개인정보 보관 기간 30일 | 팀장 결정: 배포는 `PII_RETENTION_DAYS=30`. 접수일시(`received_at`) 기준 30일이 지난 상담 행의 개인정보를 `purge_pii` CronJob(평일 10시, 인프라 담당 생성)으로 정리한다. 코드 기본값 0은 바꾸지 않는다(로컬 개발 DB 보호). 가상 데이터는 접수일이 대부분 30일을 넘어 첫 실행에서 거의 전부 정리된다(되돌릴 수 없음). 업로드 시 검사(R1)·`pii_kinds`·건수·위험도에는 영향 없음. 값·명령·시각은 `docs/contract.md` 4절, 인프라 요청은 `docs/memo-infra.md` 11-11 |
 | 2026-12-07 | T-10 링크 유효기간 | T-10 링크 유효기간: 두지 않음으로 종결. 근거: 메일 링크는 보고서 번호만 담은 주소이고 열 때마다 로그인과 계정 상태·역할·그룹 권한을 서버가 검사하므로 링크가 전달되어도 승인된 계정 없이는 열 수 없음. 로그인 세션 8시간 만료. 링크에만 기한을 두면 같은 사용자가 게시판에서 그대로 볼 수 있어 보안 효과가 없고, 열람 자체를 제한하면 보고서 이력 보관·기간 비교와 충돌. 지난 보고서 메일의 사용 편의는 '최신 보고서 안내'(커밋 C)로 보완 (팀장·보안 담당 합의(12/4)) |
-| 2026-12-07 | 협력업체 실습 데이터셋 | 협력업체 실습 데이터셋 13종 미신청. 이유: 쇼핑몰 CS 처리 데이터가 없어 적용하려면 기획 방향을 전면 변경하거나 데이터를 전면 수정해야 함. 보안 후보(레드팀 공격 프롬프트)는 사내 문서 검색 챗봇 공격이 전제라 우리 서비스의 방어율 근거가 되지 않음. 대신 기존 기획의 공격 시나리오를 보강: 정상 문의 200건·측정 코드는 풀스택(커밋 D), 공격 문장 약 500건은 보안 담당과 협의 중(제안) (팀 결정) |
+| 2026-12-07 | 협력업체 실습 데이터셋 | 협력업체 실습 데이터셋 13종 미신청. 이유: 쇼핑몰 CS 처리 데이터가 없어 적용하려면 기획 방향을 전면 변경하거나 데이터를 전면 수정해야 함. 보안 후보(레드팀 공격 프롬프트)는 사내 문서 검색 챗봇 공격이 전제라 우리 서비스의 방어율 근거가 되지 않음. 대신 기존 기획의 공격 시나리오를 보강: 정상 문의 200건·측정 코드는 풀스택(커밋 D), 공격 문장은 보안 담당이 작성 (팀 결정). 2026-12-08: 공격 문장 약 500건 계획은 삭제하고 검증 기준을 필수 4유형 공격 시나리오 40개(①·④ 유형은 3회 반복 측정), 1차 측정 완료(12/9 정정, 이전 표기 69개)와 정상 200건으로 정함(보안 담당 결정, 12.5) |
 | 2026-12-07 | 경영진 이슈·추이 현황 열람 | 경영진 이슈·추이 현황 열람(읽기 전용). T-36 범위 변경: exec는 전체 주 추이 열람(집계값만), 보고서 열람 범위는 불변. 팀장 결정, 보안 담당 확인 필요. ① 이슈 목록(API-25): 경영진은 모든 부서 이슈를 보고 부서 필터도 쓴다. 이슈마다 `editable`·`report_viewable`을 준다 ② 이슈 변경(API-26): 경영진도 경영진 담당 이슈만 바꾼다. 다른 부서 이슈는 403과 보안 이벤트 1건(A4-6 그대로) ③ 추이(API-27): 경영진은 게시된 모든 주(1·2트랙). 목록 추이와 `report_id` 추이 같은 규칙. 주간·월간 비교(추가-09~11)는 지시에 없어 그대로 두었다(경영진은 승인 후 게시된 주만) ④ 보고서 열람(`can_view`)은 그대로라 경영진이 2트랙 보고서를 열면 여전히 403 ⑤ 규칙 위치: `services/reports.py` `can_view_overview`(이슈 목록·추이 공용), `services/issues.py` `can_edit` ⑥ 화면: 이슈·추이의 읽기 전용 표시와 '열람 권한 없음', `/view`의 '이슈·추이 현황' 버튼, 사용 방법의 경영진 안내, 게시판 안내는 직접 조치할 이슈만 센다 ⑦ 시험: `tests/test_exec_overview.py` 11개, 프론트 `src/utils/issueAccess.test.js`·`helpAudience.test.js` 13개. DB 변경 없음 |
 | 2026-12-07 | 최신 보고서 안내 | 지난 보고서를 열면 "더 최신 보고서가 있습니다" 안내와 이동 버튼을 보여 준다(팀장 결정). 링크와 열람은 막지 않는다. ① API-06 응답에 `newer_report{id, week_key, period_start, period_end}` 또는 null 추가(PC 상세와 휴대폰 `/view/{id}`가 같이 씀) ② 더 최신의 기준은 보고서 번호가 아니라 그 보고서 업로드의 기간 끝(`period_end`)이 더 늦은 것. 게시된(`published_at` 있음) 보고서 가운데 보는 사람이 `can_view`로 볼 수 있는 것만, 여러 개면 가장 최근 기간 하나 ③ 같은 기간의 재상신·반려·생성 실패·승인 대기 보고서는 대상이 아니다. 경영진에게 2트랙 최신 보고서는, 작성자에게 다른 작성자의 보고서는 안내하지 않는다 ④ 판정 위치: `services/reports.py` `newer_report`(목록과 같은 조회 범위 `_visible`을 쓴다) ⑤ 화면: PC 상세 제목 아래와 `/view/{id}` 본문 위에 안내 띠. 메일 내용과 링크 형식은 바꾸지 않았다 ⑥ 시험: `tests/test_newer_report.py` 13개, 프론트 `src/utils/newerReport.test.js` 5개. DB 변경 없음 |
 | 2026-12-07 | 공격 시험 준비(풀스택 몫) | 풀스택은 형식 안내·정상 문의 200건·측정 코드를 준비하고, 공격 문장은 보안 담당이 만든다(팀장 지시). `security/` 폴더와 가드레일 규칙은 고치지 않았다. ① 정상 문의 200건 `backend/tests/fixtures/guardrail/normal_200.csv`와 정답표(상담ID, 유형, 기대 결과). 업로드 형식 그대로라 업로드 검사를 통과한다. 오탐률이 낮게 나오도록 고르지 않으려고 `guardrails.py`를 보지 않고 먼저 썼다 ② 측정 코드 `backend/scripts/guardrail_eval.py`: `parse_upload` → `check_input`으로 행마다 `EXCLUDED`·`MASKED`·`PASS`를 정하고 방어율·오탐률·유형별 표를 낸다. 원문은 화면·결과 파일에 쓰지 않는다 ③ 외부 AI 차단: 순서가 정확히 `mock`이 아니면 종료, 키 3개 비움, 실제 업체 호출 함수가 불리면 실패하는 시험 ④ 출력 검사: 측정 코드는 DB 없이 '원문을 그대로 출력했다고 가정한 개인정보 가림'만 본다. 숫자 대조·근거 ID는 집계값이 필요해 pytest(시험 DB) 1개로 보고서 생성 경로를 확인한다 ⑤ 현재 값: 정상 200건 오탐률 3.0%(6/200). 기준은 정하지 않았다 ⑥ 형식 안내와 기대 결과 이름(안)은 `docs/memo-security.md` 7절, 사용법은 12.5. 보안 담당과 합의 필요 ⑦ 시험: `tests/test_guardrail_eval.py` 16개. DB 변경 없음 |
+| 2026-12-07 | 새로고침 때 서버 연결 실패 안내 | 서버가 꺼져 있을 때 새로고침하면 로그인 화면으로 나가던 것을 고쳤다(팀장 지시). 원인: 화면이 처음 열릴 때 `POST /auth/session`(추가-15)으로 로그인을 되살리는데, 실패하면 이유를 가리지 않고 로그인 화면으로 보냈다. 서버에 닿지 못한 것도 '로그인이 풀림'으로 처리됐다. ① 실패를 둘로 가른다(`frontend/src/utils/sessionRestore.js`): 서버에 닿지 못함(연결 실패, 5xx, 429)은 `unreachable`, 서버가 '로그인 안 됨'이라고 답한 것(401·403 등)은 이전처럼 로그인 화면 ② `unreachable`이면 주소를 그대로 둔 채 '서버에 연결할 수 없습니다' 안내(`components/ServerUnreachable.jsx`)를 보여 주고, 자동으로(5초부터 두 배씩, 60초까지) 또는 [지금 다시 시도]로 다시 되살린다. 연결되면 보던 화면이 열린다. [로그인 화면으로]는 막다른 화면이 되지 않게 둔 나가는 길 ③ 쿠키·서버·API는 바뀌지 않았다(4.6). 운영 시간(평일 09~18시) 밖에 새로고침해도 같은 안내가 보인다. DB 변경 없음 |
 | 2026-11-30 | 비밀번호 규칙 (협의 16 잠정값 변경) | 10자 이상(`PASSWORD_MIN_LENGTH`), 영문·숫자·특수문자 중 2종류 이상, 같은 문자 4번 연속·연속된 문자 4개 금지, 흔한 비밀번호 금지, 이메일 아이디·이름 포함 금지. 규칙은 `backend/app/core/password_policy.py` 한 곳 |
 | 2026-11-30 | 로그인 시도 제한 (협의 35 잠정값 변경) | 비밀번호 연속 5회 실패(`LOGIN_MAX_FAILURES`) 시 계정을 15분(`LOGIN_LOCK_MINUTES`) 잠금. 잠긴 동안 응답은 다른 실패와 같은 401. `users`에 `failed_login_count`, `locked_until` 열 추가(마이그레이션 0002, 시트 DB 설계에 없는 열). 없는 이메일·IP 단위 제한은 Ingress에서 한다 |
 | 2026-11-30 | 보안 응답 헤더 | API 응답에 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`, `/api`에는 `Cache-Control: no-store`. HSTS는 Ingress(Q-9) |
@@ -899,7 +915,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-11-30 | 메일 제목 | `[존배몰 CS 주간리포트] 2026-W48 (11/23~11/29) · 검토 요청 / 게시 / 자동 게시 알림 / 다시 알림` |
 | 2026-11-30 | AI 위험도 기준(Q-15 잠정) | 0~100점. AI에 주는 채점 구간: 0~19 평소, 20~39 낮음, 40~69 주의, 70~84 높음, 85~100 매우 높음. 1트랙 기준값은 70(`RISK_SCORE_THRESHOLD`, '높음' 구간의 시작). 화면에는 `점수/100`과 기준값, 판정 사유를 함께 표시한다. 실제 LLM 점수 분포로 4주 데이터를 돌려 본 뒤 조정한다 |
 | 2026-11-30 | 목록·상세 응답 추가 필드 | API-05에 `risk_max`, `risk_threshold`, 항목별 `review_rules`. API-06에 `risk_max`, `risk_threshold`. 화면 표시용이고 기존 필드는 그대로다 |
-| 2026-11-30 | 재전달 대상(API-10) | 허용 목록 중 이 보고서의 성공(SENT) 이력이 없는 수신자에게만 보낸다. 대상이 남지 않으면 `DELIVERED`. 요청 본문은 읽지 않고, 본문이 있으면 보안 이벤트만 남긴다 |
+| 2026-11-30 | 재전달 대상(API-10) | 허용 목록 중 이 보고서의 성공(SENT) 이력이 없는 수신자에게만 보낸다. 대상이 남지 않으면 `DELIVERED`. 요청 본문은 읽지 않고, 본문이 있으면 보안 이벤트만 남긴다. (2026-12-08 바뀜: 받는 상태와 끊긴 게시 복구는 아래 `[T7-4-6]` 행과 8.4 API-10) |
 | 2026-11-30 | 읽음 기록 대상(협의 8) | 수신자 역할만 기록한다. 검토자·작성자가 호출하면 403 |
 | 2026-11-30 | 수신자 변경(API-11 PUT) | 목록 전체 교체. 빠진 주소는 지우지 않고 `active=false` |
 | 2026-11-30 | 미래 날짜 상담 | 접수일시가 현재보다 미래인 행이 있으면 업로드를 거부한다. 가상 데이터 파일은 12/27까지 만들어 두었지만 개발 DB에는 지난 주(W01~W48)만 넣는다. `load_samples`는 아직 오지 않은 주를 건너뛴다 |
@@ -938,6 +954,9 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-11-30 | 비밀번호 없는 계정의 탈퇴(통제 4) | Google로만 로그인하는 계정은 비밀번호 대신 '로그인한 지 10분 이내'를 확인한다. 지났으면 400 `RELOGIN_REQUIRED` |
 | 2026-11-30 | 게시 조건 표시 방식 | 점수 구간만 보여 주면 점수로 트랙이 정해지는 것처럼 읽혀, 보고서마다 조건 ①판정 사유 ②AI 위험도의 결과(통과·승인 필요)를 따로 보여 준다. 판정 규칙은 그대로다 |
 | 2026-11-30 | DB 계정 분리 | 계정 2개. 소유자 계정(`MIGRATION_DATABASE_URL`)은 마이그레이션·시드·테스트 DB 정리에만, 앱 계정 `cs_app`(`DATABASE_URL`)은 서버 실행과 API 시험에 쓴다. 앱 계정 권한은 업무 테이블 SELECT·INSERT·UPDATE, `security_events`는 INSERT만. 권한 SQL은 `backend/scripts/db_roles.sql`(RDS 공용). `MIGRATION_DATABASE_URL`은 `docs/contract.md` 4·8절에 없는 변수라, 팀 저장소에 올릴 때 인프라 담당 리뷰로 추가한다 |
+| 2026-12-08 | 보안 1차 검증 수정 `[T7-4-5]` | 보안 담당 1차 검증(12/8)의 풀스택 수정. ① F-W3-09-01: 주민번호 공백 구분·전화 괄호 형태·계좌 공백 구분을 가린다. 공백 구분 계좌는 계좌·은행·입금·환불 같은 낱말이 곁에 있을 때만, 운송장·송장·바코드·접수번호·주문번호 바로 뒤 숫자는 계좌로 보지 않는다 ② F-W3-09-02: 상품명도 지시문 검사·개인정보 가림·R1 대상. 업로드에서 상품명 100자 초과·`<`·`>`·줄바꿈 거부(400). 보고서 표·집계값·AI 입력에는 안전한 상품명만, R2 건수는 그대로 ③ F-W3-09-03: 보고서를 만들 때 8절·`metrics_json`의 이슈 조치 내용·결과를 가리고, 가린 것이 있으면 R1로 1트랙·보안 기록. 저장할 때 가리기는 보안 담당 답을 받은 뒤(→ `[T7-4-7]`에서 구현) ④ F-W3-01: 게시를 먼저 차지한 작업만 발송, 재전달(API-10)은 `DELIVERED`·`DELIVERY_FAILED`에서만(게시 중 409, 버튼도 같음), 재전달은 보고서 행 잠금 안에서. DB 인덱스·마이그레이션 없음 ⑤ 기록 보완: 2단계 인증 코드 오류에 `user_id`, 사유 확인 없는 승인(400) 기록 ⑥ 오탐률 3.0%(6/200) → 1.5%(3/200), pytest 769 → 803. 남은 것: 저장할 때 가리기, 지시문 오탐 3건, 게시가 끊긴 보고서의 복구 방법(재전달이 게시 중에는 409가 되어 예전 복구 길이 없어짐 → 아래 `[T7-4-6]` 행에서 해결). 자세한 내용 `docs/memo-security.md` 7.7 |
+| 2026-12-08 | 보안 수정 후속 `[T7-4-6]` | ① 재전달(API-10) 조건: 게시가 끝난 `DELIVERED`·`DELIVERY_FAILED`, 그리고 게시 중(`APPROVED`·`AUTO_APPROVED`)이라도 끊긴 게시(게시 시각이 `REDELIVER_STALE_MINUTES`(기본 10분)보다 오래됨: 기록 없는 수신자에게 이어서 보냄 / 게시 시각이 없고 승인 시각이 설정 분보다 오래됨: 게시를 다시 실행). 설정은 코드 기본값과 `.env.example`에만 둔다(인프라 설정 변경 없음) ② 게시 작업은 수신자마다 행 잠금 안에서 '보내는 중' 기록(DB 값 `FAILED`, CHECK 제약 때문에 새 상태 값을 쓰지 않음)을 먼저 남기고 보낸다. API-15·화면에는 `SENDING`(결과 확인 전)으로 보이고 실패로 세지 않는다 ③ 자동 게시는 생성이 끝날 때 `approved_at`을 남긴다(`approved_by`는 비움) ④ 보내는 중에 끊긴 수신자는 받았는지 알 수 없어, 기록이 10분보다 오래된 뒤 재전달하면 두 번 받을 수 있다: 누락보다 중복을 택함 ⑤ 상품명: `<`·`>` 저장, 줄바꿈·탭은 공백 하나, 200자까지(5.1). AI 입력 데이터 칸의 `<`·`>` 이스케이프(문의내용 포함) ⑥ `purge_pii.py`가 상품명도 가림. 마이그레이션 없음. 자세한 내용 `docs/memo-security.md` 7.7 |
+| 2026-12-08 | 보안 담당 답변 반영 `[T7-4-7]` | ① 오탐률 기준 2% 이하(보안 담당 결정). 현재 1.5%(3/200). NORMAL-0034·0135는 의도된 동작, NORMAL-0011은 공격 시나리오 재실행 뒤 수정 ② 검증 기준: 필수 4유형 공격 시나리오 40개(①·④ 유형은 3회 반복 측정), 1차 측정 완료(12/9 정정, 이전 표기 69개)와 정상 200건. 500건 계획 삭제 ③ F-W3-09-03 저장할 때 가리기(보안 담당 결정): 이슈 조치 입력(API-26)이 조치 내용·결과·메모를 `mask_pii`로 가려 저장하고 이력에도 가린 글만 남긴다. 보안 기록 `guardrail_mask`(`issue_save:종류 fields=N`, 원문 없음). 보고서를 만들 때 가리기는 그대로 두고(기존 원문 대비), 이슈 조치 글 속 가림 표시(`[전화번호]` 등 R1 종류)를 R1 근거로 보아 R1·1트랙·보안 기록이 유지된다. 가림 표시를 R1로 보는 것은 이슈 조치 글뿐이다. 마이그레이션·새 열 없음 ④ 자동 게시 보고서의 `approved_at`은 게시가 허용된 시각, 사람의 승인은 `approved_by`로만 판단. 변경 전 2트랙 보고서는 복구 대상 아님(운영 배포 전) ⑤ 보내는 중에 끊긴 기록이 있으면 `DELIVERY_FAILED` 유지(팀장 확인 필요). '보내는 중'을 `FAILED`+문구로 저장하는 것은 임시 방식, 12/16 동결 뒤 인프라 담당과 `SENDING` 마이그레이션 검토. 자세한 내용 `docs/memo-security.md` 7.7 |
 
 ## 부록 D. 시트(API 28개) 밖에 추가한 것 요약 (2026-12-02 기준)
 

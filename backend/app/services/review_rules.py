@@ -99,17 +99,20 @@ def judge(
     injection_found: bool = False,
     resubmit_note: str | None = None,
     week_mentions: list[str] | None = None,
+    followup_pii: list[str] | None = None,
 ) -> Decision:
     settings = get_settings()
     reasons: list[dict] = []
     issues: list[IssueDraft] = []
 
-    if input_pii or output_pii:
+    if input_pii or output_pii or followup_pii:
         where = []
         if input_pii:
             where.append("문의내용에서 " + "·".join(R1_LABELS.get(k, k) for k in input_pii) + " 형태 발견")
         if output_pii:
             where.append("AI 문장에서 " + "·".join(R1_LABELS.get(k, k) for k in output_pii) + " 형태 발견(가림)")
+        if followup_pii:
+            where.append("지난 이슈 조치 내용에서 " + "·".join(R1_LABELS.get(k, k) for k in followup_pii) + " 형태 발견(가림)")
         reasons.append({"rule": "R1", "detail": ", ".join(where)})
 
     for product, count in _r2(defects_by_product or {}, settings.r2_min_count):

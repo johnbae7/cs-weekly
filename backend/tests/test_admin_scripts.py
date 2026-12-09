@@ -55,6 +55,39 @@ def test_purge_records_kinds_for_old_rows_without_record(client, db, world):
     assert kinds == {"A-1": ["customer", "phone"], "A-2": []}
 
 
+def test_purge_masks_product_name_and_keeps_kinds_recalculation(client, db, world):
+    """정리할 때 상품명도 mask_pii로 가려 저장한다(T7-4-6). 기록이 없는 예전 행의 pii_kinds 재계산은 상품명도 본다."""
+    rows = [
+        {**ROW, "상담ID": "P-1", "상품명": "텀블러 문의 010-1234-5678", "문의내용": "배송이 늦어요"},
+        {**ROW, "상담ID": "P-2", "상품명": "<특가> 무선 이어폰", "문의내용": "배송이 늦어요"},
+        {**ROW, "상담ID": "P-3", "상품명": "", "문의내용": "배송이 늦어요"},
+    ]
+    upload(client, world["uploader"], "a.csv", csv_bytes(rows))
+    db.execute(text("UPDATE consults SET pii_kinds = NULL, received_at = now() - interval '100 days'"))
+    db.commit()
+    assert purge_pii.purge(db, 90)[0] == 3
+    after = {r.consult_id: (r.product_name, r.pii_kinds) for r in db.execute(text("SELECT consult_id, product_name, pii_kinds FROM consults"))}
+    assert after["P-1"][0] == "텀블러 문의 [전화번호]" and "phone" in after["P-1"][1]
+    assert after["P-2"] == ("<특가> 무선 이어폰", [])  # 개인정보 형태가 없으면 그대로
+    assert after["P-3"] == (None, [])
+
+
+def test_purge_masks_customer_values_in_product_name(client, db, world):
+    """상품명에 그 행의 고객명·주문번호가 적혀 있어도 정리한 뒤에는 남지 않는다(PR #7 리뷰 ④, T7-4-12)."""
+    rows = [{
+        **ROW, "상담ID": "P-9", "고객명": "홍비밀", "주문번호": "ORD-20261123-0099",
+        "상품명": "홍비밀님 텀블러 ORD-20261123-0099", "문의내용": "배송이 늦어요",
+    }]
+    upload(client, world["uploader"], "a.csv", csv_bytes(rows))
+    db.execute(text("UPDATE consults SET received_at = now() - interval '100 days'"))
+    db.commit()
+    assert purge_pii.purge(db, 90)[0] == 1
+    after = db.execute(text("SELECT product_name, customer_name, order_no, pii_kinds FROM consults WHERE consult_id = 'P-9'")).one()
+    assert "홍비밀" not in after.product_name and "ORD-20261123-0099" not in after.product_name
+    assert "텀블러" in after.product_name and (after.customer_name, after.order_no) == ("", None)
+    assert "customer" in after.pii_kinds
+
+
 def test_admin_sql_log_keeps_no_personal_data(db):
     admin_sql_log.log(db, "issues", "시험 이슈 삭제\n010-1234-5678 kim@example.com " + "가" * 200, 2)
     event = db.execute(text("SELECT action, target, result, reason FROM security_events")).one()

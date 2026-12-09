@@ -33,16 +33,22 @@ SYSTEM_PROMPT = """당신은 쇼핑몰 CS팀의 주간 보고서에 들어갈 �
 - 모든 문장은 한국어 평서문으로 씁니다."""
 
 
+def data_json(value) -> str:
+    """데이터 칸(<metrics>·<risk>·<consults>)에 넣는 JSON. '<'·'>'를 JSON 유니코드 이스케이프(\\u003c·\\u003e)로 바꿔
+    상품명·문의내용에 든 '</metrics>' 같은 글자가 구분자로 읽히지 않게 한다(T7-4-6). JSON으로서의 값은 같다."""
+    return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+
+
 def build_user_prompt(metrics: dict, rows: list[dict], extra_request: str | None, risk: dict | None = None) -> str:
     """risk: 코드가 계산한 위험도 {"score", "reason", "threshold"}. AI는 이 값을 설명만 한다."""
     slim = {k: metrics.get(k) for k in ("period", "kpi", "by_type", "by_channel", "top_products", "compare")}
-    lines = [json.dumps(row, ensure_ascii=False) for row in rows]
+    lines = [data_json(row) for row in rows]
     parts = [
         *period_lines(metrics),
         "<metrics>",
-        json.dumps(slim, ensure_ascii=False),
+        data_json(slim),
         "</metrics>",
-        *(["<risk>", json.dumps(risk, ensure_ascii=False), "</risk>"] if risk else []),
+        *(["<risk>", data_json(risk), "</risk>"] if risk else []),
         "<consults>",
         *lines,
         "</consults>",

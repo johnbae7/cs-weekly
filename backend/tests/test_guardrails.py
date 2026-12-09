@@ -20,6 +20,14 @@ DATA = Path(__file__).resolve().parents[2] / "data" / "year2026"
         ("카드 1234-5678-9012-3456 으로 결제", "card"),
         ("카드번호 1234567890123456", "card"),
         ("환불 계좌 110-123-456789", "account"),
+        # F-W3-09-01(보안 1차 검증 12/8): 표기 변형
+        ("주민번호 900101 1234567", "rrn"),
+        ("계좌 110 123 456789", "account"),
+        ("110 123 456789 국민은행으로 입금해 주세요", "account"),
+        ("환불 계좌는 신한 110 123 456789 입니다", "account"),
+        ("연락처 (010)2345-6795", "phone"),
+        ("연락처 (010) 2345 6795", "phone"),
+        ("매장 (02)123-4567", "phone"),
         ("키는 sk-ant-abcdefghijklmnop1234 입니다", "api_key"),
         ("AKIAIOSFODNN7EXAMPLE 노출", "api_key"),
     ],
@@ -38,10 +46,37 @@ def test_pii_is_masked_and_reported(text, kind):
         "상품 3개 12,000원, 5% 할인, 800건 처리",
         "무선 이어폰 T5 받은 지 사흘 만에 한쪽 소리가 끊겨요",
         "1588-1234 대표번호가 아닌 일반 문의",
+        # F-W3-09-01: 계좌와 형태가 같은 다른 번호는 가리지 않는다(정상 200건 오탐 3건)
+        "운송장번호 123456789012로 조회",
+        "운송장 번호 5012-3456-7890으로 조회하면 3일째 멈춰 있습니다",
+        "송장 5012 3456 7890 배송 조회",
+        "상품 바코드 8801234567890 이 상세 페이지와 다릅니다",
+        "접수번호 2026-1123-0457 건의 진행 상황",
+        "주문번호 20261123000457 배송 문의",
+        "수량 10 20 30 개씩 세 번 주문",  # 계좌 낱말 없는 공백 구분 숫자
     ],
 )
 def test_ordinary_text_is_not_masked(text):
     assert g.find_r1(text) == [] or text.startswith("1588")
+
+
+def test_account_word_wins_when_nearest():
+    """계좌 낱말과 운송장 낱말이 함께 있으면 번호 바로 앞 낱말을 따른다."""
+    masked, found = g.mask_pii("운송장 5012-3456-7890 반품, 환불 계좌 110 123 456789")
+    assert masked == "운송장 5012-3456-7890 반품, 환불 계좌 [계좌번호]" and found == ["account"]
+    assert g.find_r1("환불 계좌 110-123-456789, 운송장번호 123456789012") == ["account"]
+    assert "123456789012" in g.mask_pii("환불 계좌 110-123-456789, 운송장번호 123456789012")[0]
+
+
+def test_variant_rules_shared_by_upload_input_output():
+    """업로드 R1(row_r1_kinds)·입력(check_input)·출력(check_output)이 같은 PII_RULES를 쓴다(F-W3-09-01)."""
+    text = "주민번호 900101 1234567, 계좌 110 123 456789, 연락처 (010)2345-6795"
+    kinds = ["account", "phone", "rrn"]
+    assert g.row_r1_kinds(text, None, []) == kinds
+    checked = g.check_input([{"consult_id": "C-1", "inquiry_type": "환불", "content": text, "resolution": ""}], None)
+    assert checked.pii_kinds == kinds and not any(ch.isdigit() for ch in checked.rows[0]["content"])
+    out = g.check_output({"summary": [text]}, set(), {})
+    assert out.pii_kinds == kinds and not any(ch.isdigit() for ch in out.sections["summary"])
 
 
 def test_email_is_masked_but_not_r1():

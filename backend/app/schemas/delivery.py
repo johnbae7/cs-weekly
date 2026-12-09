@@ -18,7 +18,7 @@ class DeliveryItem(BaseModel):
     recipient_group: str | None
     name: str | None
     email: str
-    status: str
+    status: str  # SENT·FAILED·SENDING(enums.DELIVERY_DISPLAY_SENDING, 게시 작업이 보내는 중이거나 그 도중 끊김: 실패가 아님, T7-4-6)
     error: str | None
     sent_at: datetime
 

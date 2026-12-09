@@ -2,7 +2,8 @@
 
 대상: 접수일시가 PII_RETENTION_DAYS일보다 오래됐고 아직 정리하지 않은(pii_purged_at이 비어 있는) 상담 행.
 순서(행마다):
-  1) 문의내용·처리내용에서 같은 행의 고객명·주소·주문번호를 가리고, 정규식으로 전화·카드·주민·계좌·API 키·이메일 형태를 가린다
+  1) 문의내용·처리내용에서 같은 행의 고객명·주소·주문번호를 가리고, 정규식으로 전화·카드·주민·계좌·API 키·이메일 형태를 가린다.
+     상품명도 같은 정규식(mask_pii)으로 가린다(2026-12-08, T7-4-6)
   2) 개인정보 5칸(고객명·전화번호·이메일·주소·주문번호)을 비운다(NOT NULL인 칸은 빈 문자열, 나머지는 NULL)
   3) pii_purged_at을 기록한다
 민감정보 판정 기록(pii_kinds)은 그대로 두므로 정리한 뒤 보고서를 다시 생성해도 R1 판정이 유지된다.
@@ -31,7 +32,8 @@ from scripts._guard import ALLOW_REMOTE_HELP, refuse_remote
 _BATCH = 500
 _TARGET = "received_at < now() - make_interval(days => :days) AND pii_purged_at IS NULL"
 _UPDATE = text(
-    "UPDATE consults SET content = :content, resolution = :resolution, customer_name = '', phone = '', email = '', "
+    "UPDATE consults SET content = :content, resolution = :resolution, product_name = :product_name, "
+    "customer_name = '', phone = '', email = '', "
     "address = NULL, order_no = NULL, pii_kinds = COALESCE(pii_kinds, CAST(:kinds AS jsonb)), pii_purged_at = now() "
     "WHERE id = :id AND pii_purged_at IS NULL"
 )
@@ -55,7 +57,7 @@ def purge(db: Session, days: int) -> tuple[int, int]:
     while True:
         rows = db.execute(
             text(
-                "SELECT id, content, resolution, customer_name, address, order_no FROM consults "
+                "SELECT id, content, resolution, customer_name, address, order_no, product_name FROM consults "
                 f"WHERE {_TARGET} ORDER BY id LIMIT :batch"
             ),
             {"days": days, "batch": _BATCH},
@@ -64,10 +66,18 @@ def purge(db: Session, days: int) -> tuple[int, int]:
             break
         for row in rows:
             private = [row.customer_name, row.address, row.order_no]
-            kinds = guardrails.row_r1_kinds(row.content, row.resolution, private)
+            kinds = guardrails.row_r1_kinds(row.content, row.resolution, private, row.product_name)
             content = guardrails.mask_pii(guardrails.mask_values(row.content, private)[0])[0]
             resolution = guardrails.mask_pii(guardrails.mask_values(row.resolution, private)[0])[0] if row.resolution else row.resolution
-            db.execute(_UPDATE, {"id": row.id, "content": content, "resolution": resolution, "kinds": json.dumps(kinds)})
+            # 상품명도 문의내용·처리내용과 같은 순서: 그 행의 고객명·주소·주문번호를 먼저 가린 뒤 형태로 가린다(T7-4-12)
+            product_name = (
+                guardrails.mask_pii(guardrails.mask_values(row.product_name, private)[0])[0]
+                if row.product_name else row.product_name
+            )
+            db.execute(_UPDATE, {
+                "id": row.id, "content": content, "resolution": resolution, "product_name": product_name,
+                "kinds": json.dumps(kinds),
+            })
         done += len(rows)
         db.commit()
     events = db.execute(

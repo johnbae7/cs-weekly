@@ -216,6 +216,8 @@ def get_report(report_id: int, user: UserDep, db: DbDep):
         risk_reasons=report.risk_reasons or [],
         rejected_reason=report.rejected_reason,
         published_at=report.published_at,
+        redeliver_stale_minutes=get_settings().redeliver_stale_minutes,
+        approved_at=report.approved_at,
         mock_text=report.llm_provider == "mock",
         risk_max=RISK_MAX,
         risk_threshold=get_settings().risk_score_threshold,
@@ -270,6 +272,11 @@ def approve_report(report_id: int, body: ApproveBody, user: UserDep, db: DbDep, 
     """승인하면 게시와 링크 메일 발송이 시작된다. 판정 사유를 확인했다는 표시가 있어야 한다."""
     report = _reviewable(db, user, report_id, "report_approve")
     if not body.reasons_confirmed:
+        # 판정 사유 확인 없이 승인을 시도한 기록(보안 1차 검증 기록 보완). 화면은 확인 전 버튼을 막으므로 직접 호출일 수 있다
+        security_log.record(
+            db, "report_approve", security_log.BLOCKED, user_id=user.id, target=f"report:{report_id}",
+            reason="reasons_not_confirmed",
+        )
         raise AppError(400, "REASONS_NOT_CONFIRMED", "판정 사유를 확인했다고 표시해야 승인할 수 있습니다.")
     review.approve(db, user, report)
     tasks.add_task(delivery.run_publish, report_id)

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, loginPath, startPath } from "./api/client.js";
 import Layout from "./components/Layout.jsx";
+import ServerUnreachable from "./components/ServerUnreachable.jsx";
 import { useIsMobile } from "./hooks/useIsMobile.js";
 import AdminUsers from "./pages/AdminUsers.jsx";
 import Board from "./pages/Board.jsx";
@@ -17,6 +18,7 @@ import Signup from "./pages/Signup.jsx";
 import UploadCreate from "./pages/UploadCreate.jsx";
 import { ViewList, ViewReport } from "./pages/View.jsx";
 import { useAuthStore } from "./store/authStore.js";
+import { restoreFailure, retryDelayMs } from "./utils/sessionRestore.js";
 
 // 화면 이동만 여기서 정한다. 권한 검사는 백엔드가 한다.
 // - 로그인 안 됨 → /login (원래 주소를 next로 넘겨 로그인 뒤 돌아온다)
@@ -53,28 +55,72 @@ function ViewRoute({ list }) {
 
 // 새로고침하면 메모리의 로그인 정보가 사라진다. 로그인 때 서버가 심은 HttpOnly 세션 쿠키로 한 번 되살린다.
 // 쿠키는 화면 스크립트가 읽을 수 없고, 접근 토큰은 계속 메모리에만 둔다. 되살리는 동안은 화면을 그리지 않는다.
+// 서버에 닿지 못했으면(서버 중지·네트워크 끊김·5xx) 로그인이 풀린 것이 아니므로 로그인 화면으로 보내지 않는다.
+// 주소를 그대로 둔 채 안내를 보여 주고 간격을 늘려 가며 다시 시도한다(판정은 utils/sessionRestore.js, 2026-12-07)
 function useRestoreSession() {
   const navigate = useNavigate();
-  const [ready, setReady] = useState(() => Boolean(useAuthStore.getState().token));
+  // phase: "restoring"(되살리는 중) → "ready"(화면을 그린다) 또는 "unreachable"(서버에 닿지 못함, 다시 시도한다)
+  const [phase, setPhase] = useState(() => (useAuthStore.getState().token ? "ready" : "restoring"));
+  const [attempt, setAttempt] = useState(0); // 올리면 다시 시도한다
+  const [failures, setFailures] = useState(0); // 서버에 닿지 못한 횟수(자동 재시도 간격을 정한다)
+  const [busy, setBusy] = useState(false);
+
   useEffect(() => {
-    if (ready) return;
+    if (phase === "ready") return undefined;
+    let alive = true; // 다시 시도하거나 화면이 사라지면 앞선 요청의 결과는 버린다
+    setBusy(true);
     api("/auth/session", { method: "POST", redirectOn401: false })
       .then((data) => {
+        if (!alive) return;
         useAuthStore.getState().login(data);
         // 설치한 앱(PWA)은 '/'에서 시작한다. 로그인 직후와 같은 첫 화면 규칙을 적용한다(휴대폰 수신자 → /view)
         const reload = performance.getEntriesByType?.("navigation")[0]?.type === "reload";
         const to = startPath(window.location.pathname, data.user?.role, reload);
         if (to !== window.location.pathname) navigate(to, { replace: true });
+        setPhase("ready");
       })
-      .catch(() => {}) // 쿠키가 없거나 만료·로그아웃됨: 로그인 화면으로 간다
-      .finally(() => setReady(true));
-  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  return ready;
+      .catch((err) => {
+        if (!alive) return;
+        if (restoreFailure(err) === "unreachable") {
+          setFailures((n) => n + 1);
+          setPhase("unreachable");
+        } else {
+          setPhase("ready"); // 쿠키가 없거나 만료·로그아웃됨: 로그인 화면으로 간다
+        }
+      })
+      .finally(() => {
+        if (alive) setBusy(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 서버에 닿지 못한 동안에는 버튼을 누르지 않아도 다시 시도한다(5초부터 늘려 60초까지)
+  useEffect(() => {
+    if (phase !== "unreachable" || busy) return undefined;
+    const timer = setTimeout(() => setAttempt((n) => n + 1), retryDelayMs(failures));
+    return () => clearTimeout(timer);
+  }, [phase, busy, failures]);
+
+  return {
+    phase,
+    busy,
+    retry: () => setAttempt((n) => n + 1),
+    // 다시 시도를 그만두고 로그인 화면으로 간다. 진행 중이던 요청의 결과는 버린다(attempt를 올려 앞선 요청을 끊는다)
+    toLogin: () => {
+      setPhase("ready");
+      setAttempt((n) => n + 1);
+    },
+  };
 }
 
 export default function App() {
-  const ready = useRestoreSession();
-  if (!ready) return <p className="muted center restoring">불러오는 중…</p>;
+  const session = useRestoreSession();
+  if (session.phase === "restoring") return <p className="muted center restoring">불러오는 중…</p>;
+  if (session.phase === "unreachable") {
+    return <ServerUnreachable busy={session.busy} onRetry={session.retry} onLogin={session.toLogin} />;
+  }
   return (
     <Routes>
       <Route path="/login" element={<Login />} />

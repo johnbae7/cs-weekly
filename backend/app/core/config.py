@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     generation_max_concurrent_per_user: int = 2  # 한 작성자가 동시에 생성 중일 수 있는 보고서 수
     generation_max_per_hour: int = 20  # 한 작성자의 시간당 생성 요청
     remind_min_interval_seconds: int = 600  # 같은 보고서의 재알림·재전달 최소 간격
+    # 게시가 끊긴 보고서 복구(2026-12-08, T7-4-6): 게시 시각(published_at)이 이 분보다 오래됐는데 아직 게시 중
+    # (APPROVED·AUTO_APPROVED)이면 재전달(API-10)로 이어서 보낼 수 있다. 판정은 services/delivery.py
+    redeliver_stale_minutes: int = 10
 
     # 검토자 2단계 인증(T-07): 검토자가 비밀번호로 로그인하면 계정 이메일로 6자리 코드를 보내 한 번 더 확인한다
     mfa_reviewer_enabled: bool = True

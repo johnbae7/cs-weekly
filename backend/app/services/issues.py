@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import AppError
 from app.models import Issue, IssueHistory, Report, Upload, User
-from app.services import security_log
+from app.services import guardrails, security_log
 from app.services.reports import can_view, can_view_overview
 from app.services.review_rules import IssueDraft, department_for
 
@@ -174,6 +174,44 @@ def followups(db: Session) -> list[dict]:
     ]
 
 
+FOLLOWUP_TEXT_KEYS = ("action_note", "action_result", "note")  # 8절·metrics_json에 실리는 사람이 쓴 글(메모는 지금은 싣지 않지만 실리면 같이 가린다)
+
+
+# 저장할 때 가린 자리 표시(예: [전화번호]) → R1 종류. 이슈 조치 내용·결과·메모에서만 R1 근거로 본다(T7-4-7).
+# 문의내용·처리내용·상품명 같은 다른 칸에는 쓰지 않는다(그 칸들은 업로드 때 원문으로 판정해 consults.pii_kinds에 남긴다)
+SAVED_MASK_R1 = {token: kind for kind, token, _ in guardrails.PII_RULES}
+
+
+def masked_r1_kinds(text: str | None) -> list[str]:
+    """저장할 때 가려 둔 자리 표시에서 R1 종류를 찾는다. 이슈 조치 글 전용."""
+    if not text:
+        return []
+    return sorted({kind for token, kind in SAVED_MASK_R1.items() if token in text})
+
+
+def mask_followups(rows: list[dict]) -> tuple[list[str], int]:
+    """8절에 실을 조치 내용·결과·메모의 개인정보 형태를 가린다(F-W3-09-03, 보고서를 만들 때 가리기).
+
+    rows를 그 자리에서 고치고 (발견한 R1 종류, 가린 이슈 수)를 돌려준다. 이슈 테이블은 바꾸지 않는다.
+    저장할 때 이미 가린 글(T7-4-7)은 원문이 없으므로 자리 표시([전화번호] 등)를 R1 근거로 본다.
+    그래서 저장할 때 개인정보가 있었다는 사실이 이 보고서의 R1·1트랙·보안 기록에 그대로 남는다.
+    저장할 때 가리기 전에 들어간 원문은 여기서 가린다.
+    """
+    kinds: set[str] = set()
+    hit_rows = 0
+    for row in rows:
+        hit = False
+        for key in FOLLOWUP_TEXT_KEYS:
+            if row.get(key):
+                saved = masked_r1_kinds(row[key])
+                row[key], found = guardrails.mask_pii(row[key])
+                r1 = sorted({k for k in found if k in guardrails.R1_KINDS} | set(saved))
+                kinds.update(r1)
+                hit = hit or bool(r1)
+        hit_rows += hit
+    return sorted(kinds), hit_rows
+
+
 def _serialize(
     issue: Issue, updater_name: str | None, updater_status: str | None, previous: Issue | None,
     updater_role: str | None = None,
@@ -321,6 +359,23 @@ def update_issue(db: Session, user: User, issue: Issue, changes: dict) -> dict:
             values[key] = changes[key].strip() or None
     if changes.get("note") is not None and is_reviewer:  # 메모는 검토자만. 수신자가 보내면 무시한다
         values["note"] = changes["note"].strip() or None
+    # 저장할 때 가리기(F-W3-09-03, 보안 담당 결정 12/8, T7-4-7): 조치 내용·결과·메모의 개인정보 형태를 가려 저장한다.
+    # 이력(issue_history)에도 가린 글이 남는다. 보고서를 만들 때 가리기는 그대로 둔다(이미 저장된 원문 대비)
+    # 이메일도 가린다(고객 이메일도 개인정보, T7-4-12 유지 결정). 보안 기록은 R1 종류(mask_followups·보고서 R1과 같은
+    # 기준 guardrails.R1_KINDS)와 그 밖의 종류(이메일 등, 가린 칸 수)를 나눠 적는다. 예: issue_save:phone email=1 fields=1
+    r1_kinds: set[str] = set()
+    other_fields: dict[str, int] = {}
+    masked_fields = 0
+    for key in FOLLOWUP_TEXT_KEYS:
+        if values.get(key):
+            values[key], found = guardrails.mask_pii(values[key])
+            if found:
+                masked_fields += 1
+                for kind in set(found):
+                    if kind in guardrails.R1_KINDS:
+                        r1_kinds.add(kind)
+                    else:
+                        other_fields[kind] = other_fields.get(kind, 0) + 1
 
     note = values.get("action_note", issue.action_note)
     result = values.get("action_result", issue.action_result)
@@ -345,5 +400,11 @@ def update_issue(db: Session, user: User, issue: Issue, changes: dict) -> dict:
         db, "issue_update", security_log.ALLOWED, user_id=user.id, target=target,
         reason=f"{old}->{new}" if new != old else "edit", commit=False,
     )
+    if masked_fields:  # 종류와 칸 수만 남긴다(원문은 남기지 않는다). R1 종류가 없으면 '-'
+        others = "".join(f" {kind}={count}" for kind, count in sorted(other_fields.items()))
+        security_log.record(
+            db, "guardrail_mask", security_log.BLOCKED, user_id=user.id, target=target,
+            reason=f"issue_save:{','.join(sorted(r1_kinds)) or '-'}{others} fields={masked_fields}", commit=False,
+        )
     db.commit()
     return get_serialized(db, issue.id, user)

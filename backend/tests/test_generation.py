@@ -391,11 +391,12 @@ def test_list_and_detail_are_scoped(client, db, uploader, llm):
 def test_report_html_escapes_content(client, db, uploader, llm):
     """U-2: 상담 내용·AI 문장의 태그가 실행되지 않고 글자로 나온다."""
     llm["replies"]["claude"] = {**GOOD, "summary": ['<script>alert("x")</script>', "<img src=x onerror=alert(1)>", "끝"]}
-    rows = [{**ROWS[0], "상품명": "<b>굵게</b>"}]
+    # 상품명의 '<', '>'는 업로드에서 거부한다(F-W3-09-02). 남는 특수문자(&)가 글자로 나오는지 본다
+    rows = [{**ROWS[0], "상품명": "A&B 텀블러"}]
     _create(client, uploader, upload_id=_upload_rows(client, uploader, rows))
     html = client.get("/api/reports/1", headers=auth(uploader)).json()["report_html"]
     assert "<script>alert" not in html and "&lt;script&gt;" in html
-    assert "<img src=x" not in html and "&lt;b&gt;굵게&lt;/b&gt;" in html
+    assert "<img src=x" not in html and "A&amp;B 텀블러" in html
     assert "<script" not in html.lower() and "javascript:" not in html.lower()
 
 
