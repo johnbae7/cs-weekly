@@ -30,7 +30,7 @@
 
 ## 3. 주기적으로 돌릴 것 (앱 안에 스케줄러가 없음)
 
-- `python -m scripts.purge_pii --days <N> --apply`: 보존 기간이 지난 상담의 개인정보 열과 본문 속 개인정보를 지웁니다. 되돌릴 수 없으므로 먼저 백업합니다. 주기와 기간은 아직 정하지 않았습니다. → 결정: 30일, 평일 10시 CronJob(2026-12-07, 11-11). 배포에서는 아직 꺼 둠. 인프라 담당이 다음 기동 때 백업·건수 확인 뒤 켤 예정(2026-12-15). (2026-12-15 현재 동작에 맞춤)
+- `python -m scripts.purge_pii --days <N> --apply`: 보존 기간이 지난 상담의 개인정보 열과 본문 속 개인정보를 지웁니다. 되돌릴 수 없으므로 먼저 백업합니다. 주기와 기간은 아직 정하지 않았습니다. → 결정: 30일, 평일 10시 CronJob(2026-12-07, 11-11). 배포에서 켜짐(2026-12-15, 평일 10시 실행, 접수일시 30일 기준). (2026-12-15 현재 동작에 맞춤)
 - 운영자가 DB를 직접 고쳤을 때 `python -m scripts.admin_sql_log …`로 기록을 남깁니다.
 
 ## 4. 로그
@@ -128,7 +128,7 @@ backend 이미지에는 `app/`·`alembic.ini`·`migrations/`만 들어갑니다.
 
 | 번호 | 요청 | 내용 |
 |---|---|---|
-| 11-11 | `purge_pii` **CronJob을 만들어 주십시오** (개인정보 보관 기간 30일, 팀장 결정 2026-12-07) | 명령 `python -m scripts.purge_pii --apply --allow-remote`(`--apply`가 없으면 건수만 셈). 소유자 계정 비밀값(`MIGRATION_DATABASE_URL`)과 ConfigMap `PII_RETENTION_DAYS=30`을 넣습니다. 시각은 `timeZone: "Asia/Seoul"`, `schedule: "0 10 * * 1-5"`(평일 10시, 가동 시간 09~18시 안). 이미지에 `scripts/`가 들어간 뒤에만 동작합니다(11-4). **첫 실행에서 가상 데이터의 개인정보가 거의 전부 정리되고 되돌릴 수 없습니다.** contract.md 4절 운영 시간 조건 (가) → 실제: CronJob 설정은 만들어졌고(`purgePii.enabled: false`) 배포에서는 아직 꺼 둠. 인프라 담당이 다음 기동 때 백업·건수 확인 뒤 켤 예정(2026-12-15) (2026-12-15 현재 동작에 맞춤) |
+| 11-11 | `purge_pii` **CronJob을 만들어 주십시오** (개인정보 보관 기간 30일, 팀장 결정 2026-12-07) | 명령 `python -m scripts.purge_pii --apply --allow-remote`(`--apply`가 없으면 건수만 셈). 소유자 계정 비밀값(`MIGRATION_DATABASE_URL`)과 ConfigMap `PII_RETENTION_DAYS=30`을 넣습니다. 시각은 `timeZone: "Asia/Seoul"`, `schedule: "0 10 * * 1-5"`(평일 10시, 가동 시간 09~18시 안). 이미지에 `scripts/`가 들어간 뒤에만 동작합니다(11-4). **첫 실행에서 가상 데이터의 개인정보가 거의 전부 정리되고 되돌릴 수 없습니다.** contract.md 4절 운영 시간 조건 (가) → 실제: CronJob 설정은 만들어졌고(`purgePii.enabled: true`) 배포에서 켜짐(2026-12-15, 평일 10시 실행, 접수일시 30일 기준) (2026-12-15 현재 동작에 맞춤) |
 
 - 참고: `apply_roles --password-env`는 비밀번호를 평문으로 보내지 않고 SCRAM-SHA-256 값을 만들어 보냅니다(DB 서버 문장 로그에 평문이 남지 않음). SASLprep 정규화를 하지 않으므로 **배포용 cs_app 비밀번호는 인프라 담당이 ASCII 값(`openssl rand -base64 32` 등)으로 생성**합니다(PR #4 답변, 2026-12-03).
 
