@@ -12,25 +12,61 @@
 | W3-05 | 화면 3(보고서 상세: 검토·승인·전달 이력), 역할별 버튼 | F-5, F-7 |
 | W4-01, W5-01 | 오류 처리 보완, 최종 버그 수정 (백엔드 담당과 공동) | F-11 |
 
-## 2. 폴더 구조 (시트 「풀스택아키텍처」 프론트엔드 구성과 동일)
+## 2. 폴더 구조 (실제 파일 기준) (2026-12-15 현재 동작에 맞춤)
+
+아래 목록 전체를 `git ls-files` 기준으로 맞췄습니다(`*.test.js`는 생략).
 
 ```
 frontend/
 ├── src/
-│   ├── main.jsx
+│   ├── main.jsx             시작 파일, 서비스 워커 등록(배포 빌드만)
 │   ├── App.jsx              라우팅, 로그인 안 됐으면 /login으로
-│   ├── api/client.js        fetch 래퍼: 토큰 자동 첨부, 401이면 로그인 화면으로
-│   ├── store/authStore.js   zustand: 토큰·역할·그룹만 저장
-│   ├── constants/status.js  보고서 상태·역할 이름 (루트 CLAUDE.md 5절과 동일하게)
+│   ├── styles.css           공통 스타일
+│   ├── toast.js             짧은 알림 띄우기
+│   ├── api/client.js        fetch 래퍼: 토큰 자동 첨부, 401이면 로그인 화면으로, 돌아갈 주소 검사
+│   ├── store/authStore.js   zustand: 로그인 정보(토큰·역할·그룹·계정 상태 등)만 저장
+│   ├── constants/
+│   │   ├── password.js      비밀번호 규칙 안내
+│   │   └── status.js        보고서 상태·역할 이름 (백엔드 enums.py와 같은 값)
+│   ├── hooks/useIsMobile.js 휴대폰 폭 판단
 │   ├── pages/
-│   │   ├── Login.jsx        화면 4
-│   │   ├── ReportList.jsx   화면 1
-│   │   ├── UploadCreate.jsx 화면 2
-│   │   └── ReportDetail.jsx 화면 3
-│   └── components/
-│       ├── ReportView.jsx   보고서 HTML을 iframe sandbox(srcdoc)로 표시
-│       ├── StatusBadge.jsx  상태 배지
-│       └── DeliveryTable.jsx 전달 이력 표
+│   │   ├── AdminUsers.jsx   화면 7: 열람 승인(사용자 관리)
+│   │   ├── Board.jsx        화면 1: CS보고게시판
+│   │   ├── Compare.jsx      주간·월간 비교 분석 (조회 전용)
+│   │   ├── Help.jsx         사용 방법
+│   │   ├── Issues.jsx       화면 6: 이슈·추이
+│   │   ├── Login.jsx        화면 4: 로그인
+│   │   ├── OAuthCallback.jsx Google 로그인에서 돌아오는 화면
+│   │   ├── PasswordReset.jsx 비밀번호 찾기·재설정
+│   │   ├── Pending.jsx      열람 승인 전·거절·비활성 안내
+│   │   ├── ReportDetail.jsx 화면 3: 보고서 상세
+│   │   ├── Signup.jsx       화면 5: 회원가입
+│   │   ├── UploadCreate.jsx 화면 2: 업로드·생성
+│   │   └── View.jsx         열람 전용 화면 (휴대폰)
+│   ├── components/
+│   │   ├── AuthShell.jsx    로그인·회원가입 공통 틀
+│   │   ├── Brand.jsx        서비스 이름 표시
+│   │   ├── ChartPanel.jsx   그래프 묶음
+│   │   ├── DeliveryTable.jsx 전달 이력 표, 재전달
+│   │   ├── Dialog.jsx       확인 창
+│   │   ├── Empty.jsx        내용이 없을 때의 안내
+│   │   ├── GoogleButton.jsx Google 로그인 버튼
+│   │   ├── Layout.jsx       사이드바·메뉴
+│   │   ├── ReadStatus.jsx   열람 현황, 미열람 재알림
+│   │   ├── ReportView.jsx   보고서 HTML을 iframe sandbox(srcdoc)로 표시
+│   │   ├── ReviewPanel.jsx  문장 수정·승인·반려
+│   │   ├── ServerUnreachable.jsx 서버에 닿지 못했을 때의 안내
+│   │   ├── StatusBadge.jsx  상태 배지, 위험도 표시
+│   │   └── Toaster.jsx      짧은 알림 표시
+│   └── utils/
+│       ├── helpAudience.js  사용 방법에서 역할별로 보일 내용
+│       ├── issueAccess.js   이슈·추이 화면 표시 규칙
+│       ├── newerReport.js   더 최신 보고서 안내
+│       ├── redeliver.js     재전달 버튼을 누를 수 있는 조건
+│       └── sessionRestore.js 로그인 되살리기 실패 때의 이동 규칙
+├── public/                  파비콘·앱 아이콘, manifest.webmanifest, sw.js(서비스 워커)
+├── index.html
+├── package.json, package-lock.json
 ├── vite.config.js           개발 중 /api → http://localhost:8000 프록시
 ├── nginx.conf               배포용 (비루트 nginx, 8080, SPA 새로고침 대응)
 └── Dockerfile

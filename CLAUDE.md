@@ -99,7 +99,7 @@ Q-7 권한 기반 RAG는 12/4 결정 전까지 구현하지 않습니다.
 | 번호 | 결정 | 이유 |
 |---|---|---|
 | AD-1 | LLM은 업체별 호출 함수 + 실패 전환 순서를 환경 변수(`LLM_PROVIDER_ORDER`)로 관리 | 한 업체 장애·사용량 한도 초과에도 보고서 생성 유지 |
-| AD-2 | 백엔드 시작 시 오래된 `GENERATING`을 `GENERATION_FAILED`로 변경 | 파드 종료 후 멈춘 보고서 방지(D-4) |
+| AD-2 | 60초마다(`GENERATION_SWEEP_SECONDS`) 확인해 300초(`GENERATION_MAX_SECONDS`)를 넘긴 `GENERATING`만 `GENERATION_FAILED`로 변경 (2026-12-15 현재 동작에 맞춤) | 파드 종료 후 멈춘 보고서 방지(D-4) |
 | AD-3 | 보고서 HTML은 Jinja2 autoescape + iframe sandbox | 상담 내용 속 스크립트 실행 차단(U-2) |
 | AD-4 | LLM 호출 전 개인정보 마스킹 | 외부 LLM 업체로 개인정보 유출 방지(공격 ③) |
 | AD-5 | 숫자 절은 SQL 집계, 문장 절만 LLM | 수치 조작 차단, 검토자도 숫자 수정 불가 |
@@ -142,7 +142,7 @@ Q-7 권한 기반 RAG는 12/4 결정 전까지 구현하지 않습니다.
 | 번호 | 내용 | 코드에서 대응 |
 |---|---|---|
 | Q-5 | 업체별 LLM 모델 | `CLAUDE_MODEL`·`GEMINI_MODEL`·`GROQ_MODEL` 환경 변수 → 결정: 배포는 Claude만 사용(`claude-opus-5-5`, Gemini 모델은 비움), Groq 제외(2026-12-03·12-08) |
-| Q-6 | R2(5건)·R3(30%·10건) 기준값 | `backend/app/services/review_rules.py` 상단 상수 한 곳 |
+| Q-6 | R2(5건)·R3(30%·10건) 기준값 | 환경 변수 `R2_MIN_COUNT`·`R3_INCREASE_RATE`·`R3_MIN_COUNT`, 기본값은 `backend/app/core/config.py` (2026-12-15 현재 동작에 맞춤) |
 | Q-7 | 권한 기반 RAG 포함 여부 | 결정 전 구현 금지 |
 | Q-8 | SES 또는 Gmail SMTP | `MAIL_PROVIDER` 환경 변수 → 결정: Gmail SMTP(`smtp`), SES 미사용(2026-11-26) |
 | Q-9 | Ingress 또는 LoadBalancer | 인프라 저장소에서 결정 (앱은 상대 경로 `/api`만 지키면 변경 없음) → 결정: Ingress(Traefik, 2026-12-03 설치), 주소 `https://cs.1pk.kr`(2026-12-10 https 전환) |
