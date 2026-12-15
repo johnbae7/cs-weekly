@@ -46,5 +46,6 @@
 
 ## 개발 DB에 넣기
 
-`cd backend && .venv/bin/python -m scripts.load_samples` — `year2026/`의 CSV 52개를 작성자1(`uploader1@example.com`) 업로드로 넣습니다.
+`cd backend && .venv/bin/python -m scripts.load_samples` — `year2026/`의 CSV 중 지난 주만 작성자1(`uploader1@example.com`) 업로드로 넣습니다.
 업로드 API와 같은 검증·저장 코드를 쓰고, 이미 넣은 주는 건너뜁니다. 아직 오지 않은 주(접수일시가 미래)는 넣지 않으며, 그 주가 지난 뒤 다시 실행하면 들어갑니다. 일부만 넣으려면 `--weeks W47 W48`.
+아직 오지 않은 주까지 52주 전체(39,336건)를 넣으려면 `--include-future`를 붙입니다(시연·검증용, 기본 꺼짐). 로컬이 아닌 DB에는 `--allow-remote` 없이 실행되지 않습니다.
