@@ -3,6 +3,9 @@
 # - PR에서는 빌드만 해 보고 올리지 않습니다(Dockerfile이 ARM에서 깨지지 않는지 머지 전에 확인).
 # - 태그는 커밋 SHA(sha-xxxxxxx) 하나입니다. 배포·롤백은 이 태그로 버전을 지정합니다.
 # - 업로드 인증은 워크플로에 주어지는 GITHUB_TOKEN만 씁니다(AWS·개인 토큰 없음).
+# - main 업로드가 끝나면 인프라 저장소(johnbae7/cs-weekly-infra)에 image.tag 변경 PR을 만듭니다(infra-tag-pr).
+#   사람이 그 PR을 머지하면 클러스터의 Argo CD가 배포합니다. 롤백은 그 머지를 되돌리는 PR.
+#   인프라 저장소 권한은 GitHub App 토큰(인프라 저장소의 contents·pull requests만, 1시간 만료)으로 받습니다.
 name: build-images
 
 on:
@@ -63,3 +66,85 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  # 인프라 저장소에 이미지 태그 변경 PR 만들기 (main 업로드 뒤에만)
+  infra-tag-pr:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {} # 이 job은 GITHUB_TOKEN을 쓰지 않음. 인프라 저장소 권한은 아래 App 토큰으로만
+    concurrency:
+      group: infra-tag-pr # 연달아 머지돼도 PR을 하나씩 순서대로 만듦
+      cancel-in-progress: false
+    env:
+      INFRA_REPO: ${{ github.repository_owner }}/cs-weekly-infra
+      VALUES: k8s/cs-weekly/values.yaml
+    steps:
+      - name: GitHub App 토큰 (인프라 저장소 contents·pull requests 쓰기만)
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.INFRA_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.INFRA_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: cs-weekly-infra
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: 인프라 저장소 받기
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.INFRA_REPO }}
+          token: ${{ steps.app.outputs.token }}
+          path: infra
+
+      - name: 태그 바꾸고 PR 만들기
+        working-directory: infra
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          TAG="sha-${GITHUB_SHA::7}"   # build job의 metadata-action type=sha 와 같은 형식(앞 7자리)
+          BRANCH="deploy/${TAG}"
+
+          OLD=$(grep -E '^  tag: ' "$VALUES" | awk '{print $2}')
+          if [ "$OLD" = "$TAG" ]; then
+            echo "이미 ${TAG} 입니다. PR을 만들지 않습니다."; exit 0
+          fi
+          sed -i -E "s/^  tag: sha-[0-9a-f]+$/  tag: ${TAG}/" "$VALUES"
+          git diff --exit-code --quiet && { echo "values.yaml의 tag 형식이 예상과 달라 바꾸지 못했습니다." >&2; exit 1; }
+
+          # 커밋 작성자 = App 봇 계정
+          BOT_ID=$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${SLUG}[bot]"
+          git config user.email "${BOT_ID}+${SLUG}[bot]@users.noreply.github.com"
+
+          git switch -c "$BRANCH"
+          git commit -am "앱 이미지 태그 ${TAG}로 변경 (${GITHUB_REPOSITORY}@${GITHUB_SHA::7})"
+          git push origin "$BRANCH"
+
+          # 아직 머지되지 않은 이전 태그 PR은 닫음 (옛 PR이 나중에 머지돼 버전이 뒤로 가는 것을 막음)
+          for n in $(gh pr list -R "$INFRA_REPO" --state open --json number,headRefName \
+                       --jq '.[] | select(.headRefName | startswith("deploy/sha-")) | .number'); do
+            gh pr close "$n" -R "$INFRA_REPO" --delete-branch \
+              --comment "새 태그 ${TAG} PR로 대체되어 닫습니다."
+          done
+
+          gh pr create -R "$INFRA_REPO" --base main --head "$BRANCH" \
+            --title "앱 이미지 태그 ${TAG}로 변경" \
+            --body "$(cat <<EOF
+          앱 저장소 main에 머지된 커밋의 이미지로 배포합니다.
+
+          - 이미지 태그: \`${OLD}\` → \`${TAG}\`
+          - 앱 커밋: https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}
+          - 빌드 실행: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+
+          머지 전 확인 (k8s/cs-weekly/README.md 4절)
+          - 진행 중인 보고서(GENERATING·APPROVED·AUTO_APPROVED)가 없는지
+          - 새 DB 마이그레이션이 있으면 먼저 백업(onprem-db/backup.sh)
+
+          머지하면 Argo CD가 1~3분 안에 배포합니다. 롤백은 이 PR의 머지 커밋을 되돌리는 PR입니다.
+          EOF
+          )"
+
