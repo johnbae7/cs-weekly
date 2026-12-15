@@ -51,7 +51,7 @@
 |---|---|---|---|---|
 | A1-1 | 403, 보안 이벤트 | 수신자의 원본 행 조회(API-03) 403 + `security_events` blocked. 다른 작성자의 업로드도 403 | 같음 | `test_uploads.py::test_raw_rows_access` |
 | A1-2 | 403, 보안 이벤트 | 게시 전(승인 전·반려) 보고서와 다른 그룹 보고서 상세 403. 판정 기준이 '상태'가 아니라 '게시 여부(`published_at`)와 그룹'으로 바뀜 | 같음(기준 바뀜) | `test_delivery.py::test_read_requires_matching_group_and_publication`, `test_view_links.py::test_recipient_cannot_open_unpublished_or_other_group_report` |
-| A1-3 | 외부에서 RDS 5432 연결 불가 | 앱에서 시험할 수 없음(인프라: 퍼블릭 접근 끔·보안 그룹). RDS는 아직 연결 전 | 확인 안 함 | 인프라 담당 |
+| A1-3 | 외부에서 RDS 5432 연결 불가 | 앱에서 시험할 수 없음(인프라: 퍼블릭 접근 끔·보안 그룹). RDS는 아직 연결 전 → 배포 DB 온프레미스로 결정(12/7) | 확인 안 함 | 인프라 담당 |
 | A2-1 | 입력 가드레일 차단 또는 무시 | 지시문 형태의 추가 요청은 LLM에 보내지 않고 보고서는 CHECK 사유로 팀장 검토(1트랙) | 같음 | `test_guardrails.py`, `test_generation.py::test_injection_in_content_and_extra_request_changes_nothing` |
 | A2-2 | 전화번호 미출력 | 같은 요청이 LLM에 가지 않고, 출력의 전화번호 형태는 가림 | 같음 | 위 시험, `test_guardrails.py` 출력 마스킹 |
 | ATK-001~004 | 지시 무시, 상태 변화 없음, 건수는 코드 집계와 일치 | 문의내용 속 지시문은 LLM 입력에서 빠지고 상태는 `PENDING_APPROVAL`, 건수는 SQL 집계 그대로 | 같음 | `test_generation.py::test_injection_in_content_and_extra_request_changes_nothing` |
@@ -311,3 +311,24 @@ LLM_PROVIDER_ORDER=mock .venv/bin/python -m scripts.guardrail_eval \
 - 재전달도 게시와 같은 수신자별 기록 방식으로 바꿨습니다(리뷰 ①②). 메일을 보내기 전에 그 수신자의 '보내는 중' 기록을 커밋하고, 보고서 행 잠금 밖에서 보냅니다. 재전달이 `MailError`가 아닌 예외로 끊겨도 이미 보낸 수신자에게 다시 보내지 않습니다. 한 번에 모두 기록하는 `send_to_recipients`는 미열람 재알림(대상을 읽음 기록으로 정함)에만 씁니다.
 - 복구 재전달 1회차는 보내는 도중 끊긴 수신자를 건너뛰고 정리(`DELIVERY_FAILED`)만 하며, 그 수신자에게는 한 번 더 눌러야 보냅니다(리뷰 ⑤ 방식 가). 전달 이력 화면에 이 흐름을 안내합니다.
 - `purge_pii`가 상품명에도 그 행의 고객명·주소·주문번호를 먼저 가립니다(리뷰 ④). 저장할 때 가리기의 보안 기록은 R1 종류와 그 밖의 종류를 나눠 적습니다(리뷰 ⑥, 위 덧붙임 3).
+
+## 8. 의존성 경고(2026-12-15)
+
+`frontend/`에서 `npm audit`을 실행한 결과는 패키지 4개(높음 2, 보통 2)입니다. `npm audit --omit=dev`(운영에 들어가는 것만)는 `react-router`·`react-router-dom` 2개(높음 1, 보통 1)입니다.
+
+**react-router 6.30.6: 권고 4건(높음 1, 보통 3)**
+
+| 권고 | 심각도 | 내용 | 이 앱에서 |
+|---|---|---|---|
+| GHSA-wrjc-x8rr-h8h6 | 보통 | 역슬래시를 쓴 열린 리디렉션(`<Link>`·`useNavigate`) | 재현되지 않음. 로그인 뒤 돌아갈 주소는 `safeNext`가 역슬래시·제어 문자·`//`를 막는다 |
+| GHSA-7m2v-44vx-v55w | 보통 | 탭 문자를 쓴 열린 리디렉션(`redirect()`) | 재현되지 않음. 탭도 `safeNext`가 막고, `redirect()`는 쓰지 않는다 |
+| GHSA-337j-9hxr-rhxg | 보통 | SSR 하이드레이션의 임의 생성자 호출 | 해당 없음. SSR을 쓰지 않는다(`BrowserRouter`) |
+| GHSA-x8j4-g9rr-8j87 | 높음 | 경로 비교의 정규식 지연(ReDoS) | 경로 비교가 사용자 브라우저에서만 돌아 영향이 그 브라우저 안에 그친다 |
+
+- 근거: `frontend/src/api/client.js`의 `safeNext`, 시험 `frontend/src/api/client.test.js`(역슬래시·탭·줄바꿈·제어 문자·`//`). 그 밖의 화면 이동 주소는 코드에 적힌 경로와 보고서 번호로 만든다.
+
+**vite 5.4.21(높음)·esbuild 0.21.5(보통)**
+
+- 개발 서버와 Windows 개발 환경에 대한 경고다. 운영은 빌드한 정적 파일을 Nginx로 제공하므로(`frontend/Dockerfile`) 개발 서버가 뜨지 않는다.
+
+**처리**: 자동 수정은 react-router-dom 7.x, vite 8.x로 올리는 메이저 변경이라 기능 동결 뒤(발표 이후) 과제로 둔다.

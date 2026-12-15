@@ -48,7 +48,7 @@
 |---|---|
 | 백엔드 | Python 3.11(uv로 설치), FastAPI, SQLAlchemy 2, Alembic, psycopg 3, pandas·openpyxl, Jinja2, PyJWT, bcrypt, httpx, anthropic SDK, prometheus-client, pytest, ruff |
 | 프론트엔드 | React, Vite, zustand(로그인 정보만), Recharts, fetch |
-| DB | PostgreSQL. 개발·시험은 각자 로컬 PostgreSQL(공용 Supabase는 쓰지 않았다), 배포는 Amazon RDS. RDS로 옮기는 시점은 미정(11장·13장) |
+| DB | PostgreSQL. 개발·시험은 각자 로컬 PostgreSQL(공용 Supabase는 쓰지 않았다), 배포는 온프레미스 PostgreSQL 18(Tailscale 사설망 + TLS, 2026-12-07 결정. 11장·13장) |
 | LLM | Claude → Gemini 순서로 실패 전환(2026-12-03 Groq 제외: 설정에서만 뺐고 호출 코드는 남겼다. `LLM_PROVIDER_ORDER`에 groq를 넣으면 다시 쓴다) |
 | 메일 | Gmail SMTP(smtplib) |
 
@@ -92,7 +92,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 
 | 변수 | 기본값 | 설명 | 상태 |
 |---|---|---|---|
-| `DATABASE_URL` | (없음) | 앱 계정(`cs_app`) 연결 문자열(개발: 로컬 `cs_weekly`, 배포: Amazon RDS, 끝에 `?sslmode=require`). 권한은 업무 테이블 SELECT·INSERT·UPDATE, `issue_history`는 SELECT·INSERT만, `security_events`는 INSERT만(`scripts/db_roles.sql`). 서버 실행에 쓴다. 연결 시간 제한 3초 | 확정 |
+| `DATABASE_URL` | (없음) | 앱 계정(`cs_app`) 연결 문자열(개발: 로컬 `cs_weekly`, 배포: 온프레미스 PostgreSQL 18, 끝에 `?sslmode=require`). 권한은 업무 테이블 SELECT·INSERT·UPDATE, `issue_history`는 SELECT·INSERT만, `security_events`는 INSERT만(`scripts/db_roles.sql`). 서버 실행에 쓴다. 연결 시간 제한 3초 | 확정 |
 | `MIGRATION_DATABASE_URL` | (없음) | 소유자 계정 연결 문자열. 마이그레이션·시드·비상 복구에만 쓴다. 비면 `DATABASE_URL` | 제안 |
 | `TEST_DATABASE_URL` `TEST_MIGRATION_DATABASE_URL` | (없음) | pytest 전용 DB의 앱 계정·소유자 계정. 비면 DB가 필요한 시험을 건너뛴다 | 제안 |
 | `JWT_SECRET` | (없음) | 토큰 서명 키. 로그인 유지 쿠키(`cs_session`) 서명에도 쓴다. 바꾸면 접근 토큰과 쿠키가 모두 무효가 된다. 비어 있거나 `changeme`이면 시작하지 않는다. 쿠키용 키를 따로 둘지(`SESSION_SECRET`)는 협의(13장) | 확정 |
@@ -110,7 +110,7 @@ frontend/nginx.conf   보안 헤더·캐시 규칙
 | `MAIL_PROVIDER` | `smtp` | `smtp` 또는 `console`(메일을 보내지 않고 로그에 수신자 수만 남김, 로컬용) | `console`은 제안 |
 | `MAIL_AUTH_PROVIDER` | (비어 있음) | 인증 메일(검토자 2단계 인증 코드·비밀번호 재설정 링크)만 따로 정하는 방식(`smtp`·`console`). 비면 `MAIL_PROVIDER`를 따른다(배포는 비워 둠). 보고서·알림 메일은 늘 `MAIL_PROVIDER` | 2026-12-03 추가(개발 서버에서 인증 코드만 실제로 받기 위해) |
 | `MAIL_FROM` `SMTP_USER` `SMTP_PASSWORD` | (없음) | Gmail 발신 주소·계정·앱 비밀번호. `MAIL_FROM`은 `SMTP_USER`와 같은 주소 | 확정 |
-| `APP_BASE_URL` | `http://localhost:5173` | 메일 속 링크 주소(수신자 링크 메일·다시 알림은 `/view/{id}`, 팀장·작성자 메일은 `/reports/{id}`, 비밀번호 재설정) | 미확정 Q-9 |
+| `APP_BASE_URL` | `http://localhost:5173` | 메일 속 링크 주소(수신자 링크 메일·다시 알림은 `/view/{id}`, 팀장·작성자 메일은 `/reports/{id}`, 비밀번호 재설정) | 미확정 Q-9 → 결정: 배포는 `https://cs.1pk.kr`(2026-12-10 https 전환) |
 | `MAIL_ALLOWED_DOMAINS` | (없음) | 수신자 목록에 넣을 수 있는 이메일 도메인(쉼표 구분). 비면 제한 없음 | 제안(T-21) |
 | `NOTIFY_REQUESTER_ENABLED` | `true` | 작성자에게 게시·반려·생성 실패 알림 메일 | 제안 |
 | `UPLOAD_MAX_BYTES` | 5242880 | 업로드 크기 제한(5MB) | 잠정 |
@@ -607,10 +607,10 @@ cd backend && .venv/bin/python -m scripts.set_password --account <이메일>
 - LLM 키가 없을 때: pytest에서는 `llm_client` 호출을 가짜 함수로 바꾼다. 화면 확인용으로 `LLM_PROVIDER_ORDER=mock`을 쓸 수 있게 한다(제안, 집계값과 코드 위험도로 정해진 문장을 돌려준다. 점수는 매기지 않는다).
 - 메일: 개발 서버는 `MAIL_PROVIDER=console`이 기본이다(2026-12-03 팀장 결정, 로컬 `.env`도 console로 바꿈). 보고서·알림 메일은 보내지 않는다. 인증 메일(검토자 2단계 인증 코드·비밀번호 재설정 링크)만 `MAIL_AUTH_PROVIDER=smtp`로 실제 발송한다(2026-12-03 추가: console로 바꾼 뒤 팀장 로그인 코드가 메일로 오지 않고 서버 로그에만 찍혔다). `MAIL_AUTH_PROVIDER`가 비거나 console이면 코드·링크는 서버 로그에 찍힌다. 보고서 메일의 실제 발송은 시연용 DB 서버에서 필요할 때만 셸 환경 변수로 `smtp`를 켜고, 끝나면 console로 되돌린다.
 - 로컬 DB: 개발 `cs_weekly`, 시험 `cs_weekly_test`(brew PostgreSQL 18). 계정은 소유자와 앱 계정 `cs_app` 2개다.
-- RDS로 옮길 때(시점 미정. 개발·시험은 계속 로컬 PostgreSQL): 앱은 `DATABASE_URL`·`MIGRATION_DATABASE_URL`만 바꾼다. Supabase 전용 기능(Data API·Auth·Storage·RLS 정책)을 쓰지 않아 코드는 바꾸지 않는다. 순서: 소유자 계정으로 `alembic upgrade head`(0001~0009) → `python -m scripts.apply_roles --allow-remote`(`db_roles.sql`)로 앱 계정 `cs_app` 만들고 권한 주기 → 연결 문자열 끝에 `?sslmode=require`(T-34). 배포 DB에는 시드를 돌리지 않는다. pytest는 계속 로컬 `cs_weekly_test`에서 돌린다(시험이 매번 테이블을 비우므로 RDS를 시험 DB로 쓰지 않는다). 정할 것: ① RDS는 퍼블릭 접근을 끄므로(AD-6) 로컬 PC에서 바로 붙을 수 없다. 터널(SSM·배스천) 같은 접속 방법을 인프라 담당과 정한다 ② 로컬 개발 DB의 시연 데이터(계정·보고서·이슈·읽음 기록)를 옮길지(`pg_dump` → 복원), 새로 올릴지 ③ 덤프 파일은 저장소에 넣지 않는다.
-- 빈 DB 만드는 순서(2026-12-03 임시 DB로 두 번 예행, 0009 포함): ① 소유자 계정으로 `alembic upgrade head` ② `python -m scripts.apply_roles`(psql 없이 `db_roles.sql` 실행, 앱 계정 `cs_app` 권한. 계정이 없으면 만들고, 비밀번호는 `--password-env`로 정한다. 2026-12-03 추가) ③ `python -m scripts.seed` ④ `python -m scripts.load_samples`(아직 오지 않은 주는 넣지 않는다) ⑤ 필요하면 `python -m scripts.backfill_reports`. 슈퍼유저가 아닌 소유자(역할 생성 권한만)로도 ①②가 통과했다. 확장은 쓰지 않는다(JSONB·identity 열, PostgreSQL 10 이상). downgrade 0009→0008, 0008→0007 확인. 로컬은 18.6이라 RDS 버전이 낮으면 pg_dump 이전은 실패할 수 있다(빈 DB에 새로 만드는 쪽은 무관).
+- 배포 DB를 바꿀 때(예: RDS로 되돌릴 경우. 지금 배포 DB는 온프레미스 PostgreSQL 18, 개발·시험은 계속 로컬 PostgreSQL): 앱은 `DATABASE_URL`·`MIGRATION_DATABASE_URL`만 바꾼다. Supabase 전용 기능(Data API·Auth·Storage·RLS 정책)을 쓰지 않아 코드는 바꾸지 않는다. 순서: 소유자 계정으로 `alembic upgrade head`(0001~0009) → `python -m scripts.apply_roles --allow-remote`(`db_roles.sql`)로 앱 계정 `cs_app` 만들고 권한 주기 → 연결 문자열 끝에 `?sslmode=require`(T-34). 배포 DB에는 시드를 돌리지 않는다. pytest는 계속 로컬 `cs_weekly_test`에서 돌린다(시험이 매번 테이블을 비우므로 배포 DB를 시험 DB로 쓰지 않는다). 정할 것: ① RDS로 되돌리면 퍼블릭 접근을 끄므로(AD-6) 로컬 PC에서 바로 붙을 수 없다. 터널(SSM·배스천) 같은 접속 방법을 인프라 담당과 정한다 ② 로컬 개발 DB의 시연 데이터(계정·보고서·이슈·읽음 기록)를 옮길지(`pg_dump` → 복원), 새로 올릴지 ③ 덤프 파일은 저장소에 넣지 않는다.
+- 빈 DB 만드는 순서(2026-12-03 임시 DB로 두 번 예행, 0009 포함): ① 소유자 계정으로 `alembic upgrade head` ② `python -m scripts.apply_roles`(psql 없이 `db_roles.sql` 실행, 앱 계정 `cs_app` 권한. 계정이 없으면 만들고, 비밀번호는 `--password-env`로 정한다. 2026-12-03 추가) ③ `python -m scripts.seed` ④ `python -m scripts.load_samples`(아직 오지 않은 주는 넣지 않는다) ⑤ 필요하면 `python -m scripts.backfill_reports`. 슈퍼유저가 아닌 소유자(역할 생성 권한만)로도 ①②가 통과했다. 확장은 쓰지 않는다(JSONB·identity 열, PostgreSQL 10 이상). downgrade 0009→0008, 0008→0007 확인. 로컬은 18.6이라 옮길 DB의 버전이 낮으면 pg_dump 이전은 실패할 수 있다(빈 DB에 새로 만드는 쪽은 무관. 지금 배포 DB는 PostgreSQL 18).
 - 안전장치(2026-12-03): pytest는 시험 DB 주소가 로컬(localhost·127.0.0.1·::1·소켓)이 아니면 시작하지 않는다(시험이 테이블을 비우므로). `seed`·`load_samples`·`backfill_reports`·`purge_pii`·`admin_sql_log`는 로컬 DB가 아니면 거부하고 `--allow-remote`를 줄 때만 실행한다. 주소(비밀번호 포함)는 출력하지 않는다.
-- 개인정보 정리 `python -m scripts.purge_pii [--days N] [--apply]`: 소유자 계정 전용. 접수일시가 보관 기간(`PII_RETENTION_DAYS`)보다 오래된 상담 행에서 ① 문의내용·처리내용 속 같은 행의 고객명·주소·주문번호와 전화·카드·주민·계좌·API 키·이메일 형태를 가리고 ② 개인정보 5칸을 비우고(고객명·전화번호·이메일은 빈 문자열, 주소·주문번호는 NULL) ③ `pii_purged_at`을 기록한다. 같은 기간이 지난 보안 기록의 접속 IP도 비운다. 기본은 대상 건수만 보여 주고 `--apply`를 줄 때만 실행한다(되돌릴 수 없으니 먼저 백업). 보안 기록에 `pii_purge` 한 줄(건수만). 2026-12-03 현재 만들기만 했고 개발 DB에는 실행하지 않았다. 배포는 30일, CronJob으로 평일 10시 실행(인프라 담당 생성).
+- 개인정보 정리 `python -m scripts.purge_pii [--days N] [--apply]`: 소유자 계정 전용. 접수일시가 보관 기간(`PII_RETENTION_DAYS`)보다 오래된 상담 행에서 ① 문의내용·처리내용 속 같은 행의 고객명·주소·주문번호와 전화·카드·주민·계좌·API 키·이메일 형태를 가리고 ② 개인정보 5칸을 비우고(고객명·전화번호·이메일은 빈 문자열, 주소·주문번호는 NULL) ③ `pii_purged_at`을 기록한다. 같은 기간이 지난 보안 기록의 접속 IP도 비운다. 기본은 대상 건수만 보여 주고 `--apply`를 줄 때만 실행한다(되돌릴 수 없으니 먼저 백업). 보안 기록에 `pii_purge` 한 줄(건수만). 2026-12-03 현재 만들기만 했고 개발 DB에는 실행하지 않았다. 배포는 30일, CronJob으로 평일 10시 실행(인프라 담당 생성). → 2026-12-15 현재 CronJob 설정은 있으나 배포에서 아직 꺼 둠(인프라 결정 대기).
 - DB 직접 수정 기록 `python -m scripts.admin_sql_log --what "…" --table issues --rows 2`: 소유자 계정으로 DB를 직접 고쳤을 때 보안 기록에 `admin_sql` 한 줄(무엇을, 몇 건)을 남긴다. 설명은 80자까지이고 개인정보 형태는 가린다.
 - 백업: 마이그레이션 전에 `pg_dump -Fc`로 `~/cs-weekly-backups/`(저장소 밖, 권한 600)에 둔다(0008·0009 전 백업 있음).
 - 시연용 DB `cs_weekly_demo`(2026-12-03, 로컬 전용): 개발 DB를 건드리지 않고 처음부터 따라가 보려고 만들었다. 순서: ① `createdb cs_weekly_demo` ② 두 DB 주소만 바꾼 환경 변수로 `alembic upgrade head` → `scripts/db_roles.sql` → `python -m scripts.seed` ③ 시드(example.com) 계정과 수신 주소는 끄고, 개발 DB의 활성 계정을 같은 이름·역할·소속으로 옮긴다(비밀번호는 옮기지 않는다) ④ `load_samples` → `backfill_reports --approve`(W46까지, 시험용 문장) ⑤ 서버를 이 DB 주소와 `MAIL_PROVIDER=console`로 따로 띄워 W47·W48을 화면에서 만든다. `.env`는 바꾸지 않고 셸 환경 변수로만 덮어쓴다(그 환경 변수 파일은 저장소 밖 `~/cs-weekly-backups/`에 본인만 읽기 권한으로 둔다). 실제 수신 주소가 들어 있으므로 덤프·주소를 저장소에 넣지 않는다. 확인이 끝나면 서버를 개발 DB로 되돌린다
@@ -785,21 +785,21 @@ LLM_PROVIDER_ORDER=mock .venv/bin/python -m scripts.guardrail_eval \
 
 | 번호 | 내용 | 이 문서의 잠정 처리 |
 |---|---|---|
-| Q-5 | LLM 업체별 모델 | 환경 변수로 입력. 로컬은 Claude `claude-sonnet-5-5`(유료, 사용량 과금), Gemini `gemini-3.1-flash-lite`(무료 키, 가상 데이터만), Groq `openai/gpt-oss-20b`(입력 분량 초과로 사실상 실패) |
+| Q-5 | LLM 업체별 모델 | 환경 변수로 입력. 로컬은 Claude `claude-sonnet-5-5`(유료, 사용량 과금), Gemini `gemini-3.1-flash-lite`(무료 키, 가상 데이터만), Groq `openai/gpt-oss-20b`(입력 분량 초과로 사실상 실패) → 결정: Groq 제외(2026-12-03), 배포는 Claude만 사용(`claude-opus-5-5`, 2026-12-08) |
 | Q-6 | R2·R3 기준값 | 5건, 30%·10건 |
-| Q-9 | 외부 접속 주소·HTTPS | `APP_BASE_URL`. 1차 배포는 `http://<고정 IP>`(Ingress Controller, Traefik 예정), 도메인 전까지 `GOOGLE_*` 비움(2026-12-03 인프라 답변). https·도메인은 미정 |
+| Q-9 | 외부 접속 주소·HTTPS | `APP_BASE_URL`. 1차 배포는 `http://<고정 IP>`(Ingress Controller, Traefik 예정), 도메인 전까지 `GOOGLE_*` 비움(2026-12-03 인프라 답변). https·도메인은 미정 → 결정: `https://cs.1pk.kr`(Traefik + cert-manager, 2026-12-10 전환). `GOOGLE_*`는 아직 비워 둠 |
 | Q-14 | 링크 메일 범위·유효 기간 | 유효 기간 없음(T-10 종결, 2026-12-04 팀장·보안 담당 합의), 본문은 7.4 |
 | Q-15 | 위험도 기준값 | 80(잠정, 7.3.1 코드 수식. 2026-12-01 70→80) |
 | Q-16 | 자동 게시 허용 여부 | 켬. `AUTO_PUBLISH_ENABLED`로 끌 수 있다 |
 | 협의 1·3·5 | 경로 접두사, 오류 형식, 토큰 유효 시간 | `/api`, `{code, message}`, 480분 |
 | 협의 32 | 열람 승인 단위 | 계정 단위(그룹 1개) |
-| DB 전환 | 개발·시연 DB를 로컬 PostgreSQL에서 AWS RDS로(시점 미정, 2026-12-03 팀장: 개발·시험은 로컬에서 계속) | 설정만 바꾼다(`DATABASE_URL`, `MIGRATION_DATABASE_URL`, `?sslmode=require`). 접속 방법과 데이터 이전은 11장 |
+| DB 전환 | 배포 DB를 바꿀 때(예: RDS로 되돌릴 경우). 2026-12-03에는 AWS RDS 전환 시점이 미정이었음(개발·시험은 로컬에서 계속) → 결정: 배포 DB는 온프레미스 PostgreSQL 18(2026-12-07) | 설정만 바꾼다(`DATABASE_URL`, `MIGRATION_DATABASE_URL`, `?sslmode=require`). 접속 방법과 데이터 이전은 11장 |
 | 협의 34 | 탈퇴 비밀번호 전달 방식 | DELETE 본문 |
 | 협의 35 | 가입 이메일 중복 응답, 시도 횟수 제한 | 409 유지. 계정 잠금(5회·15분)과 IP별 횟수 제한을 앱에 넣었다. **정리(2026-12-03 인프라 답변): 이중 적용** — 앱 제한은 그대로 두고 Traefik `RateLimit`을 로그인·가입·비밀번호 찾기에 더한다. Traefik 값은 Ingress 설치 때 정한다(T-05). IP는 `X-Forwarded-For` 마지막 값(SNAT 없이 구성, 배포 뒤 `security_events`로 확인) |
 | 협의 37 | 승인 후 역할 반영 | 요청마다 DB에서 읽음, 화면은 다시 로그인 |
 | 보안 | 권한 거부를 404로 통일할지, 원본 행 개인정보 가림, 가드레일 패턴 | 작성자·수신자에게는 없는 자료도 403(검토자는 404), 기본 가림(`SHOW_PII_IN_RAW_ROWS=false`, 2026-12-02), 규칙 파일 한 곳 |
 | 미정 | 가입 때 이메일 본인 확인 | 하지 않는다. 팀장이 열람 승인할 때 확인(운영 절차) |
-| 미정 | 상담 원본(개인정보) 보관 기간과 정리 | 정리 기능 없음. 보관 기간을 정한 뒤 소유자 계정으로 도는 정리 스크립트를 만든다 |
+| 미정 | 상담 원본(개인정보) 보관 기간과 정리 | 정리 기능 없음. 보관 기간을 정한 뒤 소유자 계정으로 도는 정리 스크립트를 만든다 → 결정: `PII_RETENTION_DAYS` 30(2026-12-07). 정리 작업(`purge_pii`)은 배포에서 아직 꺼 둠(인프라 결정 대기) |
 | 미정 | 승인 전 계정의 로그아웃 허용(T-03) | 허용. 보안 담당 확인 대기 |
 | 미정 | 로그인 유지 쿠키의 미사용 시간 제한 | 없음. 정하면 설정값 `SESSION_IDLE_MINUTES`(0이면 끔)로 둔다(이름만 정함, 구현 안 함) |
 | 협의(보안) | T-08 '토큰은 메모리에만' 변경 | 접근 토큰은 메모리에만 두고, 새로고침용 HttpOnly 세션 쿠키를 더했다(4.6). 쿠키 서명 키는 지금 `JWT_SECRET`과 같다(바꾸면 접근 토큰과 쿠키가 함께 무효). 쿠키용 키를 따로 둘지(`SESSION_SECRET`)도 함께 정한다. 보안 담당 확인 필요 |
@@ -844,7 +844,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 루트 `CLAUDE.md` 6절 AD-2, `backend/CLAUDE.md` 4절 | 시작 시 오래된 GENERATING 실패 처리 | 주기 정리, `GENERATION_MAX_SECONDS` 기준 (`docs/contract.md` 9절과 같음) |
 | 루트 `CLAUDE.md` 7절 | 승인 전에 메일이 나가는 경로 금지 | 2트랙은 승인 없이 게시·메일(`AUTO_PUBLISH_ENABLED`로 끌 수 있음) |
 | `backend/CLAUDE.md` 4절 | R2·R3 기준값은 `review_rules.py` 상단 상수 | 환경 변수 `R2_MIN_COUNT`·`R3_INCREASE_RATE`·`R3_MIN_COUNT` |
-| `backend/CLAUDE.md` 1·4·6절, 루트 4절 | 개발 DB는 공용 Supabase(W1-03 프로젝트 생성, RLS 켜기, `DATABASE_URL`은 팀 채널에서 받기) | 로컬 PostgreSQL(`cs_weekly`, 시험용 `cs_weekly_test`). Supabase는 쓰지 않았다. 배포는 RDS 그대로(12/3부터 RDS 연결 예정, 미확정) |
+| `backend/CLAUDE.md` 1·4·6절, 루트 4절 | 개발 DB는 공용 Supabase(W1-03 프로젝트 생성, RLS 켜기, `DATABASE_URL`은 팀 채널에서 받기) | 로컬 PostgreSQL(`cs_weekly`, 시험용 `cs_weekly_test`). Supabase는 쓰지 않았다. 배포는 RDS 그대로(12/3부터 RDS 연결 예정, 미확정) → 결정: 배포 DB는 온프레미스 PostgreSQL 18(2026-12-07), 두 문서도 맞춤(2026-12-15) |
 | `docs/contract.md` 57·118행, `security/CLAUDE.md` 9·64행, `backend/app/core/database.py` 첫 줄 설명 | 개발 Supabase | 로컬 PostgreSQL. contract.md는 인프라 담당, `security/`는 보안 담당 리뷰를 받아 고친다 |
 | `.env.example`, `config.py` | `MAIL_PROVIDER=ses` 기본 | `smtp`(로컬은 `console`). `docs/contract.md` 4절도 smtp |
 | `frontend/CLAUDE.md` 3절 | 화면 4개 | 화면 7개 + 공통 메뉴, Recharts, PWA |
@@ -957,6 +957,7 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 | 2026-12-08 | 보안 1차 검증 수정 `[T7-4-5]` | 보안 담당 1차 검증(12/8)의 풀스택 수정. ① F-W3-09-01: 주민번호 공백 구분·전화 괄호 형태·계좌 공백 구분을 가린다. 공백 구분 계좌는 계좌·은행·입금·환불 같은 낱말이 곁에 있을 때만, 운송장·송장·바코드·접수번호·주문번호 바로 뒤 숫자는 계좌로 보지 않는다 ② F-W3-09-02: 상품명도 지시문 검사·개인정보 가림·R1 대상. 업로드에서 상품명 100자 초과·`<`·`>`·줄바꿈 거부(400). 보고서 표·집계값·AI 입력에는 안전한 상품명만, R2 건수는 그대로 ③ F-W3-09-03: 보고서를 만들 때 8절·`metrics_json`의 이슈 조치 내용·결과를 가리고, 가린 것이 있으면 R1로 1트랙·보안 기록. 저장할 때 가리기는 보안 담당 답을 받은 뒤(→ `[T7-4-7]`에서 구현) ④ F-W3-01: 게시를 먼저 차지한 작업만 발송, 재전달(API-10)은 `DELIVERED`·`DELIVERY_FAILED`에서만(게시 중 409, 버튼도 같음), 재전달은 보고서 행 잠금 안에서. DB 인덱스·마이그레이션 없음 ⑤ 기록 보완: 2단계 인증 코드 오류에 `user_id`, 사유 확인 없는 승인(400) 기록 ⑥ 오탐률 3.0%(6/200) → 1.5%(3/200), pytest 769 → 803. 남은 것: 저장할 때 가리기, 지시문 오탐 3건, 게시가 끊긴 보고서의 복구 방법(재전달이 게시 중에는 409가 되어 예전 복구 길이 없어짐 → 아래 `[T7-4-6]` 행에서 해결). 자세한 내용 `docs/memo-security.md` 7.7 |
 | 2026-12-08 | 보안 수정 후속 `[T7-4-6]` | ① 재전달(API-10) 조건: 게시가 끝난 `DELIVERED`·`DELIVERY_FAILED`, 그리고 게시 중(`APPROVED`·`AUTO_APPROVED`)이라도 끊긴 게시(게시 시각이 `REDELIVER_STALE_MINUTES`(기본 10분)보다 오래됨: 기록 없는 수신자에게 이어서 보냄 / 게시 시각이 없고 승인 시각이 설정 분보다 오래됨: 게시를 다시 실행). 설정은 코드 기본값과 `.env.example`에만 둔다(인프라 설정 변경 없음) ② 게시 작업은 수신자마다 행 잠금 안에서 '보내는 중' 기록(DB 값 `FAILED`, CHECK 제약 때문에 새 상태 값을 쓰지 않음)을 먼저 남기고 보낸다. API-15·화면에는 `SENDING`(결과 확인 전)으로 보이고 실패로 세지 않는다 ③ 자동 게시는 생성이 끝날 때 `approved_at`을 남긴다(`approved_by`는 비움) ④ 보내는 중에 끊긴 수신자는 받았는지 알 수 없어, 기록이 10분보다 오래된 뒤 재전달하면 두 번 받을 수 있다: 누락보다 중복을 택함 ⑤ 상품명: `<`·`>` 저장, 줄바꿈·탭은 공백 하나, 200자까지(5.1). AI 입력 데이터 칸의 `<`·`>` 이스케이프(문의내용 포함) ⑥ `purge_pii.py`가 상품명도 가림. 마이그레이션 없음. 자세한 내용 `docs/memo-security.md` 7.7 |
 | 2026-12-08 | 보안 담당 답변 반영 `[T7-4-7]` | ① 오탐률 기준 2% 이하(보안 담당 결정). 현재 1.5%(3/200). NORMAL-0034·0135는 의도된 동작, NORMAL-0011은 공격 시나리오 재실행 뒤 수정 ② 검증 기준: 필수 4유형 공격 시나리오 40개(①·④ 유형은 3회 반복 측정), 1차 측정 완료(12/9 정정, 이전 표기 69개)와 정상 200건. 500건 계획 삭제 ③ F-W3-09-03 저장할 때 가리기(보안 담당 결정): 이슈 조치 입력(API-26)이 조치 내용·결과·메모를 `mask_pii`로 가려 저장하고 이력에도 가린 글만 남긴다. 보안 기록 `guardrail_mask`(`issue_save:종류 fields=N`, 원문 없음). 보고서를 만들 때 가리기는 그대로 두고(기존 원문 대비), 이슈 조치 글 속 가림 표시(`[전화번호]` 등 R1 종류)를 R1 근거로 보아 R1·1트랙·보안 기록이 유지된다. 가림 표시를 R1로 보는 것은 이슈 조치 글뿐이다. 마이그레이션·새 열 없음 ④ 자동 게시 보고서의 `approved_at`은 게시가 허용된 시각, 사람의 승인은 `approved_by`로만 판단. 변경 전 2트랙 보고서는 복구 대상 아님(운영 배포 전) ⑤ 보내는 중에 끊긴 기록이 있으면 `DELIVERY_FAILED` 유지(팀장 확인 필요). '보내는 중'을 `FAILED`+문구로 저장하는 것은 임시 방식, 12/16 동결 뒤 인프라 담당과 `SENDING` 마이그레이션 검토. 자세한 내용 `docs/memo-security.md` 7.7 |
+| 2026-12-15 | 문서 현재화 | 배포 DB·LLM·메일·개수 표기를 현재 사실로, 의존성 경고 기록(`docs/memo-security.md` 8절). 영향: 인프라·보안 |
 
 ## 부록 D. 시트(API 28개) 밖에 추가한 것 요약 (2026-12-02 기준)
 
@@ -1022,5 +1023,5 @@ CS 고객불만 DB 연동, DB 기간 지정 생성, 예약 자동 생성, 음성
 
 ### D.5 PRD 범위와 다른 채로 남은 것
 
-- 공용 `CLAUDE.md`·`backend/CLAUDE.md`·`frontend/CLAUDE.md`·`docs/contract.md`는 예전 범위(API 16개·테이블 6개·화면 4개)로 적혀 있다. 이 구현이 선택되면 고친다.
+- 공용 `CLAUDE.md`·`backend/CLAUDE.md`·`frontend/CLAUDE.md`·`docs/contract.md`는 예전 범위(API 16개·테이블 6개·화면 4개)로 적혀 있다. 이 구현이 선택되면 고친다. → 2026-12-15: 세 `CLAUDE.md`에 실제 개수(엔드포인트 44개·테이블 10개·화면 파일 13개)를 적음.
 

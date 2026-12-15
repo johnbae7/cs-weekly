@@ -59,8 +59,8 @@ python -m scripts.backfill_reports --approve --mock-only          # 5) (선택) 
 ```
 
 안전장치: pytest와 `seed`·`load_samples`·`backfill_reports`·`purge_pii`·`admin_sql_log`는 DB 주소가 로컬(localhost)이 아니면 실행되지 않습니다.
-공용 DB(RDS 등)에서 꼭 돌려야 하면 대상 DB를 확인한 뒤 스크립트에 `--allow-remote`를 붙입니다(pytest는 로컬에서만 돌립니다).
-개발·시험은 로컬 PostgreSQL에서 합니다. RDS로 옮기는 시점은 정해지지 않았습니다(`docs/prd.md` 11장).
+로컬이 아닌 DB(배포 DB 등)에서 꼭 돌려야 하면 대상 DB를 확인한 뒤 스크립트에 `--allow-remote`를 붙입니다(pytest는 로컬에서만 돌립니다).
+개발·시험은 로컬 PostgreSQL에서 합니다. 배포 DB는 온프레미스 PostgreSQL 18이고 Tailscale 사설망과 TLS로 클러스터에서만 접속합니다(2026-12-07 결정, `docs/prd.md` 11장).
 
 ### 2) 환경 변수
 
@@ -86,7 +86,7 @@ cp .env.example .env          # 값 채우기 (커밋 금지)
 cd backend
 python3.11 -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt -r requirements-dev.txt
-alembic upgrade head                                      # 테이블 9개 (소유자 계정으로 실행됨)
+alembic upgrade head                                      # 테이블 10개 (소유자 계정으로 실행됨)
 CS_APP_PASSWORD=<앱 계정 비밀번호> python -m scripts.apply_roles --password-env CS_APP_PASSWORD   # 앱 계정 권한·비밀번호(처음 한 번, 값은 출력 안 함)
 python -m scripts.seed                                    # 계정 6개 + 수신자 3개
 python -m scripts.load_samples                            # 가상 상담 데이터(지난 주까지) 넣기
