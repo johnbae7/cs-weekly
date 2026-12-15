@@ -151,7 +151,7 @@ backend/
 3. `/health`(생존 여부만), `/health/ready`(DB 연결 포함) 제공
 4. 로컬 파일 저장 금지 (업로드 내용은 DB에만, 임시 파일은 메모리에서 처리)
 5. 프론트가 상대 경로 `/api`로 호출할 수 있게 라우터 접두사 `/api`
-6. 파드 재시작 시 오래된 GENERATING 처리 (AD-2, E-3)
+6. 60초마다 확인해 300초를 넘긴 `GENERATING`만 `GENERATION_FAILED`로 변경 (AD-2, E-3) (2026-12-15 현재 동작에 맞춤)
 7. README에 환경 변수 목록 명시 (`docs/contract.md` 4절)
 8. `/metrics`에 요청 수·응답 시간·오류 수, LLM 응답 시간·실패 수 (`app/core/metrics.py`, 이름 바꾸지 않기)
 9. root가 아닌 사용자(UID 10001)로 실행, 로그는 표준 출력, SIGTERM 시 처리 중 요청 마무리(최대 20초)
