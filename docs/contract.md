@@ -66,7 +66,7 @@
 
 | 변수 | 비밀값 | 기본값 | 설명 |
 |---|---|---|---|
-| `DATABASE_URL` | 🔒 | | 앱 계정 `cs_app`(SELECT·INSERT·UPDATE만) 연결 문자열. 서버 실행에 사용. 연결 시간 제한 3초. RDS는 끝에 `?sslmode=require` |
+| `DATABASE_URL` | 🔒 | | 앱 계정 `cs_app`(SELECT·INSERT·UPDATE만) 연결 문자열. 서버 실행에 사용. 연결 시간 제한 3초. 배포 DB(온프레미스 PostgreSQL 18, Tailscale + TLS)는 끝에 `?sslmode=require` |
 | `MIGRATION_DATABASE_URL` | 🔒 | (비면 `DATABASE_URL`) | 소유자 계정 연결 문자열. 마이그레이션·`db_roles.sql`·스크립트에만 사용. 서버 Pod에는 넣지 않고 마이그레이션 Job에만 넣는 것을 권함 |
 | `JWT_SECRET` | 🔒 | | 로그인 토큰 서명 키. 비어 있거나 `changeme`이면 앱이 시작되지 않음 |
 | `SESSION_SECRET` | 🔒 | (비면 `JWT_SECRET`) | 새로고침용 세션 쿠키 서명 키. 따로 두면 쿠키만 한꺼번에 무효로 할 수 있음. 배포에서는 따로 넣기를 권함 |
@@ -113,8 +113,8 @@
 | `SMTP_USER`, `SMTP_PASSWORD` | 🔒 | | Gmail 계정과 앱 비밀번호 |
 | `MAIL_ALLOWED_DOMAINS` | | | 수신자 목록에 넣을 수 있는 도메인(쉼표). 비면 제한 없음 |
 | `NOTIFY_REQUESTER_ENABLED` | | `true` | 작성자에게 게시·반려·생성 실패 알림 메일 |
-| `AWS_REGION` | | `ap-northeast-2` | AWS 리전(RDS·SES). 지금 앱 코드는 읽지 않음(SES 발송 미구현, RDS는 연결 문자열로 접속). 팀 저장소 약속값(11/25)에서 이어 옴 |
-| `APP_BASE_URL` | | `http://localhost:5173` | 공개 주소(Ingress). 메일 링크, 세션 쿠키 `Secure`, `Origin` 검사, Google 리디렉션에 씀(3절 같은 도메인 조건). **1차 배포는 `http://<고정 IP>`**(포트·경로 없이. `:80`을 적으면 브라우저 Origin과 달라 새로고침 로그인이 403). 도메인이 생기면 `https://<도메인>` |
+| `AWS_REGION` | | `ap-northeast-2` | AWS 리전. 지금 앱 코드는 읽지 않음(SES 발송 미구현, 배포 DB는 온프레미스라 연결 문자열로 접속). 팀 저장소 약속값(11/25)에서 이어 옴 |
+| `APP_BASE_URL` | | `http://localhost:5173` | 공개 주소(Ingress). 메일 링크, 세션 쿠키 `Secure`, `Origin` 검사, Google 리디렉션에 씀(3절 같은 도메인 조건). **배포는 `https://cs.1pk.kr`**(2026-12-10 https 전환. 포트·경로 없이. `:443`을 적으면 브라우저 Origin과 달라 새로고침 로그인이 403). 1차 배포 때는 `http://<고정 IP>`였음 |
 
 **판정·운영**
 
@@ -132,11 +132,11 @@
 - Secret은 **둘로 나눕니다.** 서버용(`DATABASE_URL`(cs_app), `JWT_SECRET`, `SESSION_SECRET`, LLM 키, `SMTP_USER`·`SMTP_PASSWORD`)과 마이그레이션 Job용(`MIGRATION_DATABASE_URL`(소유자 계정), cs_app 비밀번호). 서버 Pod에는 마이그레이션 Job용 Secret을 넣지 않습니다.
 - ConfigMap 필수값: `API_DOCS_ENABLED=false`, `MAIL_PROVIDER=smtp`, `SHOW_PII_IN_RAW_ROWS=false`(`MAIL_AUTH_PROVIDER`는 비워 둠), **`PII_RETENTION_DAYS=30`**(팀장 결정 2026-12-07).
   - `PII_RETENTION_DAYS=30`: 접수일시(`received_at`) 기준 30일이 지난 상담 행의 개인정보를 정리합니다. 업로드 날짜 기준이 아닙니다. 값만 넣어서는 정리되지 않고, 아래 운영 시간 조건 (가)의 `purge_pii` CronJob이 돌 때 정리됩니다.
-- `APP_BASE_URL=http://<고정 IP>`. 도메인이 생기기 전까지 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`·`GOOGLE_ALLOWED_DOMAINS`는 비웁니다(Google 로그인 꺼짐, 화면에 버튼이 나오지 않음).
-- http 고정 IP에서 확인한 것(코드·시험 `test_http_ip_deploy.py`): 세션 쿠키는 `Secure` 없이 심어지고 새로고침 로그인이 됨, `Origin` 검사는 `http://<고정 IP>`와 맞으면 통과, 메일 링크는 `http://<고정 IP>/view/{id}`. https가 아니어서 PWA 설치(서비스 워커)는 되지 않습니다(브라우저가 막음, 앱은 오류 없이 건너뜀).
-- **1차 배포 조건(https 전까지)**: 가상 데이터만 넣습니다. 테스트 계정만 쓰고, 다른 곳에서 쓰는 비밀번호는 쓰지 않습니다(http라 비밀번호·토큰이 암호화되지 않음).
+- `APP_BASE_URL=http://<고정 IP>`. 도메인이 생기기 전까지 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`·`GOOGLE_ALLOWED_DOMAINS`는 비웁니다(Google 로그인 꺼짐, 화면에 버튼이 나오지 않음). → 실제: 지금은 `APP_BASE_URL=https://cs.1pk.kr`(2026-12-10). `GOOGLE_*`는 2026-12-15 현재도 비어 있음.
+- http 고정 IP에서 확인한 것(1차 배포 때 기록. 되돌릴 때도 같음. 코드·시험 `test_http_ip_deploy.py`): 세션 쿠키는 `Secure` 없이 심어지고 새로고침 로그인이 됨, `Origin` 검사는 `http://<고정 IP>`와 맞으면 통과, 메일 링크는 `http://<고정 IP>/view/{id}`. https가 아니어서 PWA 설치(서비스 워커)는 되지 않습니다(브라우저가 막음, 앱은 오류 없이 건너뜀).
+- **1차 배포 조건(https 전까지)**: 가상 데이터만 넣습니다. 테스트 계정만 쓰고, 다른 곳에서 쓰는 비밀번호는 쓰지 않습니다(http라 비밀번호·토큰이 암호화되지 않음). → 실제: 2026-12-10 https로 전환했습니다.
 
-**https 전환 계획 (인프라 담당 답변, 2026-12-03)**: 도메인 12/8 결정 → 12/10 적용(cert-manager + Let's Encrypt, 보안 그룹 443 열기) → **12/11 중간 발표는 https**.
+**https 전환 계획 (인프라 담당 답변, 2026-12-03)**: 도메인 12/8 결정 → 12/10 적용(cert-manager + Let's Encrypt, 보안 그룹 443 열기) → **12/11 중간 발표는 https**. → 결정: 2026-12-10 전환 완료, 주소 `https://cs.1pk.kr`(http로 접속하면 https로 이동).
 - 전환할 때 앱 쪽 값: `APP_BASE_URL=https://<도메인>`(쿠키에 `Secure`가 붙음), `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`(·`GOOGLE_ALLOWED_DOMAINS`) 설정 → backend 재시작.
 - 되돌리는 절차(`APP_BASE_URL=http://<고정 IP>`로 되돌림, `GOOGLE_*` 비움, 사용자 재로그인)와 HSTS를 `max-age=300`(5분)으로 시작하는 것은 [operations.md 7절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#7-https-전환-계획)을 따릅니다.
 
@@ -151,7 +151,7 @@
 
 **배포에 넣지 않는 변수**: `TEST_DATABASE_URL`·`TEST_MIGRATION_DATABASE_URL`(pytest 전용, 로컬 DB만 허용), `SEED_PASSWORD`(로컬·개발 시드 전용).
 
-- 개발 DB는 각자 로컬 PostgreSQL입니다(공용 Supabase에 연결하지 않음). 배포는 RDS이고 시점은 미정입니다. 옮길 때 앱은 `DATABASE_URL`·`MIGRATION_DATABASE_URL`만 바꿉니다.
+- 개발 DB는 각자 로컬 PostgreSQL입니다(공용 Supabase에 연결하지 않음). 배포는 온프레미스 PostgreSQL 18입니다(Tailscale 사설망 + TLS, 2026-12-07 결정. 인프라 저장소 [ADR 0001](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/adr/0001-onprem-db.md), [operations.md 10절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md)). 배포 DB를 바꿀 때(예: RDS로 되돌릴 경우) 앱은 `DATABASE_URL`·`MIGRATION_DATABASE_URL`만 바꿉니다.
 - 메일은 Gmail SMTP로 보냅니다. 인프라는 `SMTP_USER`·`SMTP_PASSWORD`를 Secret으로 넣고, SES용 IAM 권한은 만들지 않습니다. 코드에 SES 발송은 아직 없습니다.
 - 나중에 SES로 바꾸면 권한은 **IAM 역할**로 부여합니다. `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`는 쓰지 않습니다.
 - frontend 컨테이너는 환경 변수가 없습니다 (빌드 결과 정적 파일만).
@@ -213,9 +213,9 @@
 - 스크립트(`seed`·`load_samples`·`backfill_reports`·`purge_pii`·`admin_sql_log`)는 DB 주소가 로컬이 아니면 멈추고 `--allow-remote`를 줄 때만 실행합니다. pytest는 로컬 시험 DB만 허용합니다.
 - **B-11 확정: A안.** 이미지에 `scripts/`를 넣고(Dockerfile 변경은 인프라 담당 PR), 2번은 마이그레이션 Job, `purge_pii`는 CronJob으로 돌립니다. 소유자 계정 비밀값은 Job·CronJob에만 줍니다. Job 명령에 `--allow-remote`를 명시합니다.
 - **순서 의존:** `apply_roles` Job은 인프라 담당의 Dockerfile PR(B-11, 이미지에 `scripts/` 포함)이 반영된 이미지에서만 동작합니다. 그 전 이미지에는 `scripts/`가 없습니다. (반영: 이미지 빌드 워크플로 `build-images.yml`과 같은 PR)
-- **2번 실행 계정 조건:** 테이블 소유자이면서 `cs_app`을 만들고 비밀번호를 바꿀 수 있어야 합니다(`CREATEROLE`, PostgreSQL 16 이상은 `cs_app`에 대한 `ADMIN` 권한 → `cs_app`을 만든 계정 또는 RDS 마스터 계정). 권한이 없으면 아무것도 바꾸지 않고 오류 코드(42501)와 안내만 출력하고 멈춥니다(연결 문자열·비밀번호는 출력하지 않음). **어느 계정으로 Job을 돌릴지는 인프라 담당 결정 사항**입니다(질문: `docs/memo-infra.md` 11번).
+- **2번 실행 계정 조건:** 테이블 소유자이면서 `cs_app`을 만들고 비밀번호를 바꿀 수 있어야 합니다(`CREATEROLE`, PostgreSQL 16 이상은 `cs_app`에 대한 `ADMIN` 권한 → `cs_app`을 만든 계정 또는 RDS 마스터 계정). 권한이 없으면 아무것도 바꾸지 않고 오류 코드(42501)와 안내만 출력하고 멈춥니다(연결 문자열·비밀번호는 출력하지 않음). **어느 계정으로 Job을 돌릴지는 인프라 담당 결정 사항**입니다(질문: `docs/memo-infra.md` 11번). → 결정: 온프레미스 DB의 소유자 계정 `cs_owner`(`CREATEROLE`, 슈퍼유저 아님).
 - **비밀번호는 평문으로 보내지 않습니다**(2026-12-03): `apply_roles`가 SCRAM-SHA-256 값을 만들어 `ALTER ROLE … PASSWORD '<SCRAM 값>'`으로 보냅니다. DB 서버 문장 로그(`log_statement`)에 평문이 남지 않습니다. SASLprep 정규화를 하지 않으므로 비밀번호는 ASCII로 정합니다. **배포용 cs_app 비밀번호는 인프라 담당이 ASCII 값(`openssl rand -base64 32` 등)으로 생성**합니다(PR #4 답변, 2026-12-03).
-- **PostgreSQL 15 미만이면** `public` 스키마의 CREATE 권한이 PUBLIC에 남아 `cs_app`도 테이블을 만들 수 있으므로 `REVOKE CREATE ON SCHEMA public FROM PUBLIC;`을 한 번 실행해야 합니다(15 이상은 기본으로 없음). RDS 버전 확인 필요(질문: `docs/memo-infra.md` 11번).
+- **PostgreSQL 15 미만이면** `public` 스키마의 CREATE 권한이 PUBLIC에 남아 `cs_app`도 테이블을 만들 수 있으므로 `REVOKE CREATE ON SCHEMA public FROM PUBLIC;`을 한 번 실행해야 합니다(15 이상은 기본으로 없음). RDS 버전 확인 필요(질문: `docs/memo-infra.md` 11번). → 결정: 배포 DB는 PostgreSQL 18이라 실행하지 않아도 됩니다(2026-12-07).
 
 ## 9. 배포 방식 (인프라)
 
@@ -225,7 +225,7 @@
 | Pod 수 | backend 2개, frontend 2개 (시작 값) |
 | 배포 전략 | 롤링 업데이트(rolling update). 새 Pod가 Ready가 된 뒤 옛 Pod를 하나씩 종료 |
 | 상태 확인 | liveness `/health`, readiness `/health/ready` (3절 분리안 그대로) |
-| 반영 방식 | 6443(API 서버)은 외부에 열지 않습니다. 클러스터 안 **Argo CD가 인프라 저장소 변경을 가져가는 방식(pull GitOps)**. 앱 저장소 Actions는 linux/arm64 이미지 빌드 → GHCR 업로드(태그 = 커밋 SHA) → 인프라 저장소의 이미지 태그를 바꾸는 커밋까지 합니다. 롤백은 그 커밋을 되돌림. **1차 배포(12/4)는 인프라 담당이 SSM 터널로 직접**, Argo CD는 12/16 통합 전에 붙임 ([operations.md 6절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#6-배포-방식)). Actions가 인프라 저장소에 쓰는 토큰의 범위는 확인 필요(`docs/memo-infra.md` 11-8) |
+| 반영 방식 | 6443(API 서버)은 외부에 열지 않습니다. 클러스터 안 **Argo CD가 인프라 저장소 변경을 가져가는 방식(pull GitOps)**. 앱 저장소 Actions는 linux/arm64 이미지 빌드 → GHCR 업로드(태그 = 커밋 SHA) → 인프라 저장소의 이미지 태그를 바꾸는 커밋까지 합니다. 롤백은 그 커밋을 되돌림. **1차 배포(12/4)는 인프라 담당이 SSM 터널로 직접**, Argo CD는 12/16 통합 전에 붙임 → 실제: 2026-12-15 Argo CD 적용(자동 Sync). Actions는 이미지 태그 변경 **PR까지만** 만들고 사람이 머지하면 배포됨. 롤백은 그 머지를 되돌리는 PR ([operations.md 6절](https://github.com/johnbae7/cs-weekly-infra/blob/main/docs/operations.md#6-배포-방식)). Actions가 인프라 저장소에 쓰는 토큰의 범위는 확인 필요(`docs/memo-infra.md` 11-8) → 결정: GitHub App 토큰, 인프라 저장소의 contents·pull requests만(2026-12-15) |
 
 **backend 프로세스는 항상 여러 개가 동시에 떠 있다고 보고 만듭니다.**
 replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 함께 떠 있습니다. Pod 수를 늘리거나 Pod가 재시작될 때도 마찬가지입니다.
@@ -252,3 +252,4 @@ replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 �
 | 2026-12-03 | 인프라 담당 공유 반영: X-Forwarded-For 확인 완료(3절), 클러스터 구성·4주차 포트 점검 목록·배포 방식 질문(memo-infra 11·12번) | 팀장 |
 | 2026-12-04 | 인프라 답변 반영(인프라 저장소 `docs/operations.md`): 9절 Traefik(12/3 설치)·반영 방식(pull GitOps, Argo CD, 1차 배포는 SSM 터널로 직접), 8절 배포용 cs_app 비밀번호는 인프라 담당이 ASCII로 생성, 4절 1차 배포 조건(가상 데이터·테스트 계정만)·https 전환 계획(12/8 → 12/10 → 12/11)·운영 시간 조건(평일 09~18시, `purge_pii` CronJob 시각과 `timeZone`) | 팀장 |
 | 2026-12-07 | 4절 개인정보 보관 기간 30일 확정(팀장 결정): ConfigMap 필수값에 `PII_RETENTION_DAYS=30`(접수일시 기준), `purge_pii` CronJob 실행 기준(명령·비밀값·`timeZone`·`schedule`)과 첫 실행 영향. 코드 기본값 0은 그대로. 10절의 2026-12-04 줄을 날짜순으로 옮김, 9절 표기 "Traefik, 12/3 설치" | 팀장 |
+| 2026-12-15 | 현재 사실로 맞춤(인프라 담당 확인 필요): 배포 DB 표기를 온프레미스 PostgreSQL 18로(4·8절), `APP_BASE_URL` `https://cs.1pk.kr`와 12/10 https 전환 완료(4절, 되돌리는 절차는 유지), Argo CD 적용·이미지 태그 변경 PR·GitHub App 토큰(9절). 값과 약속은 바꾸지 않음 | 팀장 |
