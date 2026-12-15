@@ -46,14 +46,14 @@
 - 접속 IP는 `X-Forwarded-For`의 **마지막 값**을 씁니다(로그인·가입 횟수 제한, 보안 기록의 접속 IP). Ingress Controller가 이 헤더 끝에 실제 접속 주소를 붙여야 합니다.
   - 인프라 담당 동의(2026-12-03): Ingress Controller는 **SNAT 없이** 구성해 실제 접속 주소가 남게 합니다. 배포 뒤 `security_events.ip`에 실제 접속 주소가 찍히는지 확인합니다(노드·Pod 주소만 찍히면 구성을 다시 봄).
   - **인프라 담당 확인 완료(2026-12-03):** Traefik에서 실제 접속 IP가 앱까지 전달되고, 가짜 `X-Forwarded-For` 헤더는 Traefik이 버립니다. SNAT가 일어나면 모든 사용자가 로그인·가입 횟수 제한을 함께 쓰게 되므로, **1차 배포 점검 항목 '`security_events.ip`에 실제 사용자 IP가 찍히는지'는 앱 쪽 확인으로 유지**합니다.
-- **요청 횟수 제한은 이중으로** 겁니다: 앱(Pod 메모리, 4절 요청 제한)과 Ingress Controller(Traefik `RateLimit` 미들웨어, IP별)를 `/api/auth/login`, `/api/auth/signup`, `/api/auth/password/forgot`에 함께 적용합니다. Traefik 쪽 값은 Ingress 설치 때 정합니다(인프라 담당).
+- **요청 횟수 제한은 이중으로** 겁니다: 앱(Pod 메모리, 4절 요청 제한)과 Ingress Controller(Traefik `RateLimit` 미들웨어, IP별)를 `/api/auth/login`, `/api/auth/signup`, `/api/auth/password/forgot`에 함께 적용합니다. Traefik 쪽 값은 IP별 평균 분당 20회, 순간 허용(burst) 10회입니다(인프라 저장소 `k8s/cs-weekly/values.yaml`의 `ingress.authRateLimit`). (2026-12-15 현재 동작에 맞춤)
 - **업로드 최대 크기** (업로드 API 구현 때 다시 확인)
 
   | 항목 | 값 |
   |---|---|
   | 앱 제한 | 5MB(초과 시 413), 5,000행 |
   | Ingress 요청 본문 크기 제한 | 10MB |
-  | backend 메모리 한도 | 5MB xlsx 파일을 읽을 때 사용량을 측정한 뒤 정함 |
+  | backend 메모리 한도 | 768Mi(인프라 저장소 `k8s/cs-weekly/values.yaml`의 `backend.resources.limits.memory`) (2026-12-15 현재 동작에 맞춤) |
 
   Ingress 제한을 앱 제한보다 크게 두는 이유: Ingress 제한이 더 작으면 앱의 413 응답 대신 Ingress의 오류 페이지가 나가고, 그 요청은 `/metrics`에도 잡히지 않습니다.
 
@@ -90,6 +90,7 @@
 | `GENERATION_MAX_CONCURRENT_PER_USER` | `2` | 작성자 1명이 동시에 생성 중일 수 있는 보고서 수 |
 | `GENERATION_MAX_PER_HOUR` | `20` | 작성자 1명의 시간당 생성 요청 |
 | `REMIND_MIN_INTERVAL_SECONDS` | `600` | 같은 보고서 재알림·재전달 최소 간격 |
+| `REDELIVER_STALE_MINUTES` | `10` | 끊긴 게시로 보는 시간(분). 게시 중(`APPROVED`·`AUTO_APPROVED`)인 보고서는 게시 시각(없으면 승인 시각)이 이 시간보다 오래됐을 때만 재전달(API-10)을 받고, 그 전에는 409. 인프라 ConfigMap에는 없고 기본값을 씀 (2026-12-15 현재 동작에 맞춤) |
 | `UPLOAD_MAX_BYTES`, `UPLOAD_MAX_ROWS` | `5242880`, `5000` | 업로드 제한(3절 표와 같음) |
 
 **LLM** (Groq는 2026-12-03 순서에서 제외. 주 800건 입력을 받지 못함. 코드는 남아 있음)
@@ -108,7 +109,7 @@
 | 변수 | 비밀값 | 기본값 | 설명 |
 |---|---|---|---|
 | `MAIL_PROVIDER` | | `smtp` | 배포는 `smtp`(Gmail SMTP, 11/26 결정). `console`은 보내지 않고 2단계 인증 코드·재설정 링크를 로그에 남기므로 **배포에서 쓰지 않음**(개발 서버 기본) |
-| `MAIL_AUTH_PROVIDER` | | (비면 `MAIL_PROVIDER`) | 인증 메일(검토자 2단계 인증 코드·비밀번호 재설정 링크)만 따로 정하는 방식. **배포는 비워 둠**(또는 `smtp`). 개발 서버에서 보고서 메일은 console로 두고 인증 코드만 받을 때 `smtp`. `console`이면 코드가 로그에 남으므로 배포에서 쓰지 않음 |
+| `MAIL_AUTH_PROVIDER` | | (비면 `MAIL_PROVIDER`) | 인증 메일(검토자 2단계 인증 코드·비밀번호 재설정 링크)만 따로 정하는 방식. 비워 두면 `MAIL_PROVIDER`를 따름. **배포 값은 `smtp`**. 개발 서버에서 보고서 메일은 console로 두고 인증 코드만 받을 때 `smtp`. `console`이면 코드가 로그에 남으므로 배포에서 쓰지 않음 (2026-12-15 현재 동작에 맞춤) |
 | `MAIL_FROM` | | | 발신 주소. `SMTP_USER`와 같은 Gmail 주소 |
 | `SMTP_USER`, `SMTP_PASSWORD` | 🔒 | | Gmail 계정과 앱 비밀번호 |
 | `MAIL_ALLOWED_DOMAINS` | | | 수신자 목록에 넣을 수 있는 도메인(쉼표). 비면 제한 없음 |
@@ -130,7 +131,7 @@
 **1차 배포 값 (인프라 담당 답변, 2026-12-03)**
 
 - Secret은 **둘로 나눕니다.** 서버용(`DATABASE_URL`(cs_app), `JWT_SECRET`, `SESSION_SECRET`, LLM 키, `SMTP_USER`·`SMTP_PASSWORD`)과 마이그레이션 Job용(`MIGRATION_DATABASE_URL`(소유자 계정), cs_app 비밀번호). 서버 Pod에는 마이그레이션 Job용 Secret을 넣지 않습니다.
-- ConfigMap 필수값: `API_DOCS_ENABLED=false`, `MAIL_PROVIDER=smtp`, `SHOW_PII_IN_RAW_ROWS=false`(`MAIL_AUTH_PROVIDER`는 비워 둠), **`PII_RETENTION_DAYS=30`**(팀장 결정 2026-12-07).
+- ConfigMap 필수값: `API_DOCS_ENABLED=false`, `MAIL_PROVIDER=smtp`, `SHOW_PII_IN_RAW_ROWS=false`, `MAIL_AUTH_PROVIDER=smtp`, **`PII_RETENTION_DAYS=30`**(팀장 결정 2026-12-07). (2026-12-15 현재 동작에 맞춤)
   - `PII_RETENTION_DAYS=30`: 접수일시(`received_at`) 기준 30일이 지난 상담 행의 개인정보를 정리합니다. 업로드 날짜 기준이 아닙니다. 값만 넣어서는 정리되지 않고, 아래 운영 시간 조건 (가)의 `purge_pii` CronJob이 돌 때 정리됩니다.
 - `APP_BASE_URL=http://<고정 IP>`. 도메인이 생기기 전까지 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`·`GOOGLE_ALLOWED_DOMAINS`는 비웁니다(Google 로그인 꺼짐, 화면에 버튼이 나오지 않음). → 실제: 지금은 `APP_BASE_URL=https://cs.1pk.kr`(2026-12-10). `GOOGLE_*`는 2026-12-15 현재도 비어 있음.
 - http 고정 IP에서 확인한 것(1차 배포 때 기록. 되돌릴 때도 같음. 코드·시험 `test_http_ip_deploy.py`): 세션 쿠키는 `Secure` 없이 심어지고 새로고침 로그인이 됨, `Origin` 검사는 `http://<고정 IP>`와 맞으면 통과, 메일 링크는 `http://<고정 IP>/view/{id}`. https가 아니어서 PWA 설치(서비스 워커)는 되지 않습니다(브라우저가 막음, 앱은 오류 없이 건너뜀).
@@ -253,3 +254,4 @@ replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 �
 | 2026-12-04 | 인프라 답변 반영(인프라 저장소 `docs/operations.md`): 9절 Traefik(12/3 설치)·반영 방식(pull GitOps, Argo CD, 1차 배포는 SSM 터널로 직접), 8절 배포용 cs_app 비밀번호는 인프라 담당이 ASCII로 생성, 4절 1차 배포 조건(가상 데이터·테스트 계정만)·https 전환 계획(12/8 → 12/10 → 12/11)·운영 시간 조건(평일 09~18시, `purge_pii` CronJob 시각과 `timeZone`) | 팀장 |
 | 2026-12-07 | 4절 개인정보 보관 기간 30일 확정(팀장 결정): ConfigMap 필수값에 `PII_RETENTION_DAYS=30`(접수일시 기준), `purge_pii` CronJob 실행 기준(명령·비밀값·`timeZone`·`schedule`)과 첫 실행 영향. 코드 기본값 0은 그대로. 10절의 2026-12-04 줄을 날짜순으로 옮김, 9절 표기 "Traefik, 12/3 설치" | 팀장 |
 | 2026-12-15 | 현재 사실로 맞춤(인프라 담당 확인 필요): 배포 DB 표기를 온프레미스 PostgreSQL 18로(4·8절), `APP_BASE_URL` `https://cs.1pk.kr`와 12/10 https 전환 완료(4절, 되돌리는 절차는 유지), Argo CD 적용·이미지 태그 변경 PR·GitHub App 토큰(9절). 값과 약속은 바꾸지 않음 | 팀장 |
+| 2026-12-15 | 확정 값 반영(인프라 담당 확인 필요): 3절 Traefik 횟수 제한(분당 20회, 순간 10회)·backend 메모리 한도 768Mi, 4절 `REDELIVER_STALE_MINUTES`(기본 10분) 추가, `MAIL_AUTH_PROVIDER` 배포 값 `smtp` | 팀장 |
