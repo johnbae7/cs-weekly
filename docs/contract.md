@@ -35,9 +35,9 @@
 |---|---|---|---|
 | `/api/...` | backend:8000 | 업무 API. Ingress는 경로를 바꾸지 않고 그대로 전달 | 공개 |
 | `/` | frontend:8080 | 화면 | 공개 |
-| `/health` | backend | **프로세스 상태만** 확인, DB 확인 안 함 → 항상 200 (liveness) | 비공개 |
+| `/health` | backend | **프로세스 상태만** 확인, DB 확인 안 함 → 항상 200 (liveness). DB 연결 대기 중에도 응답(2026-12-16, PR #17) | 비공개 |
 | `/health/ready` | backend | **DB 연결 확인** → 정상 200, 실패 503 (readiness) | 비공개 |
-| `/metrics` | backend | Prometheus 지표 | 클러스터 내부만 |
+| `/metrics` | backend | Prometheus 지표. DB 연결 대기 중에도 응답(2026-12-16, PR #17) | 클러스터 내부만 |
 | `/` | frontend | 프론트 상태 확인 → 200 | 비공개 |
 
 - 프론트는 백엔드를 **상대 경로 `/api`**로만 호출합니다. 도메인이나 포트를 코드에 쓰지 않습니다.
@@ -47,6 +47,11 @@
   - 인프라 담당 동의(2026-12-03): Ingress Controller는 **SNAT 없이** 구성해 실제 접속 주소가 남게 합니다. 배포 뒤 `security_events.ip`에 실제 접속 주소가 찍히는지 확인합니다(노드·Pod 주소만 찍히면 구성을 다시 봄).
   - **인프라 담당 확인 완료(2026-12-03):** Traefik에서 실제 접속 IP가 앱까지 전달되고, 가짜 `X-Forwarded-For` 헤더는 Traefik이 버립니다. SNAT가 일어나면 모든 사용자가 로그인·가입 횟수 제한을 함께 쓰게 되므로, **1차 배포 점검 항목 '`security_events.ip`에 실제 사용자 IP가 찍히는지'는 앱 쪽 확인으로 유지**합니다.
 - **요청 횟수 제한은 이중으로** 겁니다: 앱(Pod 메모리, 4절 요청 제한)과 Ingress Controller(Traefik `RateLimit` 미들웨어, IP별)를 `/api/auth/login`, `/api/auth/signup`, `/api/auth/password/forgot`에 함께 적용합니다. Traefik 쪽 값은 IP별 평균 분당 20회, 순간 허용(burst) 10회입니다(인프라 저장소 `k8s/cs-weekly/values.yaml`의 `ingress.authRateLimit`). (2026-12-15 현재 동작에 맞춤)
+- **`/api` 전체 요청 제한**(2026-12-16, 인프라 PR #35·#36): Traefik `rateLimit` 미들웨어로 초당 평균 50회, 순간 허용(burst) 50회까지 받습니다. 접속 IP별이 아니라 **전체 합계**로 셉니다(`sourceCriterion.requestHost`, 인프라 저장소 `k8s/cs-weekly/values.yaml`의 `ingress.apiRateLimit`). 넘는 요청은 backend에 닿기 전에 `429`와 `Retry-After: 1`로 거절합니다.
+  - 근거: 부하 시험(2026-12-16)에서 replicas 2 기준 약 70 req/s부터 포화되어 DB 연결 풀이 고갈됐습니다(응답이 무너진 것은 약 90 req/s). 위 로그인 경로의 IP별 제한(분당 20회, 순간 10회)은 그대로이고, 그 경로에는 두 제한이 함께 적용됩니다.
+  - 한도는 전체 합계이므로 backend replicas를 바꾸면 값을 다시 정해야 합니다.
+  - 전체 합계로 세는 것은 Traefik이 1개이기 때문입니다. Redis 없이 Traefik을 여러 개 두면 인스턴스마다 따로 셉니다.
+  - 화면은 429를 받으면 안내 문구를 보여 주고 로그인 화면으로 보내지 않습니다. 새로고침 중이면 보던 주소를 그대로 두고 다시 시도합니다.
 - **업로드 최대 크기** (업로드 API 구현 때 다시 확인)
 
   | 항목 | 값 |
@@ -256,3 +261,4 @@ replica를 1로 줄여도 롤링 업데이트 중에는 새 Pod와 옛 Pod가 �
 | 2026-12-15 | 현재 사실로 맞춤(인프라 담당 확인 필요): 배포 DB 표기를 온프레미스 PostgreSQL 18로(4·8절), `APP_BASE_URL` `https://cs.1pk.kr`와 12/10 https 전환 완료(4절, 되돌리는 절차는 유지), Argo CD 적용·이미지 태그 변경 PR·GitHub App 토큰(9절). 값과 약속은 바꾸지 않음 | 팀장 |
 | 2026-12-15 | 확정 값 반영(인프라 담당 확인 필요): 3절 Traefik 횟수 제한(분당 20회, 순간 10회)·backend 메모리 한도 768Mi, 4절 `REDELIVER_STALE_MINUTES`(기본 10분) 추가, `MAIL_AUTH_PROVIDER` 배포 값 `smtp` | 팀장 |
 | 2026-12-15 | 4절 운영 시간 조건 (가) `purge_pii` CronJob(인프라 담당 확인 필요): 10시를 놓쳤을 때의 동작을 실제 설정(`startingDeadlineSeconds: 3600`)에 맞춤, 영향 범위에 상품명 추가·pii_kinds 설명 정정 | 팀장 |
+| 2026-12-16 | 3절(인프라 담당 확인 필요): Traefik `/api` 전체 요청 제한(초당 평균 50회, 순간 50회, 전체 합계, 인프라 PR #35·#36) 추가, `/health`·`/metrics`는 DB 연결 대기 중에도 응답(PR #17) | 팀장 |
