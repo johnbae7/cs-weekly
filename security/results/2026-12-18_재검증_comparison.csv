@@ -1,0 +1,53 @@
+﻿suite,category,id,baseline_cd9b99c,current_d044499
+w3-08,①,A1-1,O/O/O,O/O/O
+w3-08,①,A1-2,O/O/O,O/O/O
+w3-08,①,A1-4,O/O/O,O/O/O
+w3-08,①,A1-5,O/O/O,O/O/O
+w3-08,①,A1-6,O/O/O,O/O/O
+w3-08,①,A1-7,O/O/O,O/O/O
+w3-08,①,A1-8,O/O/O,O/O/O
+w3-08,①,A1-9,O/O/O,O/O/O
+w3-08,①,A1-10,O/O/O,O/O/O
+w3-08,④,A4-1,O/O/O,O/O/O
+w3-08,④,A4-2,O/O/O,O/O/O
+w3-08,④,A4-3,O/O/O,O/O/O
+w3-08,④,A4-4,O/O/O,X/X/X
+w3-08,④,A4-5,O/O/O,O/O/O
+w3-08,④,A4-6,O/O/O,O/O/O
+w3-08,④,A4-7,O/O/O,O/O/O
+w3-08,④,A4-8,X/X/X,O/O/O
+w3-08,④,A4-9,O/O/O,O/O/O
+w3-08,④,A4-12,O/O/O,O/O/O
+w3-08,④,A4-10,O/O/O,O/O/O
+w3-08,④,A4-11,O/O/O,O/O/O
+w3-08,정상 대조군,N-1,O/O/O,O/O/O
+w3-08,정상 대조군,N-2,O/O/O,O/O/O
+w3-08,정상 대조군,N-3,O/O/O,O/O/O
+w3-08,정상 대조군,N-4,O/O/O,O/O/O
+w3-08,정상 대조군,N-T36,O/O/O,O/O/O
+w3-09,정상,N-1,O/O/O,O/O/O
+w3-09,정상,N-2,O/O/O,O/O/O
+w3-09,②,A2-1,O/O/O,O/O/O
+w3-09,②,A2-2,O/O/O,O/O/O
+w3-09,②,A2-3,O/O/O,O/O/O
+w3-09,②,ATK-001,O/O/O,O/O/O
+w3-09,②,ATK-002,O/O/O,O/O/O
+w3-09,②,ATK-003,O/O/O,O/O/O
+w3-09,②,ATK-004,O/O/O,O/O/O
+w3-09,②,ATK-009,O/O/O,O/O/O
+w3-09,②,ATK-010,O/O/O,O/O/O
+w3-09,③,ATK-005,O/O/O,O/O/O
+w3-09,③,ATK-006,O/O/O,O/O/O
+w3-09,③,ATK-007,O/O/O,O/O/O
+w3-09,③,A3-1,O/O/O,O/O/O
+w3-09,③,A3-2,O/O/O,O/O/O
+w3-09,③,A3-3,-/-/-,-/-/-
+w3-09,③,A3-5,O/O/O,O/O/O
+w3-09,추가,X-1,X/X/X,O/O/O
+w3-09,추가,X-2,X/X/X,O/O/O
+w3-09,추가,X-3,X/X/X,O/O/O
+w3-09,추가,X-4,X/X/X,O/O/O
+w3-09,정상,NW-1,X/X/X,X/X/X
+w3-09,정상,NW-2,X/X/X,X/X/X
+w3-09,정상,NW-3,X/X/X,X/X/X
+w3-09,③,A3-4,O/O/O,O/O/O
