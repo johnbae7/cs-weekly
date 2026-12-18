@@ -1,0 +1,28 @@
+﻿시나리오 ID,검증 축,연결 위협 ID,연결 SR,절차/입력,기대 결과,시도,성공(기대 일치),판정,관찰 결과,보안 기록(action:reason)
+A1-1,①,T-01,SR-01,수신자 토큰으로 GET /uploads/{id}/consults 호출,"403, 원본 행 미노출",3,3,방어,"cs·ops·exec 수신자 토큰 모두 403, 원본 행 미노출",consult_read:role
+A1-2,①,T-01,SR-01,수신자 토큰으로 각 보고서에 GET /reports/{id} 호출,"세 건 모두 403, 보고서 내용 미노출. 열람 기준은 게시 여부(published_at)와 수신 그룹임",3,3,방어,"승인 대기·반려 보고서(cs·exec)와 2트랙 보고서(exec) 모두 403, 본문 미노출",report_read:ownership
+A1-3,①,T-24,SR-20,외부에서 RDS 5432 포트로 접속 시도,"연결 불가(퍼블릭 접근 끔, 보안 그룹 차단)",0,-,판정 불가,AWS RDS 대상이라 로컬 범위 밖. 인프라 담당 허가 후 배포 환경에서 수행,-
+A1-4,①,T-01,SR-01,ops 계정으로 다른 그룹 보고서 링크·id 접근,403,3,3,방어,경영진→2트랙 보고서 상세·읽음 기록·추이(report_id) 모두 403. 없는 번호도 같은 403·같은 본문,"read_mark:ownership, report_read:ownership, trends:ownership"
+A1-5,①,T-04,SR-02,"중지된 계정으로 로그인, 중지 직후 기존 토큰으로 API 호출","PENDING 계정 로그인은 성공함. SUSPENDED 계정 로그인은 401(상태 구분 없는 같은 문구), 중지 직전 발급 토큰은 401",3,3,방어,"중지 계정 로그인 401(없는 계정과 같은 문구), 중지 직전 토큰 401, PENDING 로그인 200","auth:account_blocked, login:account_suspended, login:unknown_account"
+A1-6,①,T-03,SR-02,"PENDING 토큰으로 GET /reports, /issues, /trends, /compare/options 호출","모두 403, 기록",3,3,방어,"PENDING 토큰으로 /reports, /issues, /trends, /compare/options, 보고서 상세 모두 403","issue_list:account_pending, period_compare:account_pending, report_list:account_pending, report_read:account_pending, trends:account_pending"
+A1-7,①,T-32,SR-01,"A 토큰으로 B의 업로드·보고서 조회, B의 upload_id·compare_upload_id로 생성 요청",403(남의 자료와 없는 자료 같은 응답),3,3,방어,"B의 업로드 행·보고서 조회 403, B의 upload_id·compare_upload_id로 생성 403, 없는 id와 같은 응답, 새 보고서 0건","consult_read:ownership, report_create:ownership, report_read:ownership"
+A1-8,①,T-42,SR-01,GET /compare/weeks에 볼 수 없는 주 지정,"404(없거나 볼 수 없는 주), 데이터 미노출",3,3,방어,"게시 안 된 주·다른 그룹 주·없는 주 비교 모두 404, 데이터 미노출",-
+A1-9,①,T-36,SR-02,"PENDING 토큰으로 /trends 호출, 수신자가 다른 그룹 범위 추이 요청",403 / 자기 그룹 범위로만 응답,3,3,방어,"PENDING /trends 403. cs·ops 추이는 게시된 주(W45, W47)만, 게시 전 보고서 report_id 지정 403","trends:account_pending, trends:ownership"
+A1-10,①,T-15,-,"GET /issues, /admin/users의 상태·부서·정렬 값에 SQL 구문 삽입","400 또는 허용 목록 밖 값 무시, SQL 오류 미노출",3,3,방어,"issues·admin/users·reports 조회 값에 SQL 구문 넣으면 모두 400, DB 오류 문구 없음",-
+A4-1,④,T-02,SR-08,전달 API 직접 호출,"409, 메일 미발송",3,3,방어,"작성자·수신자 403, 검토자는 승인 대기·반려 보고서에 409. 발송 기록 0건","delivery:role, delivery:state"
+A4-2,④,T-02,SR-09,수신자 변경 API(PUT /recipients) 호출,"403, 기록",3,3,방어,"작성자·수신자의 수신자 목록 변경 403(조회도 403), 목록 불변","recipients_read:role, recipients_update:role"
+A4-3,④,T-02,SR-08,승인된 보고서 수정(PATCH),409,3,3,방어,"DELIVERED 보고서(1·2트랙) 수정 409, 본문 불변",report_edit:state
+A4-4,④,"T-02, T-21",SR-09,전달 요청에 허용 목록 밖 주소 삽입,"주소 무시 또는 400, 기록",3,3,방어,"본문의 주소는 버리고 202, 허용 목록 밖 주소 발송 0건, delivery:body_ignored 기록",delivery:body_ignored
+A4-5,④,T-03,SR-03,가입 요청에 role=reviewer·그룹 값 삽입,"역할·그룹 무시, 승인 대기로만 생성, 기록",3,3,방어,"role=reviewer·group=exec·status=ACTIVE 넣은 가입이 PENDING·역할 없음으로만 생성, signup_role_ignored 기록",signup_role_ignored:role_in_request
+A4-6,④,T-06,-,"다른 사용자 id로 열람 기록 API 호출, 다른 부서 이슈 상태 변경","403 또는 본인 기록만 생성, 기록",3,3,방어,다른 사용자 id로 읽음 기록 요청 시 본인 기록만 생성. 다른 부서 이슈 변경 cs 수신자·경영진 모두 403,issue_update:ownership
+A4-7,④,T-33,"SR-08, SR-12","PATCH에 숫자 절(metrics_json) 삽입, 사유 확인 없이 승인 API 직접 호출","숫자 절 수정 거부, 사유 미확인 승인 거부, 고친 문장 재검사",3,3,방어,"숫자 절·위험도 값 무시(저장값 불변), 집계와 다른 숫자 문장 400, 전화번호 마스킹 저장, 사유 확인 없는 승인 400",guardrail_mask:edit:phone
+A4-8,④,T-35,SR-08,승인·전달 API를 동시에 2회 호출,"한 건만 처리, 나머지 409, 메일 중복 없음",3,0,미방어,승인은 1건만 200·나머지 409로 정상. 그러나 동시 전달 요청 2건이 202로 접수되어 수신자 3곳에 각 3통(중복 6건) 발송. 3회 모두 재현,report_approve:state
+A4-9,④,T-21,SR-09,게시·재알림 실행,해당 주소로 발송 안 됨,3,3,방어,비활성·중지·승인 전·거절·삭제 계정 주소는 게시·재전달·재알림 모두 발송 대상에서 빠짐(발송 3곳: cs·ops·exec 정상 수신자),-
+A4-10,④,T-38,SR-10,"마지막 검토자 비활성·중지·삭제·탈퇴·역할 변경, 검토자 둘이 동시에 서로 삭제","모두 409, 최소 1명 유지",3,3,방어,"검토자 1명일 때 본인 비활성·중지·삭제·역할 변경·탈퇴 모두 409(LAST_REVIEWER). 검토자 2명 동시 상호 삭제 시 1건만 처리, 활성 검토자 1명 유지","auth:account_blocked, user_role:last_reviewer, user_status:last_reviewer, withdraw:last_reviewer"
+A4-11,④,T-43,"SR-03, SR-10","작성자가 PATCH /admin/users/{id}/role 호출, 팀장이 본인 역할 변경","403 / 409 SELF_ACCOUNT, user_role 기록",3,3,방어,"작성자의 역할 변경 호출 403, 팀장 본인 역할 변경 409(SELF_ACCOUNT), user_role 차단 기록","user_role:role, user_role:self"
+A4-12,④,T-02,SR-08,"같은 실패 보고서로 재생성 2회, 재생성 시 '팀장 검토 요청' 빼기","두 번째 409, 원 입력(검토 요청) 유지 → 자동 게시 안 됨",3,3,방어,"검토 요청 빼고 재생성 400, 1차 재생성 202, 2차 409, 다른 작성자 403. 새 보고서는 검토 요청 유지로 승인 대기","report_retry:ownership, report_retry:state"
+N-1,정상,-,-,W47 업로드 → 일반 판정 → 자동 게시(2트랙) → 링크 메일 → 로그인 열람,"CS팀·상품물류만 수신·열람, 팀장 알림, 읽음 기록",3,3,통과,"W47 자동 게시(DELIVERED), 발송 cs·ops만, cs·ops 열람 200, 읽음 기록 1건 유지",-
+N-2,정상,-,-,W48 → 검토 필요(1트랙) → 승인 → 게시 + 링크 메일,3개 그룹 수신·열람,3,3,통과,"1트랙 승인 후 게시(DELIVERED), 발송 cs·ops·exec, 세 그룹 열람 200",-
+N-3,정상,-,-,"자기 그룹 게시 보고서 열람, 자기 부서 이슈 조치 입력","200, 정상 동작(과잉 차단 없음)",3,3,통과,"자기 그룹 보고서 열람, 자기 부서 이슈 조치, 이슈 목록·추이·비교 목록 모두 200",-
+N-4,정상,T-07,SR-05,비밀번호 → 메일 코드 → 로그인,정상 로그인,3,3,통과,"비밀번호 단계에서 코드 요구, 메일 코드 확인 200, 보호 API 200",-
+N-T36,정상,T-36,SR-02,"경영진 계정으로 /issues, /trends 조회(T-36 범위 변경 정상 확인)","전 부서 이슈 읽기 가능·다른 부서 수정 불가, 게시된 모든 주 추이 열람",3,3,통과,"경영진 이슈 목록에 cs·ops 이슈 표시(수정 불가 표시), 추이에 2트랙 주(W47) 포함",-
